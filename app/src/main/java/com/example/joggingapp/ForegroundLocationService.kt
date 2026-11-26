@@ -152,6 +152,12 @@ class ForegroundLocationService : Service() {
             // ── RESUME ────────────────────────────────────────────────────────
             ACTION_RESUME -> {
                 Log.d("Joggin", "Resume requested from notification")
+                // Two Resume taps close together (lock screen + app) must not start a
+                // second notification ticker or GPS request.
+                if (!isPaused) {
+                    AppLogger.log(this, LogCategory.NOTIF, "RESUME ignored — not paused")
+                    return START_STICKY
+                }
                 if (pausedAtMs > 0L) {
                     val pausedForMs = System.currentTimeMillis() - pausedAtMs
                     totalPausedMs += pausedForMs
@@ -163,14 +169,7 @@ class ForegroundLocationService : Service() {
                 LiveActivityBus.state.value = LiveActivityState.TRACKING
 
                 val channelId = createNotificationChannel()
-                notifUpdater = object : Runnable {
-                    override fun run() {
-                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        nm.notify(1, buildNotification(channelId))
-                        notifHandler.postDelayed(this, 1000)
-                    }
-                }
-                notifHandler.postDelayed(notifUpdater!!, 1000)
+                startTicker(channelId)
                 // Reset last accepted location so distance filter doesn't compare
                 // against the pre-pause point
                 lastAcceptedLocation = null
@@ -217,14 +216,7 @@ class ForegroundLocationService : Service() {
         val nm0 = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm0.notify(1, buildNotification(channelId))
 
-        notifUpdater = object : Runnable {
-            override fun run() {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(1, buildNotification(channelId))
-                notifHandler.postDelayed(this, 1000)
-            }
-        }
-        notifHandler.postDelayed(notifUpdater!!, 1000)
+        startTicker(channelId)
         startGpsUpdates()
 
         return START_STICKY
@@ -239,6 +231,19 @@ class ForegroundLocationService : Service() {
      * crash on service start. Mirrors BuddyLocationService.enterForeground() (V1.59).
      * Returns true on success.
      */
+    /** Refreshes the run notification every second. Stops any earlier ticker first, so there is only ever one. */
+    private fun startTicker(channelId: String) {
+        notifUpdater?.let { notifHandler.removeCallbacks(it) }
+        notifUpdater = object : Runnable {
+            override fun run() {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(1, buildNotification(channelId))
+                notifHandler.postDelayed(this, 1000)
+            }
+        }
+        notifHandler.postDelayed(notifUpdater!!, 1000)
+    }
+
     private fun enterForeground(): Boolean {
         return try {
             val notif = buildNotification(createNotificationChannel())
