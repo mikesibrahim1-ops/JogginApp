@@ -1333,14 +1333,16 @@ private fun RecentRunsRow(route: SavedRoute, zebraOdd: Boolean) {
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
         }
-        // Line 2 — data: DATE first, then ⏱ duration, 📍 distance, ⚡ avg speed, 🔥 kcal.
+        // Line 2 — data: DATE first, then ⏱ duration, 📍 distance, ⚡ avg speed, 🔥 kcal, ⛰ climb.
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(dateStr, fontSize = 12.sp, color = c.textSecondary)
             Text("⏱ ${fmtTime(durSec)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("📍 ${String.format("%.2f %s", distKm, S.km)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("⚡ ${String.format("%.1f", route.avgSpeed * 3.6f)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("🔥 ${String.format("%.0f", route.calories)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            Text("⛰ ${route.elevGain?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"}",
+                fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
         }
     }
 }
@@ -1513,6 +1515,7 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     MiniStat("📍", if (hasGpsData) String.format("%.2f", distKm) else S.na, S.km)
                     MiniStat("⚡", if (hasGpsData) String.format("%.1f", route.avgSpeed * 3.6f) else S.na, S.statKmh)
                     MiniStat("🔥", String.format("%.0f", route.calories), S.kcal)
+                    MiniStat("⛰", route.elevGain?.let { String.format("%.0f", it) } ?: "—", S.statClimbM)
                 }
                 if (route.steps > 0) {
                     Spacer(Modifier.height(6.dp))
@@ -1520,8 +1523,8 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 if (route.elevGain != null) {
                     Spacer(Modifier.height(6.dp))
-                    Text(String.format("⛰ %s %.0f %s  •  %s %.0f %s", S.climb, route.elevGain, S.unitMetres,
-                        S.descent, route.elevLoss ?: 0f, S.unitMetres), fontSize = 11.sp, color = c.textSecondary)
+                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres),
+                        fontSize = 11.sp, color = c.textSecondary)
                 }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
