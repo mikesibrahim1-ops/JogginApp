@@ -130,7 +130,7 @@ fun AchievementDetailDialog(ap: AchievementProgress, progressList: List<Achievem
                 color = c.textSecondary, lineHeight = 17.sp)
 
             Spacer(Modifier.height(14.dp))
-            Text(S.dismiss, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.accent,
+            Text(S.dismiss, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.primary,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth().clickable { onClose() }.padding(6.dp))
         }
