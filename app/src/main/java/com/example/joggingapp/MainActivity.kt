@@ -872,6 +872,9 @@ fun JogApp(context: Context) {
                                             if (mins <= 0) S.buddyJustNow else S.buddyMinutesAgo(mins)
                                         },
                                         focusBuddyNonce = focusNonce,
+                                        myName = userName,
+                                        buddyPhoto = buddyController.buddyPhoto,
+                                        buddyGpsActive = primaryBuddy?.let { buddyController.isGpsActive(it) } == true,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     // ── Broadcast-on badge (top-center) while this device shares (Req 6.2) ──
@@ -1842,6 +1845,8 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
             input.close()
             profilePicPath = dest.absolutePath
             prefs.edit().putString("profile_pic_path", dest.absolutePath).apply()
+            ProfilePhoto.version++
+            BuddyLinkController.get(context).syncPhoto()
             AppLogger.log(context, LogCategory.PROFILE, "Profile picture updated")
         } catch (e: Exception) {
             AppLogger.log(context, LogCategory.ERROR, "Failed to save profile picture: ${e.message}")
@@ -1867,6 +1872,8 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
             }
             if (rotated != src) src.recycle()
             picVersion++
+            ProfilePhoto.version++
+            BuddyLinkController.get(context).syncPhoto()
             AppLogger.log(context, LogCategory.PROFILE, "Profile picture rotated 90°")
         } catch (e: Exception) {
             AppLogger.log(context, LogCategory.ERROR, "Failed to rotate profile picture: ${e.message}")

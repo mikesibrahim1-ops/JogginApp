@@ -214,6 +214,25 @@ service cloud.firestore {
         allow read, write: if ownsUser(appId);
       }
 
+      // The picture a user chose to show on buddies' maps: accepted, unblocked buddies only
+      // (not pending requests, unlike the profile doc), while its owner has Buddy Link on.
+      match /shared/{docId} {
+        function acceptedViewer(me) {
+          return acceptedLink(me, appId)
+            && userDoc(appId).buddyEnabled == true
+            && !hasBlocked(appId, me)
+            && !hasBlocked(me, appId);
+        }
+        allow read: if docId == 'photo'
+                    && (ownsUser(appId) || (signedIn() && acceptedViewer(myAppId())));
+        allow create, update: if ownsUser(appId) && docId == 'photo'
+                    && request.resource.data.keys().hasOnly(['jpeg', 'updatedAt'])
+                    && request.resource.data.jpeg is string
+                    && request.resource.data.jpeg.size() <= 40000
+                    && request.resource.data.updatedAt is timestamp;
+        allow delete: if ownsUser(appId);
+      }
+
       // Owner-only sensitive fields (authUid, fcmToken). NEVER readable by a linked or
       // pending party (design §3.4). Create is bootstrapped via authMap (same as the
       // user-doc create); updates are gated by ownership.

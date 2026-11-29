@@ -102,66 +102,65 @@ fun makeFinishFlagDrawable(context: Context): BitmapDrawable {
 }
 
 /**
- * Creates a buddy avatar marker — an amber/orange circle with a white border and the
- * buddy's initials (or a person glyph if no name). Deliberately a different colour and
- * shape treatment from the user's blue location dot so the two are never confused
- * (Req 5.2). Optionally overlays a supplied profile [photo] cropped to the circle.
+ * A map pin: a circle holding the person's profile [photo] (or their initials on [fill]) above a
+ * pointer whose tip marks the position. The ring is blue while the position is live from GPS and
+ * grey when it is only the last known one. Anchor it bottom-centre.
  */
-fun makeBuddyAvatarDrawable(context: Context, displayName: String, photo: Bitmap? = null): BitmapDrawable {
-    val size = dpToPx(context, 40)
-    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+fun makeAvatarPinDrawable(
+    context: Context, displayName: String, photo: Bitmap?, gpsActive: Boolean, fill: Int
+): BitmapDrawable {
+    val width = dpToPx(context, 46)
+    val height = dpToPx(context, 60)
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val cx = size / 2f
-    val cy = size / 2f
-    val r = size / 2f - 2
+    val cx = width / 2f
+    val ring = dpToPx(context, 4).toFloat()
+    val r = width / 2f - ring / 2f - 1f
+    val cy = r + ring / 2f + 1f
+    val ringColor = Color.parseColor(if (gpsActive) "#1E88E5" else "#9E9E9E")
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    // Amber fill (distinct from the user's blue dot)
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FB8C00")
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, r, fillPaint)
+    // Pointer, then its tip dot
+    val tipY = height - dpToPx(context, 3).toFloat()
+    paint.color = ringColor
+    canvas.drawPath(Path().apply {
+        moveTo(cx - r * 0.38f, cy + r * 0.85f)
+        lineTo(cx + r * 0.38f, cy + r * 0.85f)
+        lineTo(cx, tipY)
+        close()
+    }, paint)
+    canvas.drawCircle(cx, tipY, dpToPx(context, 3).toFloat(), paint)
 
+    paint.color = fill
+    canvas.drawCircle(cx, cy, r, paint)
     if (photo != null) {
-        // Crop the photo into the circle (leave a ring of the amber fill as a border)
-        val clip = Path().apply { addCircle(cx, cy, r - 3f, Path.Direction.CW) }
         canvas.save()
-        canvas.clipPath(clip)
-        val src = Rect(0, 0, photo.width, photo.height)
-        val dst = RectF(cx - (r - 3f), cy - (r - 3f), cx + (r - 3f), cy + (r - 3f))
-        canvas.drawBitmap(photo, src, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        canvas.clipPath(Path().apply { addCircle(cx, cy, r, Path.Direction.CW) })
+        paint.color = Color.WHITE
+        canvas.drawBitmap(photo, Rect(0, 0, photo.width, photo.height), RectF(cx - r, cy - r, cx + r, cy + r), paint)
         canvas.restore()
     } else {
-        // Initials (up to 2 letters) in white
         val initials = displayName.trim().split(" ")
             .mapNotNull { it.firstOrNull()?.uppercaseChar()?.toString() }
             .take(2).joinToString("")
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textAlign = Paint.Align.CENTER
-            textSize = size * 0.38f
-            isFakeBoldText = true
-        }
+        paint.color = Color.WHITE
         if (initials.isNotEmpty()) {
-            val yOffset = (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(initials, cx, cy - yOffset, textPaint)
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = r * 0.85f
+            paint.isFakeBoldText = true
+            canvas.drawText(initials, cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
         } else {
             // Fallback: simple person glyph (head + shoulders)
-            val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
-            canvas.drawCircle(cx, cy - r * 0.22f, r * 0.28f, glyph)
-            val body = RectF(cx - r * 0.42f, cy + r * 0.05f, cx + r * 0.42f, cy + r * 0.7f)
-            canvas.drawRoundRect(body, r * 0.42f, r * 0.42f, glyph)
+            canvas.drawCircle(cx, cy - r * 0.22f, r * 0.28f, paint)
+            canvas.drawRoundRect(RectF(cx - r * 0.42f, cy + r * 0.05f, cx + r * 0.42f, cy + r * 0.7f),
+                r * 0.42f, r * 0.42f, paint)
         }
     }
 
-    // White border ring on top
-    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = 3f
-    }
-    canvas.drawCircle(cx, cy, r, borderPaint)
-
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = ring
+    paint.color = ringColor
+    canvas.drawCircle(cx, cy, r, paint)
     return BitmapDrawable(context.resources, bmp)
 }
 

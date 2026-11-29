@@ -3,6 +3,7 @@ package com.example.joggingapp
 import android.content.Context
 import android.location.Location
 import android.os.Looper
+import android.os.SystemClock
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -26,9 +27,21 @@ class JogLocationProvider(context: Context) : IMyLocationProvider {
         override fun onLocationResult(result: LocationResult) { result.lastLocation?.let(::push) }
     }
 
+    /** SystemClock.elapsedRealtime() of the newest fix, 0 before the first. */
+    var lastFixAt = 0L
+        private set
+
     private fun push(location: Location) {
-        last = location
-        consumer?.onLocationChanged(location, this)
+        // No bearing: the overlay would rotate the picture pin to match it.
+        val fix = Location(location.provider).apply {
+            latitude = location.latitude
+            longitude = location.longitude
+            accuracy = location.accuracy
+            time = location.time
+        }
+        last = fix
+        lastFixAt = SystemClock.elapsedRealtime()
+        consumer?.onLocationChanged(fix, this)
     }
 
     /** One fix, then location is off again. Does nothing without permission. */

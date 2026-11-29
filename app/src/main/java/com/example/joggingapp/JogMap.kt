@@ -68,6 +68,9 @@ object FocusTapDecision {
         gotFirstFix || hasFix || hasGpsSignalHint
 }
 
+/** My ring turns grey when no live fix has arrived for this long. */
+private const val MY_GPS_ACTIVE_MS = 15_000L
+
 @Composable
 fun JogMap(
     path: List<Point>,
@@ -81,6 +84,11 @@ fun JogMap(
     focusBuddyNonce: Long = 0L,
     /** True while an activity is tracking: only then does the map follow the GPS live. */
     liveLocation: Boolean = false,
+    /** My name, used for initials when I have no profile picture. */
+    myName: String = "",
+    buddyPhoto: android.graphics.Bitmap? = null,
+    /** True while the buddy's position is live from GPS (blue ring). */
+    buddyGpsActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -164,30 +172,7 @@ fun JogMap(
     val locationProvider = remember { JogLocationProvider(context) }
 
     val locationOverlay = remember {
-        // Create a custom person icon — vivid blue dot with white border
-        val personSize = (36 * context.resources.displayMetrics.density).toInt()
-        val personBmp = android.graphics.Bitmap.createBitmap(personSize, personSize, android.graphics.Bitmap.Config.ARGB_8888)
-        val c2 = android.graphics.Canvas(personBmp)
-        val outerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#1565C0"); style = android.graphics.Paint.Style.FILL
-        }
-        val innerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#42A5F5"); style = android.graphics.Paint.Style.FILL
-        }
-        val whitePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE; style = android.graphics.Paint.Style.FILL
-        }
-        val cx = personSize / 2f; val cy = personSize / 2f
-        c2.drawCircle(cx, cy, personSize / 2f - 2f, outerPaint)
-        c2.drawCircle(cx, cy, personSize / 2f - 6f, innerPaint)
-        c2.drawCircle(cx, cy, personSize * 0.18f, whitePaint)
-
         MyLocationNewOverlay(locationProvider, mapView).apply {
-            // Use our custom person bitmap for BOTH states (stationary + moving)
-            setPersonIcon(personBmp)
-            setDirectionIcon(personBmp)
-            setPersonAnchor(0.5f, 0.5f)
-            setDirectionAnchor(0.5f, 0.5f)
             enableMyLocation()
             enableFollowLocation()  // auto-pan to user location when GPS locks
             // Callback when first fix arrives — ensures map jumps to real location
@@ -203,6 +188,28 @@ fun JogMap(
             }
         }
     }
+    // My pin: profile picture in a ring that is blue only while live GPS fixes are arriving.
+    var myGpsActive by remember { mutableStateOf(false) }
+    LaunchedEffect(liveLocation) {
+        while (true) {
+            val fixAt = locationProvider.lastFixAt
+            myGpsActive = liveLocation && fixAt > 0L &&
+                android.os.SystemClock.elapsedRealtime() - fixAt < MY_GPS_ACTIVE_MS
+            kotlinx.coroutines.delay(2000L)
+        }
+    }
+    LaunchedEffect(myGpsActive, myName, ProfilePhoto.version) {
+        val photo = ProfilePhoto.load(context, 192)
+        val pin = makeAvatarPinDrawable(context, myName, photo, myGpsActive,
+            android.graphics.Color.parseColor("#1565C0")).bitmap
+        // The same picture whether standing or moving, with the pin's tip on the position.
+        locationOverlay.setPersonIcon(pin)
+        locationOverlay.setDirectionIcon(pin)
+        locationOverlay.setPersonAnchor(0.5f, 0.95f)
+        locationOverlay.setDirectionAnchor(0.5f, 0.95f)
+        mapView.invalidate()
+    }
+
     // True when we have (or should treat ourselves as having) a usable GPS fix. Drives the
     // focus-button colour so it reflects real signal, not just whether a run is active.
     fun gpsAvailable(): Boolean =
@@ -349,7 +356,7 @@ fun JogMap(
     // (Req 5.2, 5b).
     val buddyLat = buddyView?.location?.lat
     val buddyLon = buddyView?.location?.lon
-    LaunchedEffect(buddyLat, buddyLon, buddyTrail.size, buddyView?.user?.appId) {
+    LaunchedEffect(buddyLat, buddyLon, buddyTrail.size, buddyView?.user?.appId, buddyPhoto, buddyGpsActive) {
         // Defensively re-ensure the my-location overlay is attached (effect order isn't
         // guaranteed) so the buddy layer never ends up drawn without the user's blue dot.
         if (!mapView.overlays.contains(locationOverlay)) mapView.overlays.add(locationOverlay)
@@ -370,15 +377,13 @@ fun JogMap(
                 mapView.overlays.add(0, trail)
             }
 
-            // Buddy avatar marker
-            val photo = buddyView.user.photoRef?.let { p ->
-                try { android.graphics.BitmapFactory.decodeFile(p) } catch (_: Exception) { null }
-            }
+            // Buddy pin
             val marker = Marker(mapView).apply {
                 relatedObject = BUDDY_TAG
                 position = GeoPoint(loc.lat, loc.lon)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = makeBuddyAvatarDrawable(context, buddyView.user.displayName, photo)
+                setAnchor(Marker.ANCHOR_CENTER, 0.95f)
+                icon = makeAvatarPinDrawable(context, buddyView.user.displayName, buddyPhoto, buddyGpsActive,
+                    android.graphics.Color.parseColor("#FB8C00"))
                 title = buddyView.user.displayName.ifBlank { "Buddy" }
                 snippet = buddyUpdatedLabel(loc.at)
             }

@@ -159,6 +159,27 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
         }
 
         if (controller.enabled) {
+            // ── My picture on buddies' maps ──────────────────────────────────
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(c.primary.copy(alpha = 0.15f)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(S.buddyPhotoLabel, fontSize = 13.sp, color = c.onSecondary, fontWeight = FontWeight.Medium)
+                    Text(S.buddyPhotoExplain, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f))
+                }
+                com.example.joggingapp.ui.theme.AppToggle(
+                    checked = controller.showPhoto,
+                    onToggle = { controller.applyShowPhoto(!controller.showPhoto) },
+                    onLabel = S.buddyPhotoOn,
+                    offLabel = S.buddyPhotoOff,
+                    contentDescriptionText = S.buddyPhotoLabel,
+                )
+            }
+
             // ── Share-mode switch (Ping / Route) — design §11 ─────────────────
             // Mirrors the master toggle's chrome. Turning ON (PING -> ROUTE) opens a
             // consent dialog first; turning OFF (ROUTE -> PING) is immediate.

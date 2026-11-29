@@ -52,6 +52,9 @@ object BuddyConstants {
     /** How long a cheer inbox doc lives before Firestore TTL purges it (S1). 1 day. */
     const val CHEER_RETENTION_MS: Long = 24L * 60L * 60L * 1000L
 
+    /** A buddy's fix newer than this shows as live GPS (blue ring); older shows grey. */
+    const val GPS_ACTIVE_MS: Long = 90 * 1000L
+
     /** GPS update interval while sharing live during a workout. */
     const val LIVE_INTERVAL_MS: Long = 10 * 1000L
 

@@ -59,6 +59,9 @@ object NoOpBuddyRepository : BuddyRepository {
 
     override suspend fun setShareWith(linkId: String, on: Boolean): BuddyResult<Unit> = unavailable()
 
+    override suspend fun setMyPhoto(jpegBase64: String?): BuddyResult<Unit> = unavailable()
+    override fun observeBuddyPhoto(buddyAppId: String): Flow<String?> = flowOf(null)
+
     override suspend fun createShareLink(label: String?): BuddyResult<ShareLink> = unavailable()
     override suspend fun writeShareFix(
         token: String, lat: Double, lon: Double, atMs: Long, expiresAtMs: Long, label: String?

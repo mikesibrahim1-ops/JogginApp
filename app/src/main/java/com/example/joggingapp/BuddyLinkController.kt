@@ -1,5 +1,8 @@
 package com.example.joggingapp
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import android.graphics.Bitmap
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -119,6 +122,48 @@ class BuddyLinkController(private val appContext: Context) {
         AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link share mode -> ${mode.wire}")
         scope.launch { repo.updateMyUser(shareMode = mode) }
     }
+
+    /** Whether accepted buddies may see my profile picture. Off until switched on. */
+    var showPhoto by mutableStateOf(prefs.getBoolean(KEY_SHOW_PHOTO, false)); private set
+
+    fun applyShowPhoto(on: Boolean) {
+        showPhoto = on
+        prefs.edit().putBoolean(KEY_SHOW_PHOTO, on).apply()
+        AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link picture sharing ${if (on) "on" else "off"}")
+        syncPhoto(removeIfOff = true)
+    }
+
+    /** Uploads the current picture (or removes it) after it, or the switch, changes. */
+    fun syncPhoto(removeIfOff: Boolean = false) {
+        if (!enabled || (!showPhoto && !removeIfOff)) return
+        scope.launch {
+            val thumbnail = if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
+            val result = repo.setMyPhoto(thumbnail)
+            AppLogger.log(appContext, LogCategory.SERVICE, "Buddy picture sync: ${result::class.simpleName}")
+        }
+    }
+
+    /** The picture of the buddy shown on the map, or null. */
+    var buddyPhoto by mutableStateOf<Bitmap?>(null); private set
+    private var photoBuddyId: String? = null
+    private var photoJob: Job? = null
+
+    private fun refreshPhotoSubscription() {
+        val id = primaryBuddyView?.user?.appId
+        if (id == photoBuddyId) return
+        photoBuddyId = id
+        photoJob?.cancel(); photoJob = null
+        buddyPhoto = null
+        if (id != null) {
+            photoJob = repo.observeBuddyPhoto(id)
+                .onEach { buddyPhoto = it?.let(ProfilePhoto::decode) }
+                .launchIn(scope)
+        }
+    }
+
+    /** True while [view]'s position is recent enough to count as live GPS. */
+    fun isGpsActive(view: BuddyView): Boolean =
+        view.location?.let { livenessTick - it.at < BuddyConstants.GPS_ACTIVE_MS } == true
 
     /** Derived: am I currently sharing? (mutual-on gate, CONDITION-1 — my side.) */
     val sharing: Boolean get() = enabled && gpsOn
@@ -349,6 +394,7 @@ class BuddyLinkController(private val appContext: Context) {
                         sharing = sharing, shareMode = shareMode
                     )
                     pruneOldTrail()
+                    syncPhoto()
                     // A name is only passed when Buddy Link was just switched on: ping now,
                     // so buddies see me without waiting for the app to be reopened.
                     if (displayName != null) launch { pingBuddies("switched on") }
@@ -440,6 +486,7 @@ class BuddyLinkController(private val appContext: Context) {
             buddies = it
             if (it.any { b -> b.user.appId == runPartnerId && !b.bothShare }) endRunTogether()
             refreshTrailSubscription()
+            refreshPhotoSubscription()
         }.launchIn(scope)
         observeJobs += repo.observePendingRequests().onEach {
             detectPendingTransitions(it)
@@ -613,6 +660,7 @@ class BuddyLinkController(private val appContext: Context) {
         // Clear observed lists so the UI doesn't show stale buddies while off.
         buddies = emptyList(); pending = emptyList(); watchers = emptyList()
         trailJob?.cancel(); trailJob = null; trailBuddyId = null; buddyTrail = emptyList()
+        photoJob?.cancel(); photoJob = null; photoBuddyId = null; buddyPhoto = null
         prevPendingCounts = null; prevBuddyIds = null; prevOnlineIds = null
         lastOnDemandRequestAt = emptyMap()
         // Live Cheer (S1) state reset alongside the rest.
@@ -1121,6 +1169,7 @@ class BuddyLinkController(private val appContext: Context) {
 
     companion object {
         private const val KEY_ENABLED = "buddy_enabled"
+        private const val KEY_SHOW_PHOTO = "buddy_show_photo"
         // Interval for the Compose-observable liveness tick. 3s keeps the perceived
         // latency for a buddy appearing low while costing only in-memory re-reads.
         private const val LIVENESS_TICK_MS = 3000L

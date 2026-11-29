@@ -189,6 +189,12 @@ interface BuddyRepository {
         token: String, lat: Double, lon: Double, atMs: Long, expiresAtMs: Long, label: String?
     ): BuddyResult<Unit>
 
+    /** Stores the thumbnail accepted buddies see on their map; null removes it. */
+    suspend fun setMyPhoto(jpegBase64: String?): BuddyResult<Unit>
+
+    /** An accepted buddy's thumbnail, null while they share none. */
+    fun observeBuddyPhoto(buddyAppId: String): Flow<String?>
+
     /** Revokes the active public share link (S2): marks it revoked, clears prefs, cleans up. */
     suspend fun revokeShareLink(token: String): BuddyResult<Unit>
 

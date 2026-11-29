@@ -806,6 +806,20 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
 
     // ── Live-tracking share link for non-app users (S2) ──────────────────────────
 
+    override suspend fun setMyPhoto(jpegBase64: String?): BuddyResult<Unit> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        val ref = db.collection("users").document(me).collection("shared").document("photo")
+        if (jpegBase64 == null) ref.delete().await()
+        else ref.set(mapOf("jpeg" to jpegBase64, "updatedAt" to FieldValue.serverTimestamp())).await()
+        BuddyResult.Success(Unit)
+    }.getOrElse { mapError(it) }
+
+    override fun observeBuddyPhoto(buddyAppId: String): Flow<String?> = callbackFlow {
+        val reg = db.collection("users").document(buddyAppId).collection("shared").document("photo")
+            .addSnapshotListener { s, _ -> trySend(s?.getString("jpeg")) }
+        awaitClose { reg.remove() }
+    }
+
     override suspend fun createShareLink(label: String?): BuddyResult<ShareLink> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val token = ShareToken.generate()
@@ -896,6 +910,7 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         deleteMatching(db.collection("cheers").document(me).collection("inbox"))
         deleteMatching(db.collection("runSignals").document(me).collection("inbox"))
         deleteMatching(userRef.collection("blocked"))
+        userRef.collection("shared").document("photo").delete().await()
         deleteMatching(db.collection("links").whereEqualTo("a", me))
         deleteMatching(db.collection("links").whereEqualTo("b", me))
         userRef.delete().await()
