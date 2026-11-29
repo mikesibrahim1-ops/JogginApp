@@ -28,7 +28,7 @@ object RouteSnapshotCache {
     private const val LRU_MAX_ENTRIES = 64
     private const val DISK_CACHE_DIR = "route_snapshots"
     private const val JPEG_QUALITY = 85
-    private const val VERSION = "v1"
+    private const val VERSION = "v2"   // v2: no line across a pause
 
     private val memCache = LruCache<String, Bitmap>(LRU_MAX_ENTRIES)
 
