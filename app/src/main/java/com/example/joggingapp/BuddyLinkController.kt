@@ -348,6 +348,9 @@ class BuddyLinkController(private val appContext: Context) {
                         sharing = sharing, shareMode = shareMode
                     )
                     pruneOldTrail()
+                    // A name is only passed when Buddy Link was just switched on: ping now,
+                    // so buddies see me without waiting for the app to be reopened.
+                    if (displayName != null) launch { pingBuddies("switched on") }
                 }
                 if (enabled) beginObserving()
             }
