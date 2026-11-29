@@ -38,11 +38,13 @@ object CoachCues {
 /**
  * Thin TextToSpeech wrapper used by ForegroundLocationService. Speaks in the app language
  * when the engine supports it, else falls back to English text + voice. Ducks other audio
- * (music) for the length of each cue via transient audio focus.
+ * (music) for the length of each cue via transient audio focus. A cue asked for while the
+ * engine is still starting is spoken once it is ready.
  */
 class VoiceCoach(private val context: Context, private val language: Language) {
     private var tts: TextToSpeech? = null
     private var ready = false
+    private var waiting: ((AppStrings) -> String)? = null
     /** Strings actually used for cues — English if the engine lacks the app language. */
     var strings: AppStrings = stringsFor(language); private set
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -78,7 +80,14 @@ class VoiceCoach(private val context: Context, private val language: Language) {
                 override fun onError(utteranceId: String?) = abandonFocus()
             })
             ready = true
+            waiting?.let { speak(it(strings)) }
+            waiting = null
         }
+    }
+
+    /** Speaks now, or as soon as the engine is ready, worded in the language it can speak. */
+    fun speakWhenReady(text: (AppStrings) -> String) {
+        if (ready) speak(text(strings)) else waiting = text
     }
 
     fun speak(text: String) {
@@ -94,7 +103,7 @@ class VoiceCoach(private val context: Context, private val language: Language) {
     fun shutdown() {
         abandonFocus()
         tts?.stop(); tts?.shutdown()
-        tts = null; ready = false
+        tts = null; ready = false; waiting = null
     }
 
     private fun requestFocus() {

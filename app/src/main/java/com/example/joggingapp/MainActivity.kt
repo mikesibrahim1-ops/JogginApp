@@ -1,6 +1,8 @@
 package com.example.joggingapp
 
 import android.Manifest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -344,6 +346,10 @@ fun JogApp(context: Context) {
     var showAchievements by remember { mutableStateOf(false) }
     var showExerciseTargets by remember { mutableStateOf(false) }
     var savedRoutes      by remember { mutableStateOf(RouteStorage.loadRoutes(context)) }
+    // Gold / silver standings for repeated routes, worked out off the main thread.
+    val medals by produceState(emptyMap<String, Int>(), savedRoutes) {
+        value = withContext(Dispatchers.Default) { routeMedals(savedRoutes) }
+    }
     var optionsPaneOpen  by remember { mutableStateOf(false) }
     // Auto-update prompt (v1.47): holds the newer version string once a throttled
     // launch check finds one. Null = no prompt shown.
@@ -834,7 +840,7 @@ fun JogApp(context: Context) {
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
             } else if (showSummary && summaryRoute != null) {
-                SummaryScreen(route = summaryRoute!!, steps = summarySteps, activityLabel = activityLabel, onDone = {
+                SummaryScreen(route = summaryRoute!!, history = savedRoutes, steps = summarySteps, activityLabel = activityLabel, onDone = {
                     showSummary = false
                     // Reset live stats so the map screen returns to a clean, zeroed state
                     // instead of showing the run we just finished.
@@ -881,6 +887,12 @@ fun JogApp(context: Context) {
                                             Text("📡", fontSize = 12.sp)
                                             Text(S.buddyBroadcastOn, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
                                         }
+                                    }
+                                    // ── Ahead / behind on a repeated route, updated each km ──
+                                    val routeDelta = RouteStatusBus.deltaSec
+                                    if (trackState != TrackState.IDLE && routeDelta != null) {
+                                        RouteBanner(liveRouteText(S, routeDelta), ahead = routeDelta <= 0,
+                                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 46.dp))
                                     }
                                     // ── Eye "eyes-on-you" indicator (bottom-center); tap → options (Req 11) ──
                                     if (buddyController.hasWatchers) {
@@ -1061,7 +1073,7 @@ fun JogApp(context: Context) {
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(items = sortedRoutes, key = { it.id }) { route ->
-                                                HistoryRunCard(route = route, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
+                                                HistoryRunCard(route = route, medal = medals[route.id], onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
                                             }
                                             item { Spacer(Modifier.height(16.dp)) }
                                         }
@@ -1336,7 +1348,7 @@ private fun RecentRunsRow(route: SavedRoute, zebraOdd: Boolean) {
 }
 
 @Composable
-fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (String) -> Unit = {}) {
+fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (String) -> Unit = {}, medal: Int? = null) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -1468,6 +1480,7 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                         }
                     }
                 }
+                CornerMedal(medal, Modifier.align(Alignment.TopEnd))
                 // Semi-opaque daily total overlay (only when map is showing)
                 if (hasGpsData) {
                 Box(modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
@@ -1535,7 +1548,7 @@ fun MiniStat(emoji: String, value: String, label: String) {
 }
 
 @Composable
-fun SummaryScreen(route: SavedRoute, steps: Int, activityLabel: String, onDone: () -> Unit) {
+fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, activityLabel: String, onDone: () -> Unit) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -1549,13 +1562,33 @@ fun SummaryScreen(route: SavedRoute, steps: Int, activityLabel: String, onDone: 
     val routeModes = (route.activityTypes ?: listOf(route.activityType)).distinct()
     val routeActivityLabel = routeModes.joinToString(" + ") { labelForMode(it, S) }
     val routeActivityEmoji = routeModes.joinToString("") { emojiForMode(it) }
+    // Compared with earlier activities on the same route; spoken once if voice coaching is on.
+    val result by produceState<RouteResult?>(null, route.id) {
+        value = withContext(Dispatchers.Default) { routeResult(route, history) }
+    }
+    val language = LocalLanguage.current
+    var coach by remember { mutableStateOf<VoiceCoach?>(null) }
+    LaunchedEffect(result) {
+        val r = result ?: return@LaunchedEffect
+        val voiceOn = context.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE).getBoolean(PREF_VOICE_COACH, false)
+        if (voiceOn && coach == null) coach = VoiceCoach(context, language).also { c ->
+            c.speakWhenReady { spokenRouteText(it, r.deltaSec, finished = true) }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { coach?.shutdown() } }
     Box(modifier = Modifier.fillMaxSize().background(c.surface)) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(S.complete(activityLabel), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.onBackground)
             Text(dateStr, fontSize = 13.sp, color = c.textSecondary)
+            result?.let {
+                RouteBanner(finalRouteText(S, it.deltaSec), ahead = it.deltaSec <= 0, modifier = Modifier.fillMaxWidth())
+            }
             Card(modifier = Modifier.fillMaxWidth().height(220.dp), elevation = 4.dp, shape = RoundedCornerShape(12.dp)) {
-                RouteMap(points = route.points, interactive = false, modifier = Modifier.fillMaxSize(),
-                    buddyPoints = route.buddyPoints)
+                Box {
+                    RouteMap(points = route.points, interactive = false, modifier = Modifier.fillMaxSize(),
+                        buddyPoints = route.buddyPoints)
+                    CornerMedal(result?.rank, Modifier.align(Alignment.TopEnd))
+                }
             }
             BuddyRouteLegend(route)
             Card(modifier = Modifier.fillMaxWidth(), elevation = 2.dp, shape = RoundedCornerShape(12.dp), backgroundColor = c.surface) {

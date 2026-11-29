@@ -49,6 +49,9 @@ class ForegroundLocationService : Service() {
     private var heightlessPoints = 0   // accepted points with no height, logged at the end
     private var lastSplitElapsedSec = 0L
 
+    // Same-route comparison against saved activities, refreshed each completed km.
+    private var routeCompare: LiveRouteCompare? = null
+
     companion object {
         const val ACTION_LOCATION_BROADCAST = "com.example.joggingapp.LOCATION_UPDATE"
         const val ACTION_PAUSE  = "com.example.joggingapp.PAUSE"
@@ -208,6 +211,13 @@ class ForegroundLocationService : Service() {
         speedCount = 0
         trackedPoints.clear()
         lastSplitElapsedSec = 0L
+        RouteStatusBus.deltaSec = null
+        routeCompare = null
+        // Reading the whole history can take a moment, so keep it off the main thread.
+        kotlin.concurrent.thread {
+            val loaded = LiveRouteCompare(RouteStorage.loadRoutes(applicationContext))
+            notifHandler.post { routeCompare = loaded }
+        }
         // Warm the TTS engine up front when coaching is on so the first km cue isn't dropped.
         if (voiceCoachEnabled() && voiceCoach == null) voiceCoach = VoiceCoach(this, loadLanguage(this))
         startTimeMs = System.currentTimeMillis()
@@ -374,6 +384,7 @@ class ForegroundLocationService : Service() {
         Log.d("Joggin", "Foreground service stopping")
         unregisterBatteryWatchdog()
         altitude.stop()
+        RouteStatusBus.deltaSec = null
         notifUpdater?.let { notifHandler.removeCallbacks(it) }
         notifUpdater = null
         voiceCoach?.shutdown()
@@ -434,7 +445,6 @@ class ForegroundLocationService : Service() {
 
             val prevDistanceM = totalDistanceM
             totalDistanceM += distM.toDouble()
-            maybeSpeakKmCue(prevDistanceM, totalDistanceM)
             if (cleanSpeed > 0f) { speedSumMs += cleanSpeed; speedCount++ }
             lastAcceptedLocation = location
             acceptedPointCount++
@@ -451,6 +461,7 @@ class ForegroundLocationService : Service() {
                     "acc=${String.format("%.1f", location.accuracy)}m")
             }
             sendPoint(location, cleanSpeed)
+            onDistance(prevDistanceM, totalDistanceM)
         } else {
             // First accepted point
             lastAcceptedLocation = location
@@ -500,15 +511,25 @@ class ForegroundLocationService : Service() {
         return (System.currentTimeMillis() - startTimeMs - totalPausedMs - currentPauseMs) / 1000L
     }
 
-    /** Speak a cue when the running distance crosses a whole kilometre and coaching is on. */
-    private fun maybeSpeakKmCue(prevM: Double, newM: Double) {
+    /** Each whole kilometre: compare with earlier activities on this route, then speak. */
+    private fun onDistance(prevM: Double, newM: Double) {
         val km = CoachCues.kmCrossed(prevM, newM) ?: return
         val elapsed = elapsedSec()
         val split = elapsed - lastSplitElapsedSec
         lastSplitElapsedSec = elapsed
+
+        val modes = ActiveRun.usedModes.ifEmpty { listOf(ActiveRun.activityMode) }.toSet()
+        val avgKmh = if (speedCount > 0) speedSumMs / speedCount * 3.6 else 0.0
+        // Same walk/run inference as saved activities (routeTypes).
+        val types = if (modes == setOf(0) && avgKmh > WALK_RUN_THRESHOLD_KMH) setOf(1) else modes
+        val delta = routeCompare?.deltaSec(trackedPoints, types)
+        RouteStatusBus.deltaSec = delta
+        if (delta != null) AppLogger.log(this, LogCategory.SERVICE, "Same route at km $km — delta ${delta}s")
+
         if (!voiceCoachEnabled()) return
         val coach = voiceCoach ?: VoiceCoach(this, loadLanguage(this)).also { voiceCoach = it }
         coach.speak(CoachCues.kmCue(coach.strings, km, elapsed, split))
+        if (delta != null) coach.speak(spokenRouteText(coach.strings, delta, finished = false))
         AppLogger.log(this, LogCategory.SERVICE, "Voice coach: km $km cue — total ${elapsed}s split ${split}s")
     }
 
@@ -523,6 +544,8 @@ class ForegroundLocationService : Service() {
         val timeStr = "%02d:%02d".format(min, sec)
         val distKm = totalDistanceM / 1000.0
         val avgKmh = if (speedCount > 0) (speedSumMs / speedCount) * 3.6 else 0.0
+
+        val routeText = RouteStatusBus.deltaSec?.let { "🔁 ${liveRouteText(S, it)}" }
 
         val toggleAction = if (isPaused) ACTION_RESUME else ACTION_PAUSE
         val toggleIntent = Intent(this, ForegroundLocationService::class.java).apply { action = toggleAction }
@@ -545,7 +568,7 @@ class ForegroundLocationService : Service() {
 
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("$statusPrefix — $timeStr")
-            .setContentText("${String.format("%.2f", distKm)} ${S.km} • ${String.format("%.1f", avgKmh)} ${S.statKmh}")
+            .setContentText("${String.format("%.2f", distKm)} ${S.km} • ${String.format("%.1f", avgKmh)} ${S.statKmh}".let { if (routeText != null) "$routeText • $it" else it })
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(openAppPending)
             .setOngoing(true)
@@ -554,7 +577,8 @@ class ForegroundLocationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setStyle(NotificationCompat.BigTextStyle()
-                .bigText("⏱ ${S.time}: $timeStr\n📍 ${S.distance}: ${String.format("%.2f", distKm)} ${S.km}\n⚡ ${S.avgSpeed}: ${String.format("%.1f", avgKmh)} ${S.statKmh}"))
+                .bigText("⏱ ${S.time}: $timeStr\n📍 ${S.distance}: ${String.format("%.2f", distKm)} ${S.km}\n⚡ ${S.avgSpeed}: ${String.format("%.1f", avgKmh)} ${S.statKmh}" +
+                    (routeText?.let { "\n$it" } ?: "")))
             .addAction(toggleIcon, toggleLabel, togglePending)
             .addAction(android.R.drawable.ic_delete, S.endRun, endPending)
             .build()
