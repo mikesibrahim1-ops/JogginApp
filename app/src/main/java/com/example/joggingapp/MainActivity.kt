@@ -2192,6 +2192,21 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             Spacer(Modifier.height(4.dp))
         }
 
+        // ── Route Colour (inside App Theme) ───────────────────────────────────
+        CollapsibleSection(title = S.routeColour, leadingEmoji = "🖌️", sub = true) {
+        ROUTE_COLORS.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (name, color) -> val idx = ROUTE_COLORS.indexOfFirst { it.first == name }
+                    Row(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (idx == colorIdx) c.primary.copy(alpha = 0.25f) else Color.Transparent).clickable { onColorSelected(idx) }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(color)); Text(colorNames.getOrElse(idx) { name }, fontSize = 12.sp, color = c.onSecondary)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }; Spacer(Modifier.height(4.dp))
+        }
+        } // end Route Colour
+
         // ── Light or dark (inside App Theme) ──────────────────────────────────
         CollapsibleSection(title = S.lightDark, leadingEmoji = "🌙", sub = true) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -2209,21 +2224,6 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
                 )
             }
         }
-
-        // ── Route Colour (inside App Theme) ───────────────────────────────────
-        CollapsibleSection(title = S.routeColour, leadingEmoji = "🖌️", sub = true) {
-        ROUTE_COLORS.chunked(2).forEach { pair ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { (name, color) -> val idx = ROUTE_COLORS.indexOfFirst { it.first == name }
-                    Row(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (idx == colorIdx) c.primary.copy(alpha = 0.25f) else Color.Transparent).clickable { onColorSelected(idx) }.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(color)); Text(colorNames.getOrElse(idx) { name }, fontSize = 12.sp, color = c.onSecondary)
-                    }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }; Spacer(Modifier.height(4.dp))
-        }
-        } // end Route Colour
         } // end App Theme
 
         // ── Voice coaching (spoken km cues, read by ForegroundLocationService) ──────
