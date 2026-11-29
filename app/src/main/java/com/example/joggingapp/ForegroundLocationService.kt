@@ -226,7 +226,7 @@ class ForegroundLocationService : Service() {
         heightlessPoints = 0
         altitude.start()
         AppLogger.log(this, LogCategory.SERVICE,
-            "Height source: ${if (altitude.usesBarometer) "barometer" else "GPS"}")
+            "Barometer: ${if (altitude.hasBarometer) "present" else "none"}")
 
         AppLogger.log(this, LogCategory.SERVICE, "Tracking started — GPS request interval 3s min 1.5s")
 
@@ -349,7 +349,8 @@ class ForegroundLocationService : Service() {
         } catch (_: Exception) {}
 
         AppLogger.log(this, LogCategory.SERVICE,
-            "Service stopping ($reason) — total dist=${String.format("%.2f", totalDistanceM / 1000.0)}km accepted=$acceptedPointCount withoutHeight=$heightlessPoints")
+            "Service stopping ($reason) — total dist=${String.format("%.2f", totalDistanceM / 1000.0)}km accepted=$acceptedPointCount withoutHeight=$heightlessPoints " +
+            "heightFrom=${when (altitude.fromBarometer) { true -> "barometer"; false -> "GPS"; null -> "nothing" }}")
         stopSelf()
     }
 
@@ -477,8 +478,9 @@ class ForegroundLocationService : Service() {
     private fun sendPoint(location: Location, cleanSpeed: Float) {
         val alt = altitude.altitudeFor(location)
         if (alt == null) heightlessPoints++
+        val baro = altitude.fromBarometer == true
         val point = Point(location.latitude, location.longitude, System.currentTimeMillis(), cleanSpeed,
-            alt, altitude.usesBarometer,
+            alt, baro,
             afterPause = if (trackedPoints.isNotEmpty() && pauseBreaks.lastOrNull() == trackedPoints.size) true else null)
         trackedPoints.add(point)
         try {
@@ -490,7 +492,7 @@ class ForegroundLocationService : Service() {
                 putExtra(EXTRA_TIME, point.timeMs)
                 if (alt != null) {
                     putExtra(EXTRA_ALT, alt)
-                    putExtra(EXTRA_BARO, altitude.usesBarometer)
+                    putExtra(EXTRA_BARO, baro)
                 }
             })
         } catch (_: Exception) {}

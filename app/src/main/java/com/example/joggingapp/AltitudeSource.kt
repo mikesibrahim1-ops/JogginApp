@@ -10,8 +10,9 @@ import android.os.Build
 import android.os.SystemClock
 
 /**
- * The height to store with each accepted GPS fix: from the barometer on phones that have one,
- * otherwise from GPS. One source per phone, so the two are never mixed within an activity.
+ * The height to store with each accepted GPS fix: from the barometer, or from GPS when there is
+ * no barometer or it has sent nothing (Android's "Sensors off" tile). The first height picks the
+ * source for the whole activity, so the two are never mixed.
  */
 class AltitudeSource(context: Context) : SensorEventListener {
 
@@ -20,11 +21,16 @@ class AltitudeSource(context: Context) : SensorEventListener {
     private var pressureHpa = 0f
     private var readAtMs = 0L
 
-    val usesBarometer: Boolean get() = barometer != null
+    val hasBarometer: Boolean get() = barometer != null
+
+    /** Where this activity's heights come from; null until the first one. */
+    var fromBarometer: Boolean? = null
+        private set
 
     fun start() {
         pressureHpa = 0f
         readAtMs = 0L
+        fromBarometer = null
         barometer?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
     }
 
@@ -43,13 +49,15 @@ class AltitudeSource(context: Context) : SensorEventListener {
 
     /** Metres, or null when there is no trustworthy reading for this fix. */
     fun altitudeFor(location: Location): Double? {
-        if (usesBarometer) {
-            if (pressureHpa <= 0f || SystemClock.elapsedRealtime() - readAtMs > STALE_MS) return null
+        if (fromBarometer != false && pressureHpa > 0f) {
+            if (SystemClock.elapsedRealtime() - readAtMs > STALE_MS) return null
+            fromBarometer = true
             return SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressureHpa).toDouble()
         }
         if (!location.hasAltitude()) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasVerticalAccuracy() &&
             location.verticalAccuracyMeters > MAX_VERTICAL_ACCURACY_M) return null
+        fromBarometer = false
         return location.altitude
     }
 
