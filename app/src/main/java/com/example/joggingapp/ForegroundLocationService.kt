@@ -258,7 +258,8 @@ class ForegroundLocationService : Service() {
             override fun run() {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.notify(1, buildNotification(channelId))
-                notifHandler.postDelayed(this, 1000)
+                notifHandler.postDelayed(this,
+                    if (BatterySaver.isOn(this@ForegroundLocationService)) BatterySaver.NOTIF_INTERVAL_MS else 1000L)
             }
         }
         notifHandler.postDelayed(notifUpdater!!, 1000)

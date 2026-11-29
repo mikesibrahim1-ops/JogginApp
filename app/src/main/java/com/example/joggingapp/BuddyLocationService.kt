@@ -66,8 +66,14 @@ class BuddyLocationService : Service() {
         private const val CHANNEL_ID = "joggin_buddy"
     }
 
+    // Held in a field: the preferences only keep a weak reference to listeners.
+    private val saverListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == BatterySaver.PREF && liveUpdatesOn) requestLiveFixes()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        getSharedPreferences("jog_prefs", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(saverListener)
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         AppLogger.log(this, LogCategory.SERVICE, "BuddyLocationService created")
     }
@@ -151,14 +157,23 @@ class BuddyLocationService : Service() {
             AppLogger.log(this, LogCategory.GPS, "Buddy live sharing skipped — no fine-location permission")
             return
         }
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, BuddyConstants.LIVE_INTERVAL_MS).build()
-        try {
+        if (!requestLiveFixes()) return
+        liveUpdatesOn = true
+        liveFixesSent.set(0); liveTrailSent.set(0); liveFailed.set(0)
+        AppLogger.log(this, LogCategory.SERVICE, "Buddy live sharing started — mode=${currentShareMode().wire}")
+    }
+
+    /** Asks for fixes, less often when saving battery. Asking again replaces the old request. */
+    private fun requestLiveFixes(): Boolean {
+        val interval = if (BatterySaver.isOn(this)) BatterySaver.BUDDY_INTERVAL_MS else BuddyConstants.LIVE_INTERVAL_MS
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, interval).build()
+        return try {
             fusedClient.requestLocationUpdates(request, liveCallback, Looper.getMainLooper())
-            liveUpdatesOn = true
-            liveFixesSent.set(0); liveTrailSent.set(0); liveFailed.set(0)
-            AppLogger.log(this, LogCategory.SERVICE, "Buddy live sharing started — mode=${currentShareMode().wire}")
+            AppLogger.log(this, LogCategory.SERVICE, "Buddy live fixes every ${interval / 1000}s")
+            true
         } catch (e: SecurityException) {
             AppLogger.log(this, LogCategory.ERROR, "Buddy live sharing SecurityException: ${e.message}")
+            false
         }
     }
 
@@ -228,6 +243,7 @@ class BuddyLocationService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences("jog_prefs", Context.MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(saverListener)
         stopLiveUpdates()
         scope.cancel()
         AppLogger.log(this, LogCategory.SERVICE, "BuddyLocationService destroyed (stopped/killed)")

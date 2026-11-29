@@ -539,7 +539,13 @@ fun JogApp(context: Context) {
         if (!ok) { pendingStart = false; return@rememberLauncherForActivityResult }
         if (pendingStart) { pendingStart = false; doStart() }
     }
-    fun requestAndStart() {
+    // Phone power saving can stop GPS with the screen off: warn before recording.
+    var showPowerWarning by remember { mutableStateOf(false) }
+    fun requestAndStart(warnPowerSaving: Boolean = true) {
+        if (warnPowerSaving && trackState == TrackState.IDLE && BatterySaver.phoneMayStopRoute(context)) {
+            showPowerWarning = true
+            return
+        }
         val req = mutableListOf<String>()
         if (!hasFine()) { req.add(Manifest.permission.ACCESS_FINE_LOCATION); req.add(Manifest.permission.ACCESS_COARSE_LOCATION) }
         if (!hasNotif() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) req.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -795,8 +801,29 @@ fun JogApp(context: Context) {
     JogginTheme(appTheme = appTheme) {
       CompositionLocalProvider(LocalStrings provides S, LocalLanguage provides appLanguage) {
         val c = JogginTheme.colors
+        var saveBattery by remember { mutableStateOf(BatterySaver.isOn(context)) }
+        var showSaverDialog by remember { mutableStateOf(false) }
+        var lastTouchMs by remember { mutableStateOf(0L) }
         Box(modifier = Modifier.fillMaxSize().background(c.background)
+            // Watches every touch, without taking it, to hold off the dimmed screen.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        lastTouchMs = System.currentTimeMillis()
+                    }
+                }
+            }
         ) {
+            if (showPowerWarning) {
+                PowerSavingWarningDialog(onStartAnyway = { requestAndStart(warnPowerSaving = false) },
+                    onClose = { showPowerWarning = false })
+            }
+            if (showSaverDialog) {
+                BatterySaverDialog(on = saveBattery,
+                    onToggle = { saveBattery = it; BatterySaver.set(context, it) },
+                    onClose = { showSaverDialog = false })
+            }
             if (showNameEntry) {
                 // First-launch name entry overlay
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
@@ -877,6 +904,9 @@ fun JogApp(context: Context) {
                                         buddyGpsActive = primaryBuddy?.let { buddyController.isGpsActive(it) } == true,
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                    BatterySaverChip(saveBattery,
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                            .padding(start = 10.dp, bottom = 34.dp)) { showSaverDialog = true }
                                     // ── Broadcast-on badge (top-center) while this device shares (Req 6.2) ──
                                     if (buddyController.visibleToSomeone && trackState != TrackState.IDLE) {
                                         Row(modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
@@ -1219,6 +1249,8 @@ fun JogApp(context: Context) {
                     onDecline = { buddyController.declineRunInvite() }
                 )
             }
+            DimScreen(active = saveBattery && trackState == TrackState.TRACKING, lastTouchMs = lastTouchMs,
+                time = fmtTime(elapsedSeconds), distance = String.format("%.2f %s", distKm, S.km))
         }
       }
     }
