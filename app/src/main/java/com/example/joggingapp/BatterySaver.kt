@@ -157,7 +157,11 @@ fun DimScreen(active: Boolean, lastTouchMs: Long, time: String, distance: String
             window.attributes = window.attributes.apply { screenBrightness = value }
         }
         brightness(0.05f)
-        onDispose { brightness(-1f) }   // -1 hands brightness back to the phone
+        activity?.let { AppLogger.log(it, LogCategory.UI, "Save battery: screen dimmed") }
+        onDispose {
+            brightness(-1f)   // -1 hands brightness back to the phone
+            activity?.let { AppLogger.log(it, LogCategory.UI, "Save battery: screen restored") }
+        }
     }
     Column(modifier = Modifier.fillMaxSize().background(Color.Black).clickable { },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

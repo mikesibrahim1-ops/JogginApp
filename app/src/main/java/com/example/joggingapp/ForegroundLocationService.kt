@@ -350,8 +350,7 @@ class ForegroundLocationService : Service() {
         } catch (_: Exception) {}
 
         AppLogger.log(this, LogCategory.SERVICE,
-            "Service stopping ($reason) — total dist=${String.format("%.2f", totalDistanceM / 1000.0)}km accepted=$acceptedPointCount withoutHeight=$heightlessPoints " +
-            "heightFrom=${when (altitude.fromBarometer) { true -> "barometer"; false -> "GPS"; null -> "nothing" }}")
+            "Service stopping ($reason) — total dist=${String.format("%.2f", totalDistanceM / 1000.0)}km accepted=$acceptedPointCount")
         stopSelf()
     }
 
@@ -386,6 +385,10 @@ class ForegroundLocationService : Service() {
         Log.d("Joggin", "Foreground service stopping")
         unregisterBatteryWatchdog()
         altitude.stop()
+        // Here rather than in the notification's End, so every way of ending is logged.
+        if (startTimeMs > 0L) AppLogger.log(this, LogCategory.SERVICE,
+            "Activity heights — accepted=$acceptedPointCount withoutHeight=$heightlessPoints " +
+            "heightFrom=${when (altitude.fromBarometer) { true -> "barometer"; false -> "GPS"; null -> "nothing" }}")
         RouteStatusBus.deltaSec = null
         notifUpdater?.let { notifHandler.removeCallbacks(it) }
         notifUpdater = null
