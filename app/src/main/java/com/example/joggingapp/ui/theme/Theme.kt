@@ -220,6 +220,17 @@ object JogginTheme {
 
 // ── Persistence helpers ───────────────────────────────────────────────────────
 
+/** The user's dark mode switch, or null while they have never used it (follow the phone). */
+fun loadDarkMode(context: Context): Boolean? {
+    val prefs = context.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE)
+    return if (prefs.contains("dark_mode")) prefs.getBoolean("dark_mode", false) else null
+}
+
+fun saveDarkMode(context: Context, dark: Boolean) {
+    context.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE)
+        .edit().putBoolean("dark_mode", dark).apply()
+}
+
 fun loadTheme(context: Context): AppTheme {
     val prefs = context.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE)
     val name = prefs.getString("app_theme", AppTheme.FOREST.name) ?: AppTheme.FOREST.name

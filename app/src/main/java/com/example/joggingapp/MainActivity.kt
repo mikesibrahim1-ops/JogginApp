@@ -807,7 +807,10 @@ fun JogApp(context: Context) {
     val paneWidth  = 280.dp
     val paneOffset by animateDpAsState(if (optionsPaneOpen) 0.dp else paneWidth, tween(300), label = "pane")
 
-    JogginTheme(appTheme = appTheme) {
+    var darkChoice by remember { mutableStateOf(com.example.joggingapp.ui.theme.loadDarkMode(context)) }
+    val darkMode = darkChoice ?: androidx.compose.foundation.isSystemInDarkTheme()
+
+    JogginTheme(appTheme = appTheme, darkTheme = darkMode) {
       CompositionLocalProvider(LocalStrings provides S, LocalLanguage provides appLanguage) {
         val c = JogginTheme.colors
         var saveBattery by remember { mutableStateOf(BatterySaver.isOn(context)) }
@@ -1175,6 +1178,7 @@ fun JogApp(context: Context) {
                         currentLanguage = appLanguage,
                         onLanguageChanged = { appLanguage = it; saveLanguage(context, it) },
                         currentTheme = appTheme, onThemeChanged = { appTheme = it; com.example.joggingapp.ui.theme.saveTheme(context, it) },
+                        darkMode = darkMode, onDarkModeChanged = { darkChoice = it; com.example.joggingapp.ui.theme.saveDarkMode(context, it) },
                         buddyController = buddyController,
                         buddyInviteMessage = buddyInviteMessage,
                         onBuddyInviteMessageShown = { buddyInviteMessage = null },
@@ -1888,13 +1892,17 @@ fun CollapsibleSection(
     title: String,
     leadingEmoji: String? = null,
     initiallyExpanded: Boolean = false,
+    /** A sub-section inside another one: indented, smaller, no divider line. */
+    sub: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val c = JogginTheme.colors
     var expanded by remember { mutableStateOf(initiallyExpanded) }
-    Spacer(Modifier.height(20.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp))
+    if (sub) Spacer(Modifier.height(10.dp))
+    else { Spacer(Modifier.height(20.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp)) }
+    val indent = if (sub) 24.dp else 0.dp
     Row(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().padding(start = indent)
             .clip(RoundedCornerShape(8.dp))
             .clickable { expanded = !expanded }
             .padding(vertical = 4.dp),
@@ -1903,14 +1911,14 @@ fun CollapsibleSection(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (leadingEmoji != null) Text(leadingEmoji, fontSize = 16.sp)
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.onSecondary)
+            Text(title, fontSize = if (sub) 13.sp else 14.sp, fontWeight = FontWeight.SemiBold, color = c.onSecondary)
         }
         // Chevron indicates state (▸ collapsed, ▾ expanded)
         Text(if (expanded) "▾" else "▸", fontSize = 24.sp, color = c.onSecondary.copy(alpha = 0.85f))
     }
     if (expanded) {
         Spacer(Modifier.height(12.dp))
-        content()
+        if (sub) Column(Modifier.padding(start = indent)) { content() } else content()
     }
 }
 
@@ -2055,7 +2063,7 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
 }
 
 @Composable
-fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSelected: (Int) -> Unit, onClose: () -> Unit, onRoutesChanged: () -> Unit = {}, userName: String = "", onUserNameChanged: (String) -> Unit = {}, currentTheme: com.example.joggingapp.ui.theme.AppTheme = com.example.joggingapp.ui.theme.AppTheme.FOREST, onThemeChanged: (com.example.joggingapp.ui.theme.AppTheme) -> Unit = {}, currentLanguage: Language = Language.ENGLISH, onLanguageChanged: (Language) -> Unit = {}, buddyController: BuddyLinkController? = null, buddyInviteMessage: String? = null, onBuddyInviteMessageShown: () -> Unit = {}, onOpenExerciseTargets: () -> Unit = {}) {
+fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSelected: (Int) -> Unit, onClose: () -> Unit, onRoutesChanged: () -> Unit = {}, userName: String = "", onUserNameChanged: (String) -> Unit = {}, currentTheme: com.example.joggingapp.ui.theme.AppTheme = com.example.joggingapp.ui.theme.AppTheme.FOREST, onThemeChanged: (com.example.joggingapp.ui.theme.AppTheme) -> Unit = {}, currentLanguage: Language = Language.ENGLISH, onLanguageChanged: (Language) -> Unit = {}, buddyController: BuddyLinkController? = null, buddyInviteMessage: String? = null, onBuddyInviteMessageShown: () -> Unit = {}, onOpenExerciseTargets: () -> Unit = {}, darkMode: Boolean = false, onDarkModeChanged: (Boolean) -> Unit = {}) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -2183,10 +2191,27 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             }
             Spacer(Modifier.height(4.dp))
         }
-        } // end App Theme
 
-        // ── Route Colour ──────────────────────────────────────────────────────
-        CollapsibleSection(title = S.routeColour, leadingEmoji = "🎨") {
+        // ── Light or dark (inside App Theme) ──────────────────────────────────
+        CollapsibleSection(title = S.lightDark, leadingEmoji = "🌙", sub = true) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(S.darkMode, fontSize = 13.sp, color = c.onSecondary, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                com.example.joggingapp.ui.theme.AppToggle(
+                    checked = darkMode,
+                    onToggle = {
+                        AppLogger.log(context, LogCategory.UI, "Dark mode ${if (!darkMode) "on" else "off"}")
+                        onDarkModeChanged(!darkMode)
+                    },
+                    onLabel = S.darkMode,
+                    offLabel = S.darkMode,
+                    contentDescriptionText = S.darkMode,
+                )
+            }
+        }
+
+        // ── Route Colour (inside App Theme) ───────────────────────────────────
+        CollapsibleSection(title = S.routeColour, leadingEmoji = "🖌️", sub = true) {
         ROUTE_COLORS.chunked(2).forEach { pair ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { (name, color) -> val idx = ROUTE_COLORS.indexOfFirst { it.first == name }
@@ -2199,6 +2224,7 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             }; Spacer(Modifier.height(4.dp))
         }
         } // end Route Colour
+        } // end App Theme
 
         // ── Voice coaching (spoken km cues, read by ForegroundLocationService) ──────
         // Top-level row like Exercise Targets below: emoji + title, AppToggle on the right.
