@@ -2902,20 +2902,25 @@ fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: I
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         canvas.drawText("Joggin 🏃", width - 140f, height - 14f, tp)
-        if (stamp != null) {
-            val bar = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#6A1B9A") }
-            canvas.drawRect(0f, 0f, width.toFloat(), 44f, bar)
-            val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE; textSize = 24f
-                textAlign = android.graphics.Paint.Align.CENTER
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-            canvas.drawText(stamp, width / 2f, 31f, label)
-        }
 
         // Save
+        // The "added by hand" banner goes above the map, so it never hides part of the route.
+        val picture = if (stamp == null) bmp else {
+            val banner = 44
+            android.graphics.Bitmap.createBitmap(width, height + banner, android.graphics.Bitmap.Config.ARGB_8888).also {
+                val top = android.graphics.Canvas(it)
+                top.drawColor(android.graphics.Color.parseColor("#6A1B9A"))
+                top.drawBitmap(bmp, 0f, banner.toFloat(), null)
+                val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE; textSize = 24f
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                top.drawText(stamp, width / 2f, 31f, label)
+            }
+        }
         val file = java.io.File(context.cacheDir, "share_route.png")
-        file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
         bmp.recycle()
         androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
     } catch (_: Exception) { null }

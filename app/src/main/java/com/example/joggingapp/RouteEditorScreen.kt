@@ -230,6 +230,8 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
         MapView(context).apply {
             setTileSource(MapTiles.tileSource())
             setMultiTouchControls(true)
+            // Pinch zooms; the pop-up buttons would cover the route.
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             isClickable = true
             controller.setZoom(17.0)
             val points = existing?.points.orEmpty()
@@ -325,7 +327,10 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
             Text("© OpenStreetMap contributors", fontSize = 10.sp, color = Color(0xFF333333),
                 modifier = Modifier.align(Alignment.BottomStart).background(Color(0xB0FFFFFF)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
-        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(12.dp),
+        // Save sits outside the scrolling part, so it is never cut off.
+        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EditorButton("↶ ${S.manualUndo}", enabled = undo.isNotEmpty(), modifier = Modifier.weight(1f)) {
@@ -360,6 +365,9 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
                     NumberField(minutes, S.manualMinutes) { minutes = it; changed = true }
                 }
                 Text("✍️ ${S.manualNotCounted}", fontSize = 12.sp, color = c.textSecondary)
+            }
+        }
+            if (draft.finished) {
                 EditorButton(S.save, enabled = canSave, filled = true, modifier = Modifier.fillMaxWidth()) {
                     // A new id on every save, so cached map pictures and card figures refresh.
                     onSave(buildManualRoute(System.currentTimeMillis().toString(), draft, activity, startMs,
