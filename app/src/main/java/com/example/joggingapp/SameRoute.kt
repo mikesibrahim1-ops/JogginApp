@@ -32,7 +32,7 @@ private class Track(val route: SavedRoute) {
     val types = routeTypes(route)
     val km = calcDistanceKm(route.points)
     val sec = movingDurationSec(route.points)
-    val usable = points.size >= 2 && !(points.first().lat == 0.0 && points.first().lon == 0.0) &&
+    val usable = !route.isManual && points.size >= 2 && !(points.first().lat == 0.0 && points.first().lon == 0.0) &&
         km >= MIN_ROUTE_KM && sec > 0
 
     /** The path every ~20 m, with distance and active time from the start. */

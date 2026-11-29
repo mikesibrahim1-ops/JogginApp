@@ -96,6 +96,8 @@ object RouteMapSnapshot {
                             outlinePaint.strokeWidth = ROUTE_STROKE
                             outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
                             outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                            if (route.isManual) outlinePaint.pathEffect =
+                                android.graphics.DashPathEffect(floatArrayOf(24f, 20f), 0f)
                             setPoints(segment.map { GeoPoint(it.lat, it.lon) })
                         }
                     }

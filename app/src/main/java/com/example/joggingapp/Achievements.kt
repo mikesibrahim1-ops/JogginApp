@@ -94,7 +94,9 @@ data class AchievementProgress(
     val earnedDate: String?,    // non-null = unlocked
 )
 
-fun evaluateAchievements(routes: List<SavedRoute>): List<AchievementProgress> {
+fun evaluateAchievements(allRoutes: List<SavedRoute>): List<AchievementProgress> {
+    // Hand-drawn routes earn nothing.
+    val routes = allRoutes.filterNot { it.isManual }
     if (routes.isEmpty()) return ALL_ACHIEVEMENTS.map { AchievementProgress(it, 0f, null) }
 
     val sdf = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())

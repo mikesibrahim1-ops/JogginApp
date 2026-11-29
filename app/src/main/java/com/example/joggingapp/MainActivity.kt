@@ -346,6 +346,9 @@ fun JogApp(context: Context) {
     var summarySteps     by remember { mutableStateOf(0) }
     var showAchievements by remember { mutableStateOf(false) }
     var showExerciseTargets by remember { mutableStateOf(false) }
+    // Hand-drawn route editor; editingRoute is null for a new one.
+    var showRouteEditor  by remember { mutableStateOf(false) }
+    var editingRoute     by remember { mutableStateOf<SavedRoute?>(null) }
     var savedRoutes      by remember { mutableStateOf(RouteStorage.loadRoutes(context)) }
     // Gold / silver standings for repeated routes, worked out off the main thread.
     val medals by produceState(emptyMap<String, Int>(), savedRoutes) {
@@ -809,6 +812,9 @@ fun JogApp(context: Context) {
         var saveBattery by remember { mutableStateOf(BatterySaver.isOn(context)) }
         var showSaverDialog by remember { mutableStateOf(false) }
         var lastTouchMs by remember { mutableStateOf(0L) }
+        // Held up here so the page survives a visit to another screen.
+        val pagerState = rememberPagerState(initialPage = 0)
+        var openPage by remember { mutableStateOf<Int?>(null) }
         Box(modifier = Modifier.fillMaxSize().background(c.background)
             // Watches every touch, without taking it, to hold off the dimmed screen.
             .pointerInput(Unit) {
@@ -865,6 +871,17 @@ fun JogApp(context: Context) {
                 AchievementsScreen(routes = savedRoutes, onBack = { showAchievements = false })
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
+            } else if (showRouteEditor && trackState == TrackState.IDLE) {
+                RouteEditorScreen(existing = editingRoute, onSave = { route ->
+                    val old = editingRoute
+                    if (old == null) RouteStorage.saveRoute(context, route)
+                    else RouteStorage.replaceRoute(context, old.id, route)
+                    AppLogger.log(context, LogCategory.SAVE,
+                        "Manual route ${if (old == null) "added" else "edited"} — id=${route.id} points=${route.points.size}")
+                    savedRoutes = RouteStorage.loadRoutes(context)
+                    showRouteEditor = false
+                    openPage = 1   // show the new card in the history
+                }, onClose = { showRouteEditor = false })
             } else if (showSummary && summaryRoute != null) {
                 SummaryScreen(route = summaryRoute!!, history = savedRoutes, steps = summarySteps, activityLabel = activityLabel, onShared = {
                     summaryRoute?.let { RouteStorage.markShared(context, it.id) }
@@ -877,7 +894,9 @@ fun JogApp(context: Context) {
                     summaryRoute = null; summarySteps = 0
                 })
             } else {
-                val pagerState = rememberPagerState(initialPage = 0)
+                LaunchedEffect(openPage) {
+                    openPage?.let { pagerState.scrollToPage(it); openPage = null }
+                }
                 // A buddy-online notification tap: jump to the map page (0) so the
                 // focus-on-buddy animation in JogMap is visible.
                 LaunchedEffect(buddyFocusNonce) {
@@ -912,6 +931,11 @@ fun JogApp(context: Context) {
                                         buddyGpsActive = primaryBuddy?.let { buddyController.isGpsActive(it) } == true,
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                    if (trackState == TrackState.IDLE) {
+                                        DrawRouteButton(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                                            editingRoute = null; showRouteEditor = true
+                                        }
+                                    }
                                     BatterySaverChip(saveBattery,
                                         modifier = Modifier.align(Alignment.BottomStart)
                                             .padding(start = 10.dp, bottom = 34.dp)) { showSaverDialog = true }
@@ -1109,7 +1133,11 @@ fun JogApp(context: Context) {
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(items = sortedRoutes, key = { it.id }) { route ->
-                                                HistoryRunCard(route = route, medal = medals[route.id], onShared = { RouteStorage.markShared(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
+                                                HistoryRunCard(route = route, medal = medals[route.id],
+                                                    onEdit = if (route.isManual && trackState == TrackState.IDLE) {
+                                                        { editingRoute = route; showRouteEditor = true }
+                                                    } else null,
+                                                    onShared = { RouteStorage.markShared(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
                                             }
                                             item { Spacer(Modifier.height(16.dp)) }
                                         }
@@ -1369,7 +1397,8 @@ private fun RecentRunsRow(route: SavedRoute, zebraOdd: Boolean) {
     Column(modifier = Modifier.fillMaxWidth().background(rowBg).padding(horizontal = 8.dp, vertical = 8.dp)) {
         // Line 1 — activity-type header (emoji + label, incl. blended types): unchanged.
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("$actEmoji $actLabel", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.onSurface,
+            Text(if (route.isManual) "$actEmoji $actLabel  •  ✍️ ${S.manualBadge}" else "$actEmoji $actLabel",
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.onSurface,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
         }
@@ -1377,18 +1406,21 @@ private fun RecentRunsRow(route: SavedRoute, zebraOdd: Boolean) {
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(dateStr, fontSize = 12.sp, color = c.textSecondary)
-            Text("⏱ ${fmtTime(durSec)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
-            Text("📍 ${String.format("%.2f %s", distKm, S.km)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            Text("⏱ ${if (route.isManual) "≈ " else ""}${fmtTime(durSec)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            Text("📍 ${if (route.isManual) "≈ " else ""}${String.format("%.2f %s", distKm, S.km)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            // A hand-drawn route has no measured figures.
+            if (!route.isManual) {
             Text("⚡ ${String.format("%.1f", route.avgSpeed * 3.6f)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("🔥 ${String.format("%.0f", route.calories)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("⛰ ${route.elevGain?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"}",
                 fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            }
         }
     }
 }
 
 @Composable
-fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (String) -> Unit = {}, medal: Int? = null, onShared: () -> Unit = {}) {
+fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (String) -> Unit = {}, medal: Int? = null, onShared: () -> Unit = {}, onEdit: (() -> Unit)? = null) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -1431,9 +1463,16 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
 
     val hasGpsData = route.points.size >= 2 && !(route.points.first().lat == 0.0 && route.points.first().lon == 0.0)
 
-    Card(modifier = Modifier.fillMaxWidth().border(5.dp, activityColor, RoundedCornerShape(16.dp)),
+    val manualColor = Color(0xFF6A1B9A)
+    val approx = if (route.isManual) "≈ " else ""
+    Card(modifier = Modifier.fillMaxWidth().border(5.dp, if (route.isManual) manualColor else activityColor, RoundedCornerShape(16.dp)),
         elevation = 4.dp, shape = RoundedCornerShape(16.dp), backgroundColor = c.surface) {
         Column {
+            if (route.isManual) {
+                Text("✍️ ${S.manualBanner}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().background(manualColor).padding(horizontal = 12.dp, vertical = 8.dp))
+            }
             // ── Editable title bar (above the map) ──────────────────────────────
             if (editingTitle) {
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1527,7 +1566,7 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     .clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Column {
                         Text("$actEmoji $actLabel", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("${String.format("%.2f", distKm)} km • ${fmtTime(dur)}", fontSize = 10.sp, color = Color.White.copy(alpha = 0.9f))
+                        Text("$approx${String.format("%.2f", distKm)} km • $approx${fmtTime(dur)}", fontSize = 10.sp, color = Color.White.copy(alpha = 0.9f))
                     }
                 }
                 }
@@ -1551,11 +1590,13 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    MiniStat("⏱", fmtDuration(dur), S.duration)
-                    MiniStat("📍", if (hasGpsData) String.format("%.2f", distKm) else S.na, S.km)
+                    MiniStat("⏱", approx + fmtDuration(dur), S.duration)
+                    MiniStat("📍", if (hasGpsData) approx + String.format("%.2f", distKm) else S.na, S.km)
+                    if (!route.isManual) {
                     MiniStat("⚡", if (hasGpsData) String.format("%.1f", route.avgSpeed * 3.6f) else S.na, S.statKmh)
                     MiniStat("🔥", String.format("%.0f", route.calories), S.kcal)
                     MiniStat("⛰", route.elevGain?.let { String.format("%.0f", it) } ?: "—", S.statClimbM)
+                    }
                 }
                 if (route.steps > 0) {
                     Spacer(Modifier.height(6.dp))
@@ -1570,6 +1611,10 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("📤  ${S.share}", fontSize = 13.sp, color = c.primary,
                         modifier = Modifier.clickable { shareRoute(context, route, c.running.toArgb()); onShared() }.padding(4.dp))
+                    if (onEdit != null) {
+                        Text("🛠  ${S.manualEditRoute}", fontSize = 13.sp, color = c.primary,
+                            modifier = Modifier.clickable { onEdit() }.padding(4.dp))
+                    }
                     Text("🗑  ${S.remove}", fontSize = 13.sp, color = c.error,
                         modifier = Modifier.clickable { onDelete() }.padding(4.dp))
                 }
@@ -2697,7 +2742,14 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
     }
     val dateStr = SimpleDateFormat(DATE_FMT_FULL, Locale.getDefault()).format(Date(route.timestamp))
 
-    val text = buildString {
+    val text = if (route.isManual) buildString {
+        appendLine("✍️ *$actLabel added by hand* — Joggin App")
+        appendLine("Drawn on the map, NOT tracked by GPS")
+        appendLine("$dateStr")
+        appendLine("━━━━━━━━━━━━━━━")
+        appendLine("⏱ Rough time: ≈ ${fmtTime(dur)}")
+        appendLine("📍 Distance on map: ≈ ${String.format("%.2f", distKm)} km")
+    } else buildString {
         appendLine("$actEmoji *$actLabel Complete* — Joggin App")
         appendLine("$dateStr")
         appendLine("━━━━━━━━━━━━━━━")
@@ -2723,7 +2775,8 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
     if (includeMap && route.points.size >= 2) {
         // Run tile download on background thread to avoid NetworkOnMainThreadException
         Thread {
-            val bmpUri = generateRouteBitmap(context, route.points, routeColorArgb)
+            val bmpUri = generateRouteBitmap(context, route.points, routeColorArgb,
+                stamp = if (route.isManual) "ADDED BY HAND • NOT GPS TRACKED" else null)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 if (bmpUri != null) {
                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -2761,7 +2814,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
 }
 
 /** Generates a map bitmap for sharing by downloading map tiles (provider set in MapTiles) */
-fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: Int): android.net.Uri? {
+fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: Int, stamp: String? = null): android.net.Uri? {
     if (points.size < 2) return null
     return try {
         val width = 600; val height = 400
@@ -2822,6 +2875,7 @@ fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: I
             color = routeColorArgb
             strokeWidth = 8f; style = android.graphics.Paint.Style.STROKE
             strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+            if (stamp != null) pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 16f), 0f)
         }
         val routePath = android.graphics.Path()
         segments.forEach { segment ->
@@ -2848,6 +2902,16 @@ fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: I
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         canvas.drawText("Joggin 🏃", width - 140f, height - 14f, tp)
+        if (stamp != null) {
+            val bar = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#6A1B9A") }
+            canvas.drawRect(0f, 0f, width.toFloat(), 44f, bar)
+            val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE; textSize = 24f
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText(stamp, width / 2f, 31f, label)
+        }
 
         // Save
         val file = java.io.File(context.cacheDir, "share_route.png")

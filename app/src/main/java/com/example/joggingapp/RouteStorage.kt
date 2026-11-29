@@ -25,7 +25,9 @@ data class SavedRoute(
     val elevGain: Float? = null,
     val elevLoss: Float? = null,
     // When this activity was first shared. Null if never (and for every older save).
-    val sharedAt: Long? = null
+    val sharedAt: Long? = null,
+    // True for a route drawn by hand on the map (ManualRoute.kt). Null for tracked activities.
+    val manual: Boolean? = null
 )
 
 /**
@@ -125,6 +127,12 @@ object RouteStorage {
         if (existing.any { it.id == route.id }) return
         existing.add(0, route)
         prefs(context).edit().putString(KEY, gson.toJson(existing)).apply()
+    }
+
+    /** Swaps the route [oldId] for [route] in one write (editing a manual route). */
+    fun replaceRoute(context: Context, oldId: String, route: SavedRoute) {
+        val updated = listOf(route) + loadRoutes(context).filterNot { it.id == oldId }
+        prefs(context).edit().putString(KEY, Gson().toJson(updated)).apply()
     }
 
     fun loadRoutes(context: Context): List<SavedRoute> {

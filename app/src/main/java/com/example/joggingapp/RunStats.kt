@@ -102,7 +102,7 @@ fun movingDurationSec(points: List<Point>): Long {
 
 /** Personal records over the routes that count as [type] (0 = walk, 1 = run, 2 = cycle). */
 fun personalRecords(routes: List<SavedRoute>, type: Int): PersonalRecords {
-    val typed = routes.filter { type in routeTypes(it) }
+    val typed = routes.filter { !it.isManual && type in routeTypes(it) }
     fun <T : Comparable<T>> best(selector: (SavedRoute) -> T?, lowerIsBetter: Boolean): RecordEntry<T>? {
         val scored = typed.mapNotNull { r -> selector(r)?.let { RecordEntry(it, r.timestamp) } }
         return if (lowerIsBetter) scored.minByOrNull { it.value } else scored.maxByOrNull { it.value }
@@ -141,7 +141,8 @@ private fun weekStart(ms: Long, cal: Calendar): Long {
  * this week / this month totals, and the current + longest active-day streaks. The current
  * streak still counts if the last active day was yesterday (today isn't over yet).
  */
-fun trends(routes: List<SavedRoute>, nowMs: Long, cal: Calendar, weeks: Int = 8): Trends {
+fun trends(allRoutes: List<SavedRoute>, nowMs: Long, cal: Calendar, weeks: Int = 8): Trends {
+    val routes = allRoutes.filterNot { it.isManual }
     val thisWeek = weekStart(nowMs, cal)
     val starts = (weeks - 1 downTo 0).map { back ->
         val c = cal.clone() as Calendar

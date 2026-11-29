@@ -209,7 +209,7 @@ fun evaluateTargets(
     val current: Float = if (t.type.isDistance) {
         val mode = t.type.activityMode
         routes.asSequence()
-            .filter { it.timestamp in start..now }
+            .filter { !it.isManual && it.timestamp in start..now }
             .filter { r ->
                 val types = r.activityTypes ?: listOf(r.activityType)
                 mode != null && mode in types
