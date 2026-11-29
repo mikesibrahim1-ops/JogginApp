@@ -8,6 +8,8 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -191,9 +193,67 @@ class BuddyLinkController(private val appContext: Context) {
         if (started) return
         started = true
         observeRunRouteLifetime()
+        observeActivityForSharing()
         if (!enabled) return   // nothing to observe until enabled
         ensureSession()
         refreshSharingOnLaunch()   // FR6: assert sharing on launch (belt-and-suspenders)
+    }
+
+    /** Live sharing runs only while an activity is on: start the service when one begins. */
+    private fun observeActivityForSharing() {
+        LiveActivityBus.state
+            .map { it != LiveActivityState.IDLE }
+            .distinctUntilChanged()
+            .onEach { active -> if (active) applySharingState() }
+            .launchIn(scope)
+    }
+
+    private var lastOpenPingAt = 0L
+
+    /** One ping when the app comes on screen, so buddies see where I am without GPS staying on. */
+    fun onAppOpened() {
+        if (!enabled || LiveActivityBus.state.value != LiveActivityState.IDLE) return
+        val now = System.currentTimeMillis()
+        if (now - lastOpenPingAt < OPEN_PING_MIN_INTERVAL_MS) return
+        lastOpenPingAt = now
+        scope.launch { pingBuddies("app opened") }
+    }
+
+    private suspend fun pingBuddies(reason: String): Boolean {
+        val id = appId ?: return false
+        val (lat, lon) = BuddyPing.currentFix(appContext, reason) ?: return false
+        if (!enabled) return false
+        repo.ensureSession(id)
+        val result = repo.writeMyLocation(lat, lon, System.currentTimeMillis(), false)
+        AppLogger.log(appContext, LogCategory.SERVICE, "Buddy ping ($reason): ${result::class.simpleName}")
+        return result is BuddyResult.Success
+    }
+
+    private var lastOnDemandFixAt = 0L
+
+    /** A buddy asked where I am: answer with one fix, only while the app is open or recording. */
+    private fun answerLocationRequests(requesters: List<String>) {
+        if (requesters.isEmpty()) return
+        val recording = LiveActivityBus.state.value != LiveActivityState.IDLE
+        if (!AppForeground.isForeground && !recording) return
+        val now = System.currentTimeMillis()
+        if (now - lastOnDemandFixAt < BuddyConstants.ON_DEMAND_RESPONSE_MIN_INTERVAL_MS) return
+        lastOnDemandFixAt = now
+        scope.launch {
+            if (pingBuddies("on-demand")) BuddyNotifier.notifyLocationShared(appContext)
+        }
+    }
+
+    /** Sends one fix to the live web link. [onResult] gets false if nothing was sent. */
+    fun pingShareLink(onResult: (Boolean) -> Unit = {}) {
+        scope.launch {
+            val fix = BuddyPing.currentFix(appContext, "web link")
+            val sent = fix != null && BuddyPing.writeToShareLink(
+                appContext, repo, fix.first, fix.second, System.currentTimeMillis()
+            ) is BuddyResult.Success
+            AppLogger.log(appContext, LogCategory.SERVICE, "Web link ping ${if (sent) "sent" else "not sent"}")
+            onResult(sent)
+        }
     }
 
     /**
@@ -386,6 +446,7 @@ class BuddyLinkController(private val appContext: Context) {
         // Live Cheer (S1): surface an incoming cheer in-app while foregrounded.
         observeJobs += repo.observeCheers().onEach { handleIncomingCheers(it) }.launchIn(scope)
         observeJobs += repo.observeRunSignals().onEach { handleRunSignals(it) }.launchIn(scope)
+        observeJobs += repo.observeLocationRequests().onEach { answerLocationRequests(it) }.launchIn(scope)
         // Liveness ticker: bump the Compose-observable tick every few seconds so the
         // time-based isLiveNow() reads in primaryBuddyView/isBuddyLive re-evaluate as
         // time passes (and after later partial emissions), making the map + buddy list
@@ -488,17 +549,18 @@ class BuddyLinkController(private val appContext: Context) {
     }
 
     /**
-     * Starts or stops [BuddyLocationService] so it runs exactly while CONDITION-1
-     * holds (toggle ON && GPS on). Idempotent — the service reuses its instance and
-     * ignores redundant starts, and a stop on an already-stopped service is harmless.
+     * Starts [BuddyLocationService] while Buddy Link is on and an activity is running, and
+     * stops it when Buddy Link is switched off. It stops itself when the activity ends, and
+     * is deliberately not stopped on a lost GPS reading (it could not be restarted from the
+     * background). Idempotent.
      */
     private fun applySharingState() {
         val intent = Intent(appContext, BuddyLocationService::class.java)
-        if (sharing) {
+        if (enabled && LiveActivityBus.state.value != LiveActivityState.IDLE) {
             intent.action = BuddyLocationService.ACTION_START
             AppLogger.log(appContext, LogCategory.SERVICE, "Buddy sharing ON — starting BuddyLocationService")
             try { ContextCompat.startForegroundService(appContext, intent) } catch (_: Exception) {}
-        } else {
+        } else if (!enabled) {
             intent.action = BuddyLocationService.ACTION_STOP
             AppLogger.log(appContext, LogCategory.SERVICE, "Buddy sharing OFF — stopping BuddyLocationService")
             try { appContext.startService(intent) } catch (_: Exception) {}
@@ -981,7 +1043,7 @@ class BuddyLinkController(private val appContext: Context) {
             val r = repo.createShareLink(label?.trim()?.take(40))
             if (r is BuddyResult.Success) {
                 activeShare = r.value
-                applySharingState()
+                pingShareLink()   // the link's first position; live updates follow only during an activity
             }
             onResult(r)
         }
@@ -1059,6 +1121,7 @@ class BuddyLinkController(private val appContext: Context) {
         // latency for a buddy appearing low while costing only in-memory re-reads.
         private const val LIVENESS_TICK_MS = 3000L
         private const val GPS_POLL_MS = 5000L
+        private const val OPEN_PING_MIN_INTERVAL_MS = 60_000L
         private const val GPS_OFF_READINGS = 3
         private const val DELETE_TIMEOUT_MS = 60_000L
         // A partner fix written just before my tracking started still belongs to the run.

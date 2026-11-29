@@ -18,11 +18,4 @@ object PermissionHelper {
      */
     fun shouldRequestNotificationPermission(sdkInt: Int, alreadyGranted: Boolean): Boolean =
         sdkInt >= Build.VERSION_CODES.TIRAMISU && !alreadyGranted
-
-    /**
-     * ACCESS_BACKGROUND_LOCATION is a separate runtime permission only from Android 10
-     * (API 29, Q). Before that, foreground location permission covers background use.
-     */
-    fun shouldRequestBackgroundLocationPermission(sdkInt: Int, alreadyGranted: Boolean): Boolean =
-        sdkInt >= Build.VERSION_CODES.Q && !alreadyGranted
 }

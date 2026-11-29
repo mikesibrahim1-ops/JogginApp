@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -24,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,8 +31,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.example.joggingapp.ui.theme.JogginTheme
 
 /**
@@ -67,32 +63,15 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
     // Drives the consent dialog when switching the share mode PING -> ROUTE (req 5a).
     var showRouteConsent by remember { mutableStateOf(false) }
 
-    // Live background-location permission state (Req 6c). Re-checked on ON_RESUME so a
-    // grant/revoke made in system settings is reflected when the user returns.
-    fun bgLocationGranted(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-    var bgGranted by remember { mutableStateOf(bgLocationGranted()) }
-
-    // Foreground (fine/coarse) location state — the first step of the Q+ enable chain.
+    // Foreground (fine/coarse) location: all Buddy Link needs to be switched on.
     fun fgLocationGranted(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    // Visible, non-silent feedback when a background-location grant is needed but was
-    // denied during an enable attempt (replaces the old silent log-only revert). While
-    // true the section shows the "Allow all the time" message + an Open Settings action;
-    // the toggle stays honestly OFF.
+    // True after location was refused during an enable attempt: shows why, plus Open Settings.
     var permissionDenied by remember { mutableStateOf(false) }
-
-    // On API 30+ a runtime background-location request is auto-denied, so instead of a
-    // dead one-shot request we show a brief rationale and then drive the user to the
-    // app's location-settings page (the only place "Allow all the time" can be granted).
-    // This flag controls that rationale dialog.
-    var showBgRationale by remember { mutableStateOf(false) }
 
     // Ticks periodically so the on-demand request cooldown (below) re-evaluates and the
     // button re-enables once the cooldown elapses, without needing a backend event.
@@ -101,92 +80,25 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
         while (true) { kotlinx.coroutines.delay(5000L); nowTick = System.currentTimeMillis() }
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                bgGranted = bgLocationGranted()
-                // Returning from Settings with background now granted: clear the stale
-                // "needs settings" message. DECISION (see plan): we do NOT auto-complete
-                // enable here — provisioning + starting the foreground service is an
-                // explicit, consent-gated (G3) action, so the user re-taps the toggle.
-                // Because fg+bg are now held, that re-tap runs enableConfirmed with no
-                // further prompts. Do not "fix" this into an auto-enable.
-                if (bgGranted) permissionDenied = false
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Forward declaration so the launchers (defined before it) can drive the sequence.
-    // Assigned below once the launchers exist; invoked after consent and after each
-    // permission result to advance foreground -> background -> enable.
-    var advanceEnable by remember { mutableStateOf<() -> Unit>({}) }
-
-    // Background-location request (step 2 of the Q+ chain). Grant -> finish enabling;
-    // deny -> surface the visible "Allow all the time" / Open Settings message (no
-    // silent failure) and leave the toggle OFF.
-    val bgPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        bgGranted = bgLocationGranted()
-        if (granted) {
-            permissionDenied = false
-            controller.enableConfirmed(userName)
-        } else {
-            permissionDenied = true
-            AppLogger.log(context, LogCategory.PROFILE, "Buddy Link enable: background location denied — routing to settings")
-        }
-    }
-
-    // Foreground-location request (step 1 of the Q+ chain, mirrors MainActivity). On
-    // grant we re-evaluate and continue to background (or enable); on deny we surface
-    // the same visible feedback and leave the toggle OFF.
     val fgPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            permissionDenied = false
-            advanceEnable()
-        } else {
-            permissionDenied = true
-            AppLogger.log(context, LogCategory.PROFILE, "Buddy Link enable: foreground location denied")
-        }
+        permissionDenied = !granted
+        if (granted) controller.enableConfirmed(userName)
+        else AppLogger.log(context, LogCategory.PROFILE, "Buddy Link enable: location denied")
     }
 
-    // Drives the permission sequence using the pure decision logic. Foreground first,
-    // then background, then enable — never a one-shot background request that Android
-    // 10+ auto-denies and strands the toggle OFF.
-    advanceEnable = {
-        when (BuddyPermissionFlow.nextStep(Build.VERSION.SDK_INT, fgLocationGranted(), bgLocationGranted())) {
-            BuddyPermissionFlow.EnableStep.ENABLE_NOW -> {
-                permissionDenied = false
-                controller.enableConfirmed(userName)
-            }
-            BuddyPermissionFlow.EnableStep.REQUEST_FOREGROUND -> fgPermLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-            BuddyPermissionFlow.EnableStep.REQUEST_BACKGROUND ->
-                when (BuddyPermissionFlow.backgroundRequestMode(Build.VERSION.SDK_INT)) {
-                    // API 29: the OS can still show the in-app "Allow all the time" dialog.
-                    BuddyPermissionFlow.BackgroundRequestMode.IN_APP_REQUEST ->
-                        bgPermLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                    // API 30+: a runtime request is auto-denied, so proactively show a brief
-                    // rationale that then opens the app's location settings (no dead no-op).
-                    BuddyPermissionFlow.BackgroundRequestMode.GO_TO_SETTINGS ->
-                        showBgRationale = true
-                }
-        }
-    }
-
-    // Step 2 of enable: consent (G3) has been accepted; kick off the chained permission
-    // sequence. Enable only completes once foreground + background are actually held.
+    // Step 2 of enable: consent (G3) accepted, so make sure location is allowed.
     fun proceedAfterConsent() {
         showConsent = false
-        advanceEnable()
+        if (fgLocationGranted()) {
+            permissionDenied = false
+            controller.enableConfirmed(userName)
+        } else fgPermLauncher.launch(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        )
     }
 
     CollapsibleSection(title = S.buddyLink, leadingEmoji = "🛰️") {
@@ -226,12 +138,10 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
         }
 
         // ── Enable-failed feedback (non-silent, Req: no silent failure) ───────
-        // Shown when a background-location grant was needed to enable but was denied.
-        // Gives a clear message + an Open Settings deep link so a willing user can grant
-        // "Allow all the time" and then re-tap. The toggle stays honestly OFF meanwhile.
+        // Shown when location was refused: a message and an Open Settings link.
         if (permissionDenied && !controller.enabled) {
             Spacer(Modifier.height(10.dp))
-            WarningNote(S.buddyPermissionDeniedAllowAllTime)
+            WarningNote(S.buddyPermissionNeeded)
             Spacer(Modifier.height(6.dp))
             Text(
                 "⚙️ ${S.buddyOpenSettings}",
@@ -241,7 +151,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
-                        context.startActivity(BuddyPermissionFlow.appSettingsIntent(context.packageName))
+                        context.startActivity(appSettingsIntent(context.packageName))
                     }
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .semantics { contentDescription = S.buddyOpenSettings }
@@ -275,13 +185,6 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                     onExplanation = S.shareRouteExplain,
                     contentDescriptionText = S.buddyShareModeDesc(isRoute),
                 )
-            }
-
-            // Background-location permission note (Req 6c). Shown when enabled but the
-            // permission was denied or later revoked — broadcasting can't run without it.
-            if (!bgGranted) {
-                Spacer(Modifier.height(10.dp))
-                WarningNote(S.buddyPermissionNeeded)
             }
 
             // Backend status note (non-blocking, Req 10).
@@ -763,23 +666,6 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
         )
     }
 
-    // ── Background-location rationale (API 30+ REQUEST_BACKGROUND step) ───────
-    // On R+ a runtime background request is auto-denied, so we explain why "Allow all
-    // the time" is needed and send the user to the app's location settings. Dismiss
-    // leaves the toggle honestly OFF (no silent no-op — the body states what happens).
-    if (showBgRationale) {
-        BuddyDialog(
-            title = S.buddyBgRationaleTitle,
-            body = S.buddyBgRationaleBody,
-            confirmLabel = S.buddyOpenSettings,
-            dismissLabel = S.buddyLinkConsentDecline,
-            onConfirm = {
-                showBgRationale = false
-                context.startActivity(BuddyPermissionFlow.appSettingsIntent(context.packageName))
-            },
-            onDismiss = { showBgRationale = false }
-        )
-    }
 
     // ── Unlink confirmation ──────────────────────────────────────────────────
     confirmRemove?.let { link ->
@@ -974,6 +860,24 @@ private fun ShareLiveLocationCard(controller: BuddyLinkController) {
                         }
                     }
                 }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Outside an activity the link only moves when a new ping is sent.
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(c.primary)
+                    .border(BorderStroke(1.dp, c.onSurface.copy(alpha = 0.5f)), CircleShape)
+                    .clickable {
+                        controller.pingShareLink { sent ->
+                            shareMsg = if (sent) S.shareLinkPingSent else S.shareLinkPingFailed
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .semantics { contentDescription = S.shareLinkPing }
+            ) {
+                Text("📍 ${S.shareLinkPing}", fontSize = 12.sp, color = c.onPrimary,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1348,3 +1252,10 @@ private fun BuddyDialog(
         }
     }
 }
+
+/** This app's page in system Settings, where a refused location permission can be granted. */
+private fun appSettingsIntent(packageName: String): Intent =
+    Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", packageName, null)
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

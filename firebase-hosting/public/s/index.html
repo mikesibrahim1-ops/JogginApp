@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Joggin — Live location</title>
+<title>Joggin — Shared location</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
@@ -55,9 +55,9 @@
 <div id="map"></div>
 
 <div id="banner" class="banner hidden">
-  <div class="label" id="banner-label">Live location</div>
+  <div class="label" id="banner-label">Shared location</div>
   <div class="updated" id="banner-updated"></div>
-  <div class="stale-note hidden" id="banner-stale">⚠️ May be offline — not updated recently.</div>
+  <div class="stale-note hidden" id="banner-stale">⚠️ Not updated recently. This is the last position sent.</div>
 </div>
 
 <div id="card-wrap" class="card-wrap">
@@ -86,7 +86,7 @@
     appId: "1:458512506238:web:0219a798b6a586c07c272f"
   };
 
-  const STALE_MS = 15 * 60 * 1000; // 15 min (>=3 missed 5-min broadcast cycles)
+  const STALE_MS = 15 * 60 * 1000; // 15 min
 
   const cardWrap    = document.getElementById("card-wrap");
   const cardEmoji   = document.getElementById("card-emoji");
@@ -153,7 +153,7 @@
       if (!hasPos) {
         removeMarker();
         showCard("🛰️", "Waiting for the first location…",
-          label ? label : "The live location will appear here shortly.");
+          label ? label : "The location will appear here shortly.");
         return;
       }
 
@@ -171,7 +171,7 @@
       else marker.setLatLng(pos);
       map.setView(pos, map.getZoom() || 15);
 
-      bannerLabel.textContent = label ? label : "Live location";
+      bannerLabel.textContent = label ? label : "Shared location";
       bannerUpd.textContent = "Last updated " + updatedText;
 
       const stale = atMs != null && (Date.now() - atMs) > STALE_MS;

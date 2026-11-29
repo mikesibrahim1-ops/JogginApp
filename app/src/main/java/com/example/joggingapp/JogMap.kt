@@ -26,7 +26,6 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 /** Marks osmdroid overlays that belong to the buddy layer so they can be swapped out. */
@@ -80,6 +79,8 @@ fun JogMap(
     /** Changes to a new non-zero value when the user taps a "buddy online" notification,
      *  requesting the map center on the buddy's current fix. 0 = no pending focus. */
     focusBuddyNonce: Long = 0L,
+    /** True while an activity is tracking: only then does the map follow the GPS live. */
+    liveLocation: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -160,6 +161,8 @@ fun JogMap(
     val frame = container.first
     val mapView = container.second
 
+    val locationProvider = remember { JogLocationProvider(context) }
+
     val locationOverlay = remember {
         // Create a custom person icon — vivid blue dot with white border
         val personSize = (36 * context.resources.displayMetrics.density).toInt()
@@ -179,7 +182,7 @@ fun JogMap(
         c2.drawCircle(cx, cy, personSize / 2f - 6f, innerPaint)
         c2.drawCircle(cx, cy, personSize * 0.18f, whitePaint)
 
-        MyLocationNewOverlay(GpsMyLocationProvider(context), mapView).apply {
+        MyLocationNewOverlay(locationProvider, mapView).apply {
             // Use our custom person bitmap for BOTH states (stationary + moving)
             setPersonIcon(personBmp)
             setDirectionIcon(personBmp)
@@ -256,9 +259,11 @@ fun JogMap(
                     centreOn(GeoPoint(last.lat, last.lon))
                     AppLogger.log(context, LogCategory.GPS, "Focus tap: centred on latest trail point")
                 }
-                // A fix already exists — centre on it immediately.
+                // A fix already exists — centre on it, then follow a fresh one.
                 FocusTapDecision.Action.CENTRE_ON_FIX -> {
                     centreOn(locationOverlay.myLocation)
+                    locationOverlay.enableFollowLocation()
+                    locationProvider.once()
                     AppLogger.log(context, LogCategory.GPS, "Focus tap: centred on current fix")
                 }
                 // No permission — can never get a fix; tell the user instead of a silent no-op.
@@ -279,6 +284,7 @@ fun JogMap(
                         val loc = locationOverlay.myLocation
                         if (loc != null) centreOn(loc)
                     }
+                    locationProvider.once()
                     AppLogger.log(context, LogCategory.GPS, "Focus tap: awaiting next fix to centre")
                 }
             }
@@ -395,6 +401,24 @@ fun JogMap(
                 }
                 updateFocusButton(frame, followLocation, gpsAvailable())
             }
+        }
+    }
+
+    // GPS only while this screen is visible: live during tracking, otherwise one fix on opening.
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, liveLocation) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
+                    if (liveLocation) locationProvider.setLive(true) else locationProvider.once()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> locationProvider.setLive(false)
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            locationProvider.setLive(false)
         }
     }
 

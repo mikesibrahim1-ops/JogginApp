@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppForeground.onActivityStarted()
+        BuddyLinkController.get(this).onAppOpened()
     }
 
     override fun onStop() {
@@ -408,8 +409,6 @@ fun JogApp(context: Context) {
     fun hasFine() = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     fun hasNotif() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED else true
-    fun hasBg() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED else true
     fun hasActivity() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED else true
 
@@ -429,7 +428,7 @@ fun JogApp(context: Context) {
         trackState = TrackState.TRACKING
         AppLogger.log(context, LogCategory.TRACKING,
             "Tracking started — mode=${labelForMode(activityMode)} " +
-            "fineLocation=${hasFine()} bgLocation=${hasBg()} stepSensor=${stepSensor != null}")
+            "fineLocation=${hasFine()} stepSensor=${stepSensor != null}")
         ContextCompat.startForegroundService(context, Intent(context, ForegroundLocationService::class.java))
     }
     fun pauseTracking() {
@@ -535,13 +534,9 @@ fun JogApp(context: Context) {
                 "Run discarded — too short (elapsed=${fmtTime(elapsedSeconds)} pathSize=${path.size})")
         }
     }
-    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        if (pendingStart) { pendingStart = false; doStart() }
-    }
     val fgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         val ok = results[Manifest.permission.ACCESS_FINE_LOCATION] == true || results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (!ok) { pendingStart = false; return@rememberLauncherForActivityResult }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBg()) { bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION); return@rememberLauncherForActivityResult }
         if (pendingStart) { pendingStart = false; doStart() }
     }
     fun requestAndStart() {
@@ -550,7 +545,6 @@ fun JogApp(context: Context) {
         if (!hasNotif() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) req.add(Manifest.permission.POST_NOTIFICATIONS)
         if (!hasActivity() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) req.add(Manifest.permission.ACTIVITY_RECOGNITION)
         if (req.isNotEmpty()) { pendingStart = true; fgLauncher.launch(req.toTypedArray()); return }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBg()) { pendingStart = true; bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION); return }
         doStart()
     }
 
@@ -870,6 +864,7 @@ fun JogApp(context: Context) {
                                         primaryBuddy?.user?.appId == buddyFocusId) buddyFocusNonce else 0L
                                     JogMap(
                                         path = path, routeColor = routeColor, hasGpsSignal = path.isNotEmpty(),
+                                        liveLocation = trackState == TrackState.TRACKING,
                                         buddyView = primaryBuddy,
                                         buddyTrail = buddyController.visibleBuddyTrail,
                                         buddyUpdatedLabel = { atMs ->
@@ -880,7 +875,7 @@ fun JogApp(context: Context) {
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     // ── Broadcast-on badge (top-center) while this device shares (Req 6.2) ──
-                                    if (buddyController.visibleToSomeone) {
+                                    if (buddyController.visibleToSomeone && trackState != TrackState.IDLE) {
                                         Row(modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                                             .clip(RoundedCornerShape(50)).background(Color(0xCC1565C0)).padding(horizontal = 12.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
