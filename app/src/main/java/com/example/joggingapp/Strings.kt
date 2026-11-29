@@ -209,6 +209,8 @@ class AppStrings {
     var catWalking: String = ""
     var catRunning: String = ""
     var catCycling: String = ""
+    var catClimbing: String = ""
+    var hillBoost: String = ""
     var catStreaks: String = ""
     var catSpecial: String = ""
     // Tier labels
@@ -614,6 +616,8 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     catWalking = "Walking"
     catRunning = "Running"
     catCycling = "Cycling"
+    catClimbing = "Climbing"
+    hillBoost = "Hill boost"
     catStreaks = "Streaks"
     catSpecial = "Special"
     tierBronze = "BRONZE"
@@ -1041,6 +1045,8 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     catWalking = "Περπάτημα"
     catRunning = "Τρέξιμο"
     catCycling = "Ποδηλασία"
+    catClimbing = "Ανάβαση"
+    hillBoost = "Μπόνους ανηφόρας"
     catStreaks = "Σερί"
     catSpecial = "Ειδικά"
     tierBronze = "ΧΑΛΚΙΝΟ"
@@ -1303,6 +1309,7 @@ fun categoryLabel(s: AppStrings, cat: AchievementCategory): String = when (cat) 
     AchievementCategory.WALKING -> s.catWalking
     AchievementCategory.RUNNING -> s.catRunning
     AchievementCategory.CYCLING -> s.catCycling
+    AchievementCategory.CLIMBING -> s.catClimbing
     AchievementCategory.STREAKS -> s.catStreaks
     AchievementCategory.SPECIAL -> s.catSpecial
 }
@@ -1396,6 +1403,12 @@ private val GreekAchievementTitles = mapOf(
     "cycle_100total" to "Ποδηλάτης των Εκατό",
     "cycle_hill" to "Αναρριχητής Λόφων",
     "cycle_speed" to "Αγωνιστής Ταχύτητας",
+    "climb_20" to "Πρώτη Ανάβαση",
+    "climb_50" to "Κυνηγός Λόφων",
+    "climb_100" to "Προς την Κορυφή",
+    "climb_500total" to "Συνήθεια της Ανηφόρας",
+    "climb_1000total" to "Ένα Χιλιόμετρο Ψηλά",
+    "climb_5000total" to "Καρδιά του Βουνού",
     "streak_2" to "Ξεκίνημα",
     "streak_7" to "Πολεμιστής της Εβδομάδας",
     "streak_14" to "Μαχητής των Δεκαπέντε",
@@ -1410,33 +1423,39 @@ private val GreekAchievementTitles = mapOf(
 
 private val GreekAchievementDescriptions = mapOf(
     "walk_first" to "Περπατήστε 1 χλμ σε μία δραστηριότητα",
-    "walk_5total" to "Περπατήστε 5 χλμ συνολικά (σωρευτικά)",
+    "walk_5total" to "Περπατήστε 5 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)",
     "walk_5day" to "Περπατήστε 5 χλμ σε μία ημέρα",
     "walk_5single" to "Περπατήστε 5 χλμ σε μία δραστηριότητα",
     "walk_10day" to "Περπατήστε 10 χλμ σε μία ημέρα",
     "walk_10single" to "Περπατήστε 10 χλμ σε μία δραστηριότητα",
-    "walk_50total" to "Περπατήστε 50 χλμ συνολικά (σωρευτικά)",
+    "walk_50total" to "Περπατήστε 50 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)",
     "walk_early" to "Ολοκληρώστε περπάτημα πριν τις 7:00 π.μ.",
     "walk_night" to "Ολοκληρώστε περπάτημα μετά τις 9:00 μ.μ.",
     "run_first" to "Τρέξτε 1 χλμ σε μία δραστηριότητα",
-    "run_5total" to "Τρέξτε 5 χλμ συνολικά (σωρευτικά)",
+    "run_5total" to "Τρέξτε 5 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)",
     "run_5single" to "Τρέξτε 5 χλμ σε μία δραστηριότητα",
     "run_5day" to "Τρέξτε 5 χλμ σε μία ημέρα",
     "run_10single" to "Τρέξτε 10 χλμ σε μία δραστηριότητα",
     "run_10day" to "Τρέξτε 10 χλμ σε μία ημέρα",
     "run_21single" to "Τρέξτε 21,1 χλμ σε μία δραστηριότητα",
-    "run_100total" to "Τρέξτε 100 χλμ συνολικά (σωρευτικά)",
+    "run_100total" to "Τρέξτε 100 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)",
     "run_speed" to "Τρέξτε 1 χλμ σε λιγότερο από 5 λεπτά",
     "run_streak3" to "Τρέξτε 3 ημέρες στη σειρά",
     "cycle_first" to "Κάντε ποδήλατο 2 χλμ σε μία δραστηριότητα",
-    "cycle_10total" to "Κάντε ποδήλατο 10 χλμ συνολικά (σωρευτικά)",
+    "cycle_10total" to "Κάντε ποδήλατο 10 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)",
     "cycle_20single" to "Κάντε ποδήλατο 20 χλμ σε μία δραστηριότητα",
     "cycle_20day" to "Κάντε ποδήλατο 20 χλμ σε μία ημέρα",
     "cycle_50single" to "Κάντε ποδήλατο 50 χλμ σε μία δραστηριότητα",
     "cycle_50day" to "Κάντε ποδήλατο 50 χλμ σε μία ημέρα",
-    "cycle_100total" to "Κάντε ποδήλατο 100 χλμ συνολικά (σωρευτικά)",
+    "cycle_100total" to "Κάντε ποδήλατο 100 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)",
     "cycle_hill" to "Ποδηλατήστε με υψομετρική διαφορά 500μ+ σε μία δραστηριότητα",
     "cycle_speed" to "Κάντε ποδήλατο 1 χλμ σε λιγότερο από 2 λεπτά",
+    "climb_20" to "Ανεβείτε 20 μ σε μία δραστηριότητα",
+    "climb_50" to "Ανεβείτε 50 μ σε μία δραστηριότητα",
+    "climb_100" to "Ανεβείτε 100 μ σε μία δραστηριότητα",
+    "climb_500total" to "Ανεβείτε 500 μ συνολικά",
+    "climb_1000total" to "Ανεβείτε 1.000 μ συνολικά",
+    "climb_5000total" to "Ανεβείτε 5.000 μ συνολικά",
     "streak_2" to "Δραστήριοι 2 ημέρες στη σειρά",
     "streak_7" to "Δραστήριοι 7 ημέρες στη σειρά",
     "streak_14" to "Δραστήριοι 14 ημέρες στη σειρά",

@@ -1602,6 +1602,9 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
                     SumRow("🔽  ${S.minSpeed}", String.format("%.1f ${S.statKmh}", route.minSpeed * 3.6f)); Divider(color = c.divider)
                     if (route.elevGain != null) {
                         SumRow("↗  ${S.climb}", String.format("%.0f %s", route.elevGain, S.unitMetres)); Divider(color = c.divider)
+                        if (route.elevGain > 0f) {
+                            SumRow("⛰  ${S.hillBoost}", String.format("+%.2f %s", hillBoostKm(route.elevGain), S.km)); Divider(color = c.divider)
+                        }
                         SumRow("↘  ${S.descent}", String.format("%.0f %s", route.elevLoss ?: 0f, S.unitMetres)); Divider(color = c.divider)
                     }
                     SumRow("👟  ${S.steps.replaceFirstChar { it.uppercase() }}", "$steps"); Divider(color = c.divider)

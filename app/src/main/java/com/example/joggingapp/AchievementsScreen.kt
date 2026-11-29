@@ -59,6 +59,7 @@ private fun categoryColorFromTokens(cat: AchievementCategory, c: JogginColorToke
         AchievementCategory.RUNNING  -> c.running
         AchievementCategory.CYCLING  -> c.cycling
         AchievementCategory.WALKING  -> c.walking
+        AchievementCategory.CLIMBING -> c.success
         AchievementCategory.STREAKS  -> c.gold
         AchievementCategory.SPECIAL  -> c.primary
     }
@@ -617,8 +618,13 @@ private fun AchievementCard(ap: AchievementProgress) {
                 Spacer(Modifier.height(8.dp))
                 val progressPct = ap.progress.coerceIn(0f, 1f)
                 val current = (a.requirement * progressPct)
-                val unit = if (a.requirementUnit.startsWith("km")) S.unitKm else S.unitDays
-                Text("${String.format("%.1f", current)} / ${String.format("%.0f", a.requirement)} $unit",
+                val metres = a.requirementUnit.startsWith("m_")
+                val unit = when {
+                    a.requirementUnit.startsWith("km") -> S.unitKm
+                    metres -> S.unitMetres
+                    else -> S.unitDays
+                }
+                Text("${String.format(if (metres) "%.0f" else "%.1f", current)} / ${String.format("%.0f", a.requirement)} $unit",
                     fontSize = 11.sp, color = c.textSecondary)
                 Spacer(Modifier.height(4.dp))
 
