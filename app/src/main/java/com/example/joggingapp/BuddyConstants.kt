@@ -6,9 +6,6 @@ package com.example.joggingapp
  */
 object BuddyConstants {
 
-    /** How often the sharing device broadcasts its location (~5 minutes). Req 6.1. */
-    const val BROADCAST_INTERVAL_MS: Long = 5 * 60 * 1000L
-
     /** A location fix older than this is treated as stale / not-live. Req 5.8. */
     const val STALE_MS: Long = 15 * 60 * 1000L
 

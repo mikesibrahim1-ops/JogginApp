@@ -248,9 +248,10 @@ class BuddyLinkController(private val appContext: Context) {
     fun pingShareLink(onResult: (Boolean) -> Unit = {}) {
         scope.launch {
             val fix = BuddyPing.currentFix(appContext, "web link")
-            val sent = fix != null && BuddyPing.writeToShareLink(
-                appContext, repo, fix.first, fix.second, System.currentTimeMillis()
-            ) is BuddyResult.Success
+            // Offline, a write only returns once back online, so don't leave the user waiting.
+            val sent = fix != null && withTimeoutOrNull(BuddyConstants.RUN_SIGNAL_SEND_TIMEOUT_MS) {
+                BuddyPing.writeToShareLink(appContext, repo, fix.first, fix.second, System.currentTimeMillis())
+            } is BuddyResult.Success
             AppLogger.log(appContext, LogCategory.SERVICE, "Web link ping ${if (sent) "sent" else "not sent"}")
             onResult(sent)
         }

@@ -132,9 +132,9 @@ class BuddyLocationService : Service() {
 
     /** GPS while tracking, off while paused, and the whole service ends with the activity. */
     private fun observeActivityState() {
+        // Not awaited: offline it only returns once back online, and GPS must start now.
+        scope.launch { BuddyIdentity.getId(applicationContext)?.let { repo.ensureSession(it) } }
         stateJob = scope.launch(Dispatchers.Main) {
-            // The rules refuse writes until the session exists.
-            BuddyIdentity.getId(applicationContext)?.let { repo.ensureSession(it) }
             LiveActivityBus.state.collect { state ->
                 when (state) {
                     LiveActivityState.TRACKING -> startLiveUpdates()
