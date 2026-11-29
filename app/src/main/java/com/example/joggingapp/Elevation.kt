@@ -27,7 +27,8 @@ private fun segments(points: List<Point>): List<List<Pair<Point, Double>>> {
         seg = ArrayList()
     }
     for (p in points) {
-        if (p.lat.isNaN()) { close(); continue }
+        if (p.lat.isNaN() || p.afterPause == true) close()
+        if (p.lat.isNaN()) continue
         val alt = p.alt ?: continue
         seg.add(p to alt)
     }
@@ -67,9 +68,9 @@ fun elevationTotals(points: List<Point>): ElevationTotals? {
 /** Height against distance for the graph. Empty when there is nothing worth drawing. */
 fun elevationProfile(points: List<Point>): List<ProfilePoint> {
     var km = 0.0
-    var prev: Point? = null
     val out = ArrayList<ProfilePoint>()
     for (seg in segments(points)) {
+        var prev: Point? = null
         for ((p, alt) in seg) {
             prev?.let { km += haversineKm(it, p) }
             prev = p

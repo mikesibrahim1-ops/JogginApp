@@ -242,7 +242,7 @@ fun calcDistanceKm(path: List<Point>): Double {
     var d = 0.0
     for (i in 1 until path.size) {
         // Skip NaN segment-break sentinels
-        if (path[i - 1].lat.isNaN() || path[i].lat.isNaN()) continue
+        if (path[i - 1].lat.isNaN() || path[i].lat.isNaN() || path[i].afterPause == true) continue
         d += haversineKm(path[i - 1], path[i])
     }
     return d
@@ -250,17 +250,8 @@ fun calcDistanceKm(path: List<Point>): Double {
 
 fun fmtTime(s: Int) = "%02d:%02d".format(s / 60, s % 60)
 
-/**
- * Compute elapsed duration in seconds for a saved route.
- * Filters out NaN sentinel points (pause markers) so a paused run
- * uses (lastRealPoint.timeMs - firstRealPoint.timeMs) rather than the
- * raw first/last which can span the pause gap.
- */
-fun calcDurationSeconds(points: List<Point>): Int {
-    val real = points.filter { !it.lat.isNaN() }
-    if (real.size < 2) return 0
-    return ((real.last().timeMs - real.first().timeMs) / 1000L).toInt()
-}
+/** Elapsed seconds for a route, leaving out the time spent paused. */
+fun calcDurationSeconds(points: List<Point>): Int = movingDurationSec(points).toInt()
 
 fun fmtDuration(s: Int): String {
     val hrs = s / 3600
@@ -492,8 +483,8 @@ fun JogApp(context: Context) {
         }
 
         if (path.size >= 2) {
-            val realPoints = path.filter { !it.lat.isNaN() }
-            val dh = if (realPoints.size >= 2) (realPoints.last().timeMs - realPoints.first().timeMs).toFloat() / 3_600_000f else elapsedSeconds / 3_600f
+            val realPoints = ActiveRun.pointsForSave(path)
+            val dh = if (realPoints.size >= 2) movingDurationSec(realPoints) / 3_600f else elapsedSeconds / 3_600f
             val met = when (activityMode) { 1 -> if (avgSpeedMs * 3.6f < 9f) 8f else 10f; 2 -> 6f; else -> 3.5f }
             val blend = if (usedActivityModes.isNotEmpty()) usedActivityModes.distinct() else listOf(activityMode)
             val now = System.currentTimeMillis()
@@ -775,7 +766,7 @@ fun JogApp(context: Context) {
                         val avg = if (moving.isNotEmpty()) moving.map { it.speed }.average().toFloat() else 0f
                         val min = moving.minOfOrNull { it.speed } ?: 0f
                         val max = recovered.maxOfOrNull { it.speed } ?: 0f
-                        val dh = (recovered.last().timeMs - recovered.first().timeMs).toFloat() / 3_600_000f
+                        val dh = movingDurationSec(recovered) / 3_600f
                         val met = when (activityMode) { 1 -> if (avg * 3.6f < 9f) 8f else 10f; 2 -> 6f; else -> 3.5f }
                         val elevation = elevationTotals(recovered)
                         val route = SavedRoute(id = recovered.first().timeMs.toString(), points = recovered,

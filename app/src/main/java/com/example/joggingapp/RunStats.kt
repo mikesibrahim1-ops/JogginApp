@@ -57,7 +57,8 @@ fun fastestSplitMs(points: List<Point>, targetKm: Double): Long? {
     var pausedSinceLast = false
     for (p in points) {
         if (p.lat.isNaN() || p.lon.isNaN()) { pausedSinceLast = true; continue }
-        val add = if (valid.isEmpty() || pausedSinceLast) 0.0 else haversineKm(valid.last(), p)
+        val add = if (valid.isEmpty() || pausedSinceLast || p.afterPause == true) 0.0
+                  else haversineKm(valid.last(), p)
         cumList.add((cumList.lastOrNull() ?: 0.0) + add)
         valid.add(p)
         pausedSinceLast = false
@@ -86,10 +87,11 @@ fun movingDurationSec(points: List<Point>): Long {
     var segStart: Point? = null
     var last: Point? = null
     for (p in points) {
-        if (p.lat.isNaN()) {
+        if (p.lat.isNaN() || p.afterPause == true) {
             if (segStart != null && last != null) total += last.timeMs - segStart.timeMs
             segStart = null; last = null
-        } else {
+        }
+        if (!p.lat.isNaN()) {
             if (segStart == null) segStart = p
             last = p
         }

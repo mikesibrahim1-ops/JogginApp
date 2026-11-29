@@ -20,6 +20,18 @@ object ActiveRun {
         stepCount = 0
     }
 
+    /** The screen's path ready to save: NaN pause markers become [Point.afterPause]. */
+    fun pointsForSave(path: List<Point>): List<Point> {
+        val out = ArrayList<Point>(path.size)
+        var paused = false
+        for (p in path) {
+            if (p.lat.isNaN()) { paused = out.isNotEmpty(); continue }
+            out.add(if (paused) p.copy(afterPause = true) else p)
+            paused = false
+        }
+        return out
+    }
+
     /**
      * Rebuilds the screen's path from the service's points: the screen marks each pause with a
      * NaN point so no line or distance joins the two sides. [breaks] holds the number of

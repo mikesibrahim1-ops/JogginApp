@@ -67,6 +67,7 @@ class ForegroundLocationService : Service() {
         private const val MIN_SPEED_MS          = 0.8f
         private const val WARMUP_POINTS         = 8
         private const val MAX_PLAUSIBLE_SPEED_MS = 12f
+        private const val MAX_CACHED_FIX_AGE_MS = 10_000L
 
         // Auto-end the activity when battery falls to/below this (and not charging),
         // so the run is saved before the phone dies rather than being lost.
@@ -350,7 +351,8 @@ class ForegroundLocationService : Service() {
             .build()
         try {
             fusedClient.lastLocation.addOnSuccessListener { loc ->
-                if (loc != null && !isPaused) {
+                // An old cached fix would count movement made while paused as distance.
+                if (loc != null && !isPaused && System.currentTimeMillis() - loc.time < MAX_CACHED_FIX_AGE_MS) {
                     Log.d("Joggin", "Last location available: ${loc.latitude}, ${loc.longitude}")
                     AppLogger.log(this, LogCategory.GPS,
                         "Last known location: lat=${String.format("%.5f", loc.latitude)} lon=${String.format("%.5f", loc.longitude)} acc=${loc.accuracy}m")
@@ -465,7 +467,8 @@ class ForegroundLocationService : Service() {
         val alt = altitude.altitudeFor(location)
         if (alt == null) heightlessPoints++
         val point = Point(location.latitude, location.longitude, System.currentTimeMillis(), cleanSpeed,
-            alt, altitude.usesBarometer)
+            alt, altitude.usesBarometer,
+            afterPause = if (trackedPoints.isNotEmpty() && pauseBreaks.lastOrNull() == trackedPoints.size) true else null)
         trackedPoints.add(point)
         try {
             sendBroadcast(Intent(ACTION_LOCATION_BROADCAST).apply {
