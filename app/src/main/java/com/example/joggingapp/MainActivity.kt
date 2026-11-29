@@ -364,6 +364,7 @@ fun JogApp(context: Context) {
     val routeColor   = ROUTE_COLORS[colorIdx].second
     val distKm       by remember { derivedStateOf { calcDistanceKm(path) } }
     val avgKmh       = avgSpeedMs * 3.6f
+    val liveClimb    by remember { derivedStateOf { elevationTotals(path)?.gainM } }
     // Language is declared here (early) so activity labels can be localized. The actual
     // CompositionLocalProvider is set up further down when the UI tree is built.
     var appLanguage by remember { mutableStateOf(loadLanguage(context)) }
@@ -498,11 +499,14 @@ fun JogApp(context: Context) {
             val now = System.currentTimeMillis()
             // Run together: keep the buddy's route with this activity (V1.71).
             val partner = BuddyLinkController.get(context).runPartnerRouteForSave()
+            // From `path`, which still has the pause breaks that realPoints drops.
+            val elevation = elevationTotals(path)
             val route = SavedRoute(id = now.toString(), points = realPoints,
                 avgSpeed = avgSpeedMs, minSpeed = if (minSpeedMs == Float.MAX_VALUE) 0f else minSpeedMs,
                 maxSpeed = maxSpeedMs, calories = met * 70f * dh, timestamp = now,
                 activityType = activityMode, steps = stepCount, activityTypes = blend,
-                buddyPoints = partner?.second, buddyName = partner?.first)
+                buddyPoints = partner?.second, buddyName = partner?.first,
+                elevGain = elevation?.gainM, elevLoss = elevation?.lossM)
             RouteStorage.saveRoute(context, route)
             savedRoutes = RouteStorage.loadRoutes(context)
             summaryRoute = route; summarySteps = stepCount; showSummary = true
@@ -673,7 +677,10 @@ fun JogApp(context: Context) {
                 val lon = intent.getDoubleExtra(ForegroundLocationService.EXTRA_LON, 0.0)
                 val spd = intent.getFloatExtra(ForegroundLocationService.EXTRA_SPEED, 0f)
                 val t   = intent.getLongExtra(ForegroundLocationService.EXTRA_TIME, System.currentTimeMillis())
-                path.add(Point(lat, lon, t, spd))
+                val alt = if (intent.hasExtra(ForegroundLocationService.EXTRA_ALT))
+                    intent.getDoubleExtra(ForegroundLocationService.EXTRA_ALT, 0.0) else null
+                path.add(Point(lat, lon, t, spd, alt,
+                    intent.getBooleanExtra(ForegroundLocationService.EXTRA_BARO, false)))
                 if (spd > 0f) minSpeedMs = minOf(minSpeedMs, spd)
                 maxSpeedMs = maxOf(maxSpeedMs, spd)
                 val moving = path.filter { !it.lat.isNaN() && it.speed > 0f }
@@ -770,9 +777,11 @@ fun JogApp(context: Context) {
                         val max = recovered.maxOfOrNull { it.speed } ?: 0f
                         val dh = (recovered.last().timeMs - recovered.first().timeMs).toFloat() / 3_600_000f
                         val met = when (activityMode) { 1 -> if (avg * 3.6f < 9f) 8f else 10f; 2 -> 6f; else -> 3.5f }
+                        val elevation = elevationTotals(recovered)
                         val route = SavedRoute(id = recovered.first().timeMs.toString(), points = recovered,
                             avgSpeed = avg, minSpeed = min, maxSpeed = max, calories = met * 70f * dh,
-                            timestamp = recovered.first().timeMs, activityType = activityMode, steps = 0)
+                            timestamp = recovered.first().timeMs, activityType = activityMode, steps = 0,
+                            elevGain = elevation?.gainM, elevLoss = elevation?.lossM)
                         RouteStorage.saveRoute(context, route)
                         savedRoutes = RouteStorage.loadRoutes(context)
                         summaryRoute = route; summarySteps = 0; showSummary = true
@@ -926,6 +935,10 @@ fun JogApp(context: Context) {
                                             StatItem(fmtTime(elapsedSeconds), S.statTime); VDivider()
                                             StatItem(String.format("%.2f", distKm), S.statDistanceKm); VDivider()
                                             StatItem(if (avgKmh > 0f) String.format("%.1f", avgKmh) else "---", S.statKmh)
+                                            if (trackState != TrackState.IDLE) {
+                                                VDivider()
+                                                StatItem(liveClimb?.let { String.format("%.0f", it) } ?: "---", S.statClimbM)
+                                            }
                                         }
                                         // Exercise Targets progress rings (idle only — keeps the live-run card focused).
                                         if (trackState == TrackState.IDLE) {
@@ -1503,6 +1516,11 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     Spacer(Modifier.height(6.dp))
                     Text(S.stepsCount(route.steps), fontSize = 11.sp, color = c.textSecondary)
                 }
+                if (route.elevGain != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(String.format("⛰ %s %.0f %s  •  %s %.0f %s", S.climb, route.elevGain, S.unitMetres,
+                        S.descent, route.elevLoss ?: 0f, S.unitMetres), fontSize = 11.sp, color = c.textSecondary)
+                }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("📤  ${S.share}", fontSize = 13.sp, color = c.accent,
@@ -1557,10 +1575,15 @@ fun SummaryScreen(route: SavedRoute, steps: Int, activityLabel: String, onDone: 
                     SumRow("⚡  ${S.avgSpeed}", String.format("%.1f ${S.statKmh}", route.avgSpeed * 3.6f)); Divider(color = c.divider)
                     SumRow("🔼  ${S.maxSpeed}", String.format("%.1f ${S.statKmh}", route.maxSpeed * 3.6f)); Divider(color = c.divider)
                     SumRow("🔽  ${S.minSpeed}", String.format("%.1f ${S.statKmh}", route.minSpeed * 3.6f)); Divider(color = c.divider)
+                    if (route.elevGain != null) {
+                        SumRow("↗  ${S.climb}", String.format("%.0f %s", route.elevGain, S.unitMetres)); Divider(color = c.divider)
+                        SumRow("↘  ${S.descent}", String.format("%.0f %s", route.elevLoss ?: 0f, S.unitMetres)); Divider(color = c.divider)
+                    }
                     SumRow("👟  ${S.steps.replaceFirstChar { it.uppercase() }}", "$steps"); Divider(color = c.divider)
                     SumRow("🔥  ${S.calories}", String.format("%.0f ${S.kcal}", route.calories))
                 }
             }
+            ElevationGraph(route.points)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Share button
                 Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
@@ -2607,6 +2630,10 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
         appendLine("⚡ Avg Speed: ${String.format("%.1f", route.avgSpeed * 3.6f)} km/h")
         appendLine("🔼 Max Speed: ${String.format("%.1f", route.maxSpeed * 3.6f)} km/h")
         appendLine("🔽 Min Speed: ${String.format("%.1f", route.minSpeed * 3.6f)} km/h")
+        if (route.elevGain != null) {
+            appendLine("↗ Climb: ${String.format("%.0f", route.elevGain)} m")
+            appendLine("↘ Descent: ${String.format("%.0f", route.elevLoss ?: 0f)} m")
+        }
         if (route.steps > 0) appendLine("👟 Steps: ${route.steps}")
         appendLine("🔥 Calories: ${String.format("%.0f", route.calories)} kcal")
         appendLine("━━━━━━━━━━━━━━━")

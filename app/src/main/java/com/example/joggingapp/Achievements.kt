@@ -308,8 +308,10 @@ fun evaluateAchievements(routes: List<SavedRoute>): List<AchievementProgress> {
                                      earnedDateDay(cycleRoutes, a.requirement))
             "cycle_100total" -> Pair((totalCycleKm / a.requirement).coerceAtMost(1f),
                                      earnedDateCumulative(cycleRoutes, a.requirement))
-            // Hill Climber & Speed Racer: no elevation data available, speed racer uses avg speed
-            "cycle_hill"     -> Pair(0f, null)   // elevation not tracked — always locked
+            // Hill Climber: most climbed in one ride. Speed Racer uses avg speed.
+            "cycle_hill"     -> Pair(((cycleRoutes.maxOfOrNull { it.elevGain ?: 0f } ?: 0f) / a.requirement).coerceAtMost(1f),
+                                     cycleRoutes.filter { (it.elevGain ?: 0f) >= a.requirement }
+                                         .minByOrNull { it.timestamp }?.let { earnedDateForRoute(it) })
             "cycle_speed"    -> Pair(if (speedRacerAchieved) 1f else 0f,
                                      if (speedRacerAchieved) cycleRoutes.filter { r ->
                                          val mv = r.points.filter { !it.lat.isNaN() && it.speed > 0f }

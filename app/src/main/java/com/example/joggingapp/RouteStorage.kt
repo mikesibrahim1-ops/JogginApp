@@ -20,7 +20,10 @@ data class SavedRoute(
     // V1.71 run together: the buddy's route during this activity, drawn dotted. Null otherwise
     // (and for every older save: Gson leaves a missing field null).
     val buddyPoints: List<Point>? = null,
-    val buddyName: String? = null
+    val buddyName: String? = null,
+    // Metres climbed / descended. Null when no height was recorded (all older saves).
+    val elevGain: Float? = null,
+    val elevLoss: Float? = null
 )
 
 /**

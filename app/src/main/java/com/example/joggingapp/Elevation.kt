@@ -1,0 +1,80 @@
+package com.example.joggingapp
+
+/**
+ * Climb and descent from the altitude stored on each [Point]. Android-free (ElevationTest).
+ *
+ * Altitudes are only meaningful relative to each other within one activity: barometer heights
+ * assume standard sea-level pressure and GPS heights are above the WGS84 ellipsoid.
+ */
+
+data class ElevationTotals(val gainM: Float, val lossM: Float)
+
+/** Height at a distance along the route. */
+data class ProfilePoint(val km: Double, val alt: Double)
+
+/** A change smaller than this is treated as sensor noise. GPS height is far noisier. */
+private const val BARO_STEP_M = 2.0
+private const val GPS_STEP_M = 10.0
+private const val GPS_SMOOTH_POINTS = 5
+
+/** The route's heights split at pause breaks, with GPS heights smoothed. */
+private fun segments(points: List<Point>): List<List<Pair<Point, Double>>> {
+    val out = ArrayList<List<Pair<Point, Double>>>()
+    var seg = ArrayList<Pair<Point, Double>>()
+    fun close() {
+        if (seg.isEmpty()) return
+        out.add(if (seg.first().first.baro == true) seg else smooth(seg))
+        seg = ArrayList()
+    }
+    for (p in points) {
+        if (p.lat.isNaN()) { close(); continue }
+        val alt = p.alt ?: continue
+        seg.add(p to alt)
+    }
+    close()
+    return out
+}
+
+private fun smooth(seg: List<Pair<Point, Double>>): List<Pair<Point, Double>> =
+    seg.indices.map { i ->
+        // Window shrinks evenly at the ends so a steady slope isn't flattened there.
+        val r = minOf(GPS_SMOOTH_POINTS / 2, i, seg.lastIndex - i)
+        seg[i].first to seg.subList(i - r, i + r + 1).sumOf { it.second } / (2 * r + 1)
+    }
+
+/**
+ * Total climb and descent, or null when the route has too few heights to say. Nothing is
+ * counted across a pause break (the user may have taken a lift or a car).
+ */
+fun elevationTotals(points: List<Point>): ElevationTotals? {
+    var gain = 0.0
+    var loss = 0.0
+    var measured = false
+    for (seg in segments(points)) {
+        if (seg.size < 2) continue
+        measured = true
+        val step = if (seg.first().first.baro == true) BARO_STEP_M else GPS_STEP_M
+        var ref = seg.first().second
+        for ((_, alt) in seg) {
+            val d = alt - ref
+            if (d >= step) { gain += d; ref = alt }
+            else if (d <= -step) { loss -= d; ref = alt }
+        }
+    }
+    return if (measured) ElevationTotals(gain.toFloat(), loss.toFloat()) else null
+}
+
+/** Height against distance for the graph. Empty when there is nothing worth drawing. */
+fun elevationProfile(points: List<Point>): List<ProfilePoint> {
+    var km = 0.0
+    var prev: Point? = null
+    val out = ArrayList<ProfilePoint>()
+    for (seg in segments(points)) {
+        for ((p, alt) in seg) {
+            prev?.let { km += haversineKm(it, p) }
+            prev = p
+            out.add(ProfilePoint(km, alt))
+        }
+    }
+    return if (out.size >= 2 && km > 0.0) out else emptyList()
+}

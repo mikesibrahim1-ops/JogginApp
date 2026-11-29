@@ -82,7 +82,8 @@ fun RecordsTab(routes: List<SavedRoute>) {
         rec.fastest5kMs?.let { Triple("⚡ ${S.recFastest5k}", fmtTime((it.value / 1000).toInt()), it.timestamp) },
         rec.longestKm?.let { Triple("📍 ${S.recLongestDist}", String.format("%.2f %s", it.value, S.km), it.timestamp) },
         rec.longestDurationSec?.let { Triple("⏱ ${S.recLongestTime}", fmtDurationHm(it.value), it.timestamp) },
-        rec.mostSteps?.let { Triple("👟 ${S.recMostSteps}", String.format(Locale.getDefault(), "%,d", it.value), it.timestamp) }
+        rec.mostSteps?.let { Triple("👟 ${S.recMostSteps}", String.format(Locale.getDefault(), "%,d", it.value), it.timestamp) },
+        rec.biggestClimbM?.let { Triple("⛰ ${S.recBiggestClimb}", String.format("%.0f %s", it.value, S.unitMetres), it.timestamp) }
     )
     if (rows.isEmpty()) {
         Text(S.recNone, fontSize = 13.sp, color = c.textSecondary, modifier = Modifier.padding(vertical = 16.dp))
@@ -175,6 +176,13 @@ fun TrendsTab(routes: List<SavedRoute>) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatTile(S.trendThisWeek, fmtKm(t.thisWeekKm), Modifier.weight(1f))
         StatTile(S.trendThisMonth, fmtKm(t.thisMonthKm), Modifier.weight(1f))
+    }
+    if (t.thisWeekClimbM != null && t.thisMonthClimbM != null) {
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("⛰ ${S.trendClimbWeek}", String.format("%.0f %s", t.thisWeekClimbM, S.unitMetres), Modifier.weight(1f))
+            StatTile("⛰ ${S.trendClimbMonth}", String.format("%.0f %s", t.thisMonthClimbM, S.unitMetres), Modifier.weight(1f))
+        }
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

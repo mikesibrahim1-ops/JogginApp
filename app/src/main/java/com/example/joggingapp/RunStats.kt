@@ -16,7 +16,8 @@ data class PersonalRecords(
     val fastest5kMs: RecordEntry<Long>?,
     val longestKm: RecordEntry<Double>?,
     val longestDurationSec: RecordEntry<Long>?,
-    val mostSteps: RecordEntry<Int>?
+    val mostSteps: RecordEntry<Int>?,
+    val biggestClimbM: RecordEntry<Float>? = null
 )
 
 data class Trends(
@@ -25,7 +26,10 @@ data class Trends(
     val thisWeekKm: Double,
     val thisMonthKm: Double,
     val currentStreakDays: Int,
-    val longestStreakDays: Int
+    val longestStreakDays: Int,
+    /** Null when no activity has height data at all. */
+    val thisWeekClimbM: Float? = null,
+    val thisMonthClimbM: Float? = null
 )
 
 /** Splits implying a faster speed than this are GPS glitches, not records. */
@@ -106,7 +110,8 @@ fun personalRecords(routes: List<SavedRoute>, type: Int): PersonalRecords {
         fastest5kMs = best({ fastestSplitMs(it.points, 5.0) }, lowerIsBetter = true),
         longestKm = best({ calcDistanceKm(it.points).takeIf { d -> d > 0.0 } }, lowerIsBetter = false),
         longestDurationSec = best({ movingDurationSec(it.points).takeIf { s -> s > 0L } }, lowerIsBetter = false),
-        mostSteps = best({ it.steps.takeIf { s -> s > 0 } }, lowerIsBetter = false)
+        mostSteps = best({ it.steps.takeIf { s -> s > 0 } }, lowerIsBetter = false),
+        biggestClimbM = best({ it.elevGain?.takeIf { m -> m > 0f } }, lowerIsBetter = false)
     )
 }
 
@@ -145,6 +150,8 @@ fun trends(routes: List<SavedRoute>, nowMs: Long, cal: Calendar, weeks: Int = 8)
     val weekly = DoubleArray(weeks)
     val monthCal = (cal.clone() as Calendar).apply { timeInMillis = nowMs }
     var monthKm = 0.0
+    var weekClimb = 0f
+    var monthClimb = 0f
     for (r in routes) {
         val km = calcDistanceKm(r.points)
         val ws = weekStart(r.timestamp, cal)
@@ -152,7 +159,11 @@ fun trends(routes: List<SavedRoute>, nowMs: Long, cal: Calendar, weeks: Int = 8)
         if (idx >= 0) weekly[idx] += km
         val rc = (cal.clone() as Calendar).apply { timeInMillis = r.timestamp }
         if (rc.get(Calendar.YEAR) == monthCal.get(Calendar.YEAR) &&
-            rc.get(Calendar.MONTH) == monthCal.get(Calendar.MONTH) && r.timestamp <= nowMs) monthKm += km
+            rc.get(Calendar.MONTH) == monthCal.get(Calendar.MONTH) && r.timestamp <= nowMs) {
+            monthKm += km
+            monthClimb += r.elevGain ?: 0f
+        }
+        if (ws == thisWeek) weekClimb += r.elevGain ?: 0f
     }
 
     val days = routes.map { dayKey(it.timestamp, cal) }.toSortedSet().toList()
@@ -173,6 +184,8 @@ fun trends(routes: List<SavedRoute>, nowMs: Long, cal: Calendar, weeks: Int = 8)
         thisWeekKm = weekly.last(),
         thisMonthKm = monthKm,
         currentStreakDays = current,
-        longestStreakDays = longest
+        longestStreakDays = longest,
+        thisWeekClimbM = weekClimb.takeIf { routes.any { it.elevGain != null } },
+        thisMonthClimbM = monthClimb.takeIf { routes.any { it.elevGain != null } }
     )
 }

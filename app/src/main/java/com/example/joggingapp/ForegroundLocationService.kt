@@ -45,6 +45,8 @@ class ForegroundLocationService : Service() {
     // Voice coaching: spoken cue each completed km (Options → Voice coaching). Created
     // lazily on the first cue while the pref is on, so a mid-run toggle takes effect.
     private var voiceCoach: VoiceCoach? = null
+    private lateinit var altitude: AltitudeSource
+    private var heightlessPoints = 0   // accepted points with no height, logged at the end
     private var lastSplitElapsedSec = 0L
 
     companion object {
@@ -56,6 +58,8 @@ class ForegroundLocationService : Service() {
         const val EXTRA_LON   = "lon"
         const val EXTRA_SPEED = "speed"
         const val EXTRA_TIME  = "time"
+        const val EXTRA_ALT   = "alt"     // absent when this fix has no height
+        const val EXTRA_BARO  = "baro"
 
         // Filtering thresholds
         private const val MIN_ACCURACY_M        = 15f
@@ -94,6 +98,7 @@ class ForegroundLocationService : Service() {
         super.onCreate()
         instance = this
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
+        altitude = AltitudeSource(this)
         callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 if (isPaused) return
@@ -207,6 +212,10 @@ class ForegroundLocationService : Service() {
         startTimeMs = System.currentTimeMillis()
         lowBatteryEndTriggered = false
         registerBatteryWatchdog()
+        heightlessPoints = 0
+        altitude.start()
+        AppLogger.log(this, LogCategory.SERVICE,
+            "Height source: ${if (altitude.usesBarometer) "barometer" else "GPS"}")
 
         AppLogger.log(this, LogCategory.SERVICE, "Tracking started — GPS request interval 3s min 1.5s")
 
@@ -329,7 +338,7 @@ class ForegroundLocationService : Service() {
         } catch (_: Exception) {}
 
         AppLogger.log(this, LogCategory.SERVICE,
-            "Service stopping ($reason) — total dist=${String.format("%.2f", totalDistanceM / 1000.0)}km accepted=$acceptedPointCount")
+            "Service stopping ($reason) — total dist=${String.format("%.2f", totalDistanceM / 1000.0)}km accepted=$acceptedPointCount withoutHeight=$heightlessPoints")
         stopSelf()
     }
 
@@ -362,6 +371,7 @@ class ForegroundLocationService : Service() {
         LiveActivityBus.state.value = LiveActivityState.IDLE
         Log.d("Joggin", "Foreground service stopping")
         unregisterBatteryWatchdog()
+        altitude.stop()
         notifUpdater?.let { notifHandler.removeCallbacks(it) }
         notifUpdater = null
         voiceCoach?.shutdown()
@@ -452,7 +462,10 @@ class ForegroundLocationService : Service() {
     }
 
     private fun sendPoint(location: Location, cleanSpeed: Float) {
-        val point = Point(location.latitude, location.longitude, System.currentTimeMillis(), cleanSpeed)
+        val alt = altitude.altitudeFor(location)
+        if (alt == null) heightlessPoints++
+        val point = Point(location.latitude, location.longitude, System.currentTimeMillis(), cleanSpeed,
+            alt, altitude.usesBarometer)
         trackedPoints.add(point)
         try {
             sendBroadcast(Intent(ACTION_LOCATION_BROADCAST).apply {
@@ -460,7 +473,11 @@ class ForegroundLocationService : Service() {
                 putExtra(EXTRA_LAT, location.latitude)
                 putExtra(EXTRA_LON, location.longitude)
                 putExtra(EXTRA_SPEED, cleanSpeed)
-                putExtra(EXTRA_TIME, System.currentTimeMillis())
+                putExtra(EXTRA_TIME, point.timeMs)
+                if (alt != null) {
+                    putExtra(EXTRA_ALT, alt)
+                    putExtra(EXTRA_BARO, altitude.usesBarometer)
+                }
             })
         } catch (_: Exception) {}
     }
