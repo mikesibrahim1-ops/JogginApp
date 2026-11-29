@@ -346,9 +346,10 @@ fun JogApp(context: Context) {
     var summarySteps     by remember { mutableStateOf(0) }
     var showAchievements by remember { mutableStateOf(false) }
     var showExerciseTargets by remember { mutableStateOf(false) }
-    // Hand-drawn route editor; editingRoute is null for a new one.
-    var showRouteEditor  by remember { mutableStateOf(false) }
-    var editingRoute     by remember { mutableStateOf<SavedRoute?>(null) }
+    // Hand-drawn route editor; editingId is null for a new one. Saveable, so rotating the
+    // phone or switching dark mode keeps the drawing.
+    var showRouteEditor  by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var editingId        by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var savedRoutes      by remember { mutableStateOf(RouteStorage.loadRoutes(context)) }
     // Gold / silver standings for repeated routes, worked out off the main thread.
     val medals by produceState(emptyMap<String, Int>(), savedRoutes) {
@@ -872,8 +873,8 @@ fun JogApp(context: Context) {
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
             } else if (showRouteEditor && trackState == TrackState.IDLE) {
-                RouteEditorScreen(existing = editingRoute, onSave = { route ->
-                    val old = editingRoute
+                val old = savedRoutes.find { it.id == editingId }
+                RouteEditorScreen(existing = old, onSave = { route ->
                     if (old == null) RouteStorage.saveRoute(context, route)
                     else RouteStorage.replaceRoute(context, old.id, route)
                     AppLogger.log(context, LogCategory.SAVE,
@@ -933,7 +934,7 @@ fun JogApp(context: Context) {
                                     )
                                     if (trackState == TrackState.IDLE) {
                                         DrawRouteButton(Modifier.align(Alignment.TopStart).padding(10.dp)) {
-                                            editingRoute = null; showRouteEditor = true
+                                            editingId = null; showRouteEditor = true
                                         }
                                     }
                                     BatterySaverChip(saveBattery,
@@ -1135,7 +1136,7 @@ fun JogApp(context: Context) {
                                             items(items = sortedRoutes, key = { it.id }) { route ->
                                                 HistoryRunCard(route = route, medal = medals[route.id],
                                                     onEdit = if (route.isManual && trackState == TrackState.IDLE) {
-                                                        { editingRoute = route; showRouteEditor = true }
+                                                        { editingId = route.id; showRouteEditor = true }
                                                     } else null,
                                                     onShared = { RouteStorage.markShared(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
                                             }

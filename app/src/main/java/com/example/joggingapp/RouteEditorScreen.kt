@@ -29,6 +29,8 @@ import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.TextFieldDefaults
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.joggingapp.ui.theme.JogginTheme
+import com.google.gson.Gson
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -197,22 +200,27 @@ private fun startingPoint(context: Context): GeoPoint? {
         ?.let { GeoPoint(it.lat, it.lon) }
 }
 
-// shortcut: the drawing is lost if Android kills the app mid-edit; save a draft if that happens.
+/** Keeps the drawing when Android rebuilds the screen. */
+private val DraftSaver = Saver<RouteDraft, String>(
+    save = { Gson().toJson(it) },
+    restore = { Gson().fromJson(it, RouteDraft::class.java) }
+)
+
 @Composable
 fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClose: () -> Unit) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
 
-    var draft by remember { mutableStateOf(existing?.let(::draftOf) ?: RouteDraft()) }
+    var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(existing?.let(::draftOf) ?: RouteDraft()) }
     var undo by remember { mutableStateOf(emptyList<RouteDraft>()) }
     var selected by remember { mutableStateOf<Int?>(null) }
-    var activity by remember { mutableStateOf(existing?.activityType ?: 0) }
-    var startMs by remember { mutableStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
+    var activity by rememberSaveable { mutableStateOf(existing?.activityType ?: 0) }
+    var startMs by rememberSaveable { mutableStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
     val existingMin = existing?.let { (movingDurationSec(it.points) / 60L).toInt() }
-    var hours by remember { mutableStateOf(existingMin?.let { (it / 60).toString() } ?: "") }
-    var minutes by remember { mutableStateOf(existingMin?.let { (it % 60).toString() } ?: "") }
-    var changed by remember { mutableStateOf(false) }
+    var hours by rememberSaveable { mutableStateOf(existingMin?.let { (it / 60).toString() } ?: "") }
+    var minutes by rememberSaveable { mutableStateOf(existingMin?.let { (it % 60).toString() } ?: "") }
+    var changed by rememberSaveable { mutableStateOf(false) }
     var askDiscard by remember { mutableStateOf(false) }
 
     fun change(next: RouteDraft) {
@@ -234,9 +242,10 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             isClickable = true
             controller.setZoom(17.0)
-            val points = existing?.points.orEmpty()
-            if (points.isEmpty()) {
-                controller.setCenter(startingPoint(context) ?: GeoPoint(51.5074, -0.1278))
+            val points = draft.line
+            if (points.size < 2) {
+                controller.setCenter(points.firstOrNull()?.let { GeoPoint(it.lat, it.lon) }
+                    ?: startingPoint(context) ?: GeoPoint(51.5074, -0.1278))
             } else {
                 val box = BoundingBox(points.maxOf { it.lat }, points.maxOf { it.lon },
                     points.minOf { it.lat }, points.minOf { it.lon })
