@@ -130,8 +130,8 @@ fun TrendsTab(routes: List<SavedRoute>) {
         modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
 
     val maxKm = (t.weeklyKm.maxOrNull() ?: 0.0).coerceAtLeast(0.1)
-    val barColor = c.primary
-    val dimColor = c.primary.copy(alpha = 0.55f)
+    val barColor = c.highlight
+    val dimColor = c.highlight.copy(alpha = 0.55f)
     val gridColor = c.divider.copy(alpha = 0.6f)
     Canvas(
         modifier = Modifier.fillMaxWidth().height(120.dp)

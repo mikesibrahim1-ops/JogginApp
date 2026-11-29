@@ -1344,7 +1344,7 @@ fun RecentRunsPanel(routes: List<SavedRoute>, onClearAll: () -> Unit, modifier: 
                     }
                     if (routes.size > 10) {
                         Text(if (showAll) S.showRecentOnly else S.showAllRuns,
-                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.primary,
+                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.highlight,
                             modifier = Modifier.padding(top = 10.dp).clickable { showAll = !showAll })
                     }
                 }
@@ -1614,10 +1614,10 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("📤  ${S.share}", fontSize = 13.sp, color = c.primary,
+                    Text("📤  ${S.share}", fontSize = 13.sp, color = c.highlight,
                         modifier = Modifier.clickable { shareRoute(context, route, c.running.toArgb()); onShared() }.padding(4.dp))
                     if (onEdit != null) {
-                        Text("🛠  ${S.manualEditRoute}", fontSize = 13.sp, color = c.primary,
+                        Text("🛠  ${S.manualEditRoute}", fontSize = 13.sp, color = c.highlight,
                             modifier = Modifier.clickable { onEdit() }.padding(4.dp))
                     }
                     Text("🗑  ${S.remove}", fontSize = 13.sp, color = c.error,

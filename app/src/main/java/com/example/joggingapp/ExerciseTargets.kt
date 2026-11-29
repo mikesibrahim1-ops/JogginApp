@@ -61,7 +61,7 @@ enum class ExerciseType(val isDistance: Boolean, val defaultEmoji: String) {
 internal fun targetColor(type: ExerciseType, c: JogginColorTokens): Color = when (type) {
     ExerciseType.WALKING       -> c.walking
     ExerciseType.RUNNING       -> c.running
-    ExerciseType.SITUPS        -> c.primary
+    ExerciseType.SITUPS        -> c.highlight
     ExerciseType.PUSHUPS       -> c.accent
     ExerciseType.SQUATS        -> c.gold
     ExerciseType.BICEP_CURLS   -> Color(0xFFEF6C00) // orange

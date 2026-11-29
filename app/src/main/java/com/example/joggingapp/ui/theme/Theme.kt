@@ -38,6 +38,8 @@ data class JogginColorTokens(
     val divider: Color,
     val gold: Color,
     val heroGradient: Brush,
+    // Text and lines drawn on cards. In dark mode the main colour is too dim for that.
+    val highlight: Color = Color.Unspecified,
 )
 
 // ── Theme enum ────────────────────────────────────────────────────────────────
@@ -171,8 +173,27 @@ fun getTokens(theme: AppTheme, dark: Boolean): JogginColorTokens {
     // Activity-type colours are ordered on-hue shades of the theme's own primary, so the
     // Activity-History card borders always track the selected theme (dark→light = run→blend).
     val ramp = hueRamp(base.primary, 4)
-    return base.copy(running = ramp[0], cycling = ramp[1], walking = ramp[2], blend = ramp[3])
+    val tokens = base.copy(running = ramp[0], cycling = ramp[1], walking = ramp[2], blend = ramp[3],
+        highlight = base.primary)
+    if (!dark) return tokens
+    // Dark mode dims the main colour (pane, headers, buttons) as well as the backgrounds.
+    // The activity colours above stay as they are, so card borders and routes still show.
+    val primary = tokens.primary.shade(DARK_MAIN)
+    return tokens.copy(
+        primary = primary, primaryDark = tokens.primaryDark.shade(DARK_MAIN),
+        secondary = tokens.secondary.shade(DARK_MAIN),
+        background = tokens.background.shade(DARK_BACK), surface = tokens.surface.shade(DARK_BACK),
+        surfaceVariant = tokens.surfaceVariant.shade(DARK_BACK), divider = tokens.divider.shade(DARK_BACK),
+        heroGradient = Brush.linearGradient(listOf(primary, tokens.accent.shade(DARK_BACK))),
+        highlight = tokens.accent
+    )
 }
+
+private const val DARK_MAIN = 0.72f
+private const val DARK_BACK = 0.65f
+
+/** The same hue, darker. */
+private fun Color.shade(factor: Float) = Color(red * factor, green * factor, blue * factor, alpha)
 
 fun getPreviewColors(theme: AppTheme): Triple<Color, Color, Color> {
     // Preview dots derive from the resolved tokens so the picker never drifts from the palette.
@@ -195,7 +216,8 @@ fun JogginTheme(
     val tokens = getTokens(appTheme, darkTheme)
 
     val materialColors = if (darkTheme) darkColors(
-        primary = tokens.primary, primaryVariant = tokens.primaryDark,
+        // Material's own controls draw text and cursors in "primary".
+        primary = tokens.highlight, primaryVariant = tokens.primaryDark,
         secondary = tokens.accent, background = tokens.background,
         surface = tokens.surface, error = tokens.error,
         onPrimary = tokens.onPrimary, onSecondary = Color.White,

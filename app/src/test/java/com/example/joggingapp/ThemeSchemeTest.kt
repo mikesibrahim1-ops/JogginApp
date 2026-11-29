@@ -174,6 +174,22 @@ class ThemeSchemeTest {
         assertEquals(AppTheme.FOREST, loadTheme(ctx))
     }
 
+    // ── dark mode ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun darkMode_dimsTheMainColour_andKeepsHighlightReadable() {
+        for (theme in AppTheme.values()) {
+            val light = getTokens(theme, dark = false)
+            val dark = getTokens(theme, dark = true)
+            assertTrue("$theme primary not darker", valueOf(dark.primary) < valueOf(light.primary))
+            assertTrue("$theme pane not darker", valueOf(dark.secondary) < valueOf(light.secondary))
+            assertEquals("$theme light highlight", light.primary, light.highlight)
+            for (card in listOf(dark.surface, dark.surfaceVariant)) {
+                assertTrue("$theme highlight < 4.5", contrastRatio(dark.highlight, card) >= 4.5)
+            }
+        }
+    }
+
     // ── contrast ───────────────────────────────────────────────────────────────
 
     @Test

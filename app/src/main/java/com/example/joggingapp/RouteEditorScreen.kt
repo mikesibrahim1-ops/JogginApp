@@ -66,7 +66,7 @@ fun DrawRouteButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = JogginTheme.colors
     val label = LocalStrings.current.manualButton
     Box(modifier = modifier.size(44.dp).clip(CircleShape).background(c.surface)
-        .border(1.dp, c.primary, CircleShape).clickable(onClick = onClick)
+        .border(1.dp, c.highlight, CircleShape).clickable(onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         val ink = c.onSurface
         androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
@@ -304,7 +304,7 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
         AlertDialog(onDismissRequest = { askDiscard = false }, backgroundColor = c.surface,
             text = { Text(S.manualDiscard, color = c.onSurface) },
             confirmButton = { TextButton(onClick = onClose) { Text(S.manualDiscardYes, color = c.error) } },
-            dismissButton = { TextButton(onClick = { askDiscard = false }) { Text(S.manualKeepEditing, color = c.primary) } })
+            dismissButton = { TextButton(onClick = { askDiscard = false }) { Text(S.manualKeepEditing, color = c.highlight) } })
     }
 
     val totalMin = (hours.toIntOrNull() ?: 0) * 60 + (minutes.toIntOrNull() ?: 0)
@@ -412,8 +412,8 @@ private fun NumberField(value: String, label: String, onChange: (String) -> Unit
         label = { Text(label, fontSize = 11.sp) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         colors = TextFieldDefaults.outlinedTextFieldColors(textColor = c.onBackground,
-            unfocusedBorderColor = c.textSecondary, focusedBorderColor = c.primary,
-            unfocusedLabelColor = c.textSecondary, focusedLabelColor = c.primary, cursorColor = c.primary),
+            unfocusedBorderColor = c.textSecondary, focusedBorderColor = c.highlight,
+            unfocusedLabelColor = c.textSecondary, focusedLabelColor = c.highlight, cursorColor = c.highlight),
         modifier = Modifier.width(88.dp))
 }
 

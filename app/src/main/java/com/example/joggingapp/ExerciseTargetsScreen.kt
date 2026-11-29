@@ -293,7 +293,7 @@ private fun AddTargetForm(
                 SelectChip(
                     label = periodLabel(S, period),
                     selected = period == selectedPeriod,
-                    color = c.primary,
+                    color = c.highlight,
                     onClick = { selectedPeriod = period }
                 )
             }
@@ -311,8 +311,8 @@ private fun AddTargetForm(
             colors = TextFieldDefaults.textFieldColors(
                 backgroundColor = c.surface,
                 textColor = c.onSurface,
-                cursorColor = c.primary,
-                focusedIndicatorColor = c.primary,
+                cursorColor = c.highlight,
+                focusedIndicatorColor = c.highlight,
                 unfocusedIndicatorColor = c.divider
             ),
             modifier = Modifier.fillMaxWidth()
@@ -324,13 +324,13 @@ private fun AddTargetForm(
         val canStage = currentValidAmount() > 0f
         Box(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                .border(1.dp, if (canStage) c.primary else c.divider, RoundedCornerShape(10.dp))
+                .border(1.dp, if (canStage) c.highlight else c.divider, RoundedCornerShape(10.dp))
                 .clickable(enabled = canStage) { stageCurrent() }
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Text("➕ ${S.exAddAnother}", fontSize = 13.sp,
-                color = if (canStage) c.primary else c.textSecondary, fontWeight = FontWeight.SemiBold)
+                color = if (canStage) c.highlight else c.textSecondary, fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(Modifier.height(16.dp))

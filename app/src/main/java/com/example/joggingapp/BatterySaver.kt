@@ -98,10 +98,10 @@ fun BatterySaverDialog(on: Boolean, onToggle: (Boolean) -> Unit, onClose: () -> 
         buttons = {
             Column(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.End) {
                 TextButton(onClick = { onToggle(!on); onClose() }) {
-                    Text(if (on) S.saverTurnOff else S.saverTurnOn, color = c.primary, fontWeight = FontWeight.Bold)
+                    Text(if (on) S.saverTurnOff else S.saverTurnOn, color = c.highlight, fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = { BatterySaver.openPhoneSettings(context) }) {
-                    Text(S.saverPhoneSettings, color = c.primary)
+                    Text(S.saverPhoneSettings, color = c.highlight)
                 }
                 TextButton(onClick = onClose) { Text(S.dismiss, color = c.textSecondary) }
             }
@@ -120,9 +120,9 @@ fun PowerSavingWarningDialog(onStartAnyway: () -> Unit, onClose: () -> Unit) {
         buttons = {
             Column(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.End) {
                 TextButton(onClick = { onClose(); BatterySaver.openPhoneSettings(context) }) {
-                    Text(S.powerWarnSettings, color = c.primary, fontWeight = FontWeight.Bold)
+                    Text(S.powerWarnSettings, color = c.highlight, fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = { onClose(); onStartAnyway() }) { Text(S.powerWarnStart, color = c.primary) }
+                TextButton(onClick = { onClose(); onStartAnyway() }) { Text(S.powerWarnStart, color = c.highlight) }
                 TextButton(onClick = onClose) { Text(S.dismiss, color = c.textSecondary) }
             }
         })

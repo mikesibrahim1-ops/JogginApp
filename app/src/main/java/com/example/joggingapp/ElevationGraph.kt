@@ -36,7 +36,7 @@ fun ElevationGraph(points: List<Point>) {
     // Heights are shown relative to the start: the absolute values aren't sea-level heights.
     fun rel(alt: Double) = (alt - start).roundToInt().let { "${if (it > 0) "+" else ""}$it ${S.unitMetres}" }
     val range = S.elevationRange(rel(low), rel(high))
-    val lineColor = c.primary
+    val lineColor = c.highlight
     val gridColor = c.divider
 
     Card(modifier = Modifier.fillMaxWidth(), elevation = 2.dp, shape = RoundedCornerShape(12.dp), backgroundColor = c.surface) {

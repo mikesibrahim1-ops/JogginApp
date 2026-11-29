@@ -61,7 +61,7 @@ private fun categoryColorFromTokens(cat: AchievementCategory, c: JogginColorToke
         AchievementCategory.WALKING  -> c.walking
         AchievementCategory.CLIMBING -> c.success
         AchievementCategory.STREAKS  -> c.gold
-        AchievementCategory.SPECIAL  -> c.primary
+        AchievementCategory.SPECIAL  -> c.highlight
     }
 }
 
@@ -225,7 +225,7 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
                             Spacer(Modifier.height(6.dp))
                             Text(S.earnedOn(m.earnedDate ?: ""), fontSize = 11.sp, color = c.success)
                             Spacer(Modifier.height(10.dp))
-                            Text(S.dismiss, fontSize = 12.sp, color = c.primary,
+                            Text(S.dismiss, fontSize = 12.sp, color = c.highlight,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { selectedMedal = null })
                         }
@@ -268,7 +268,7 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp)) {
                     Text("$label$arrow", fontSize = 10.sp,
-                        color = if (selected) c.primary else c.textSecondary,
+                        color = if (selected) c.highlight else c.textSecondary,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                 }
             }
@@ -425,7 +425,7 @@ private fun PersonalTargetsSection(completed: List<CompletedTarget>) {
                         .clickable { grouping = g }
                         .padding(horizontal = 12.dp, vertical = 5.dp)) {
                         Text(label, fontSize = 11.sp,
-                            color = if (selected) c.primary else c.textSecondary,
+                            color = if (selected) c.highlight else c.textSecondary,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
