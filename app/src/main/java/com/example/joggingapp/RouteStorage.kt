@@ -23,7 +23,9 @@ data class SavedRoute(
     val buddyName: String? = null,
     // Metres climbed / descended. Null when no height was recorded (all older saves).
     val elevGain: Float? = null,
-    val elevLoss: Float? = null
+    val elevLoss: Float? = null,
+    // When this activity was first shared. Null if never (and for every older save).
+    val sharedAt: Long? = null
 )
 
 /**
@@ -151,6 +153,14 @@ object RouteStorage {
             if (it.id == id) it.copy(title = trimmed.ifBlank { null }) else it
         }
         prefs(context).edit().putString(KEY, gson.toJson(updated)).apply()
+    }
+
+    /** Records that this activity's Share button was used. */
+    fun markShared(context: Context, id: String) {
+        val updated = loadRoutes(context).map {
+            if (it.id == id && it.sharedAt == null) it.copy(sharedAt = System.currentTimeMillis()) else it
+        }
+        prefs(context).edit().putString(KEY, Gson().toJson(updated)).apply()
     }
 
     const val MAX_TITLE_LEN = 100

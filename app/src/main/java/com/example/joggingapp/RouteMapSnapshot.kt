@@ -89,12 +89,15 @@ object RouteMapSnapshot {
                         mapView.overlays.add(BuddyRouteOverlay(buddy.map { GeoPoint(it.lat, it.lon) }, ROUTE_STROKE))
                     }
 
-                    val line = Polyline(mapView).apply {
-                        outlinePaint.color = routeColorArgb
-                        outlinePaint.strokeWidth = ROUTE_STROKE
-                        outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
-                        outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-                        setPoints(points.map { GeoPoint(it.lat, it.lon) })
+                    // From route.points, which still has the pause breaks.
+                    val lines = routeSegments(route.points).map { segment ->
+                        Polyline(mapView).apply {
+                            outlinePaint.color = routeColorArgb
+                            outlinePaint.strokeWidth = ROUTE_STROKE
+                            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                            outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                            setPoints(segment.map { GeoPoint(it.lat, it.lon) })
+                        }
                     }
                     val bearing = bearingDeg(points[0], points[1])
                     val startM = Marker(mapView).apply {
@@ -107,7 +110,7 @@ object RouteMapSnapshot {
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         icon = makeFinishFlagDrawable(context); title = "Finish"
                     }
-                    mapView.overlays.addAll(listOf(line, startM, endM))
+                    mapView.overlays.addAll(lines + startM + endM)
 
                     // Measure + layout the off-screen view to the exact target size so
                     // tile loading and drawing use the real pixel dimensions.

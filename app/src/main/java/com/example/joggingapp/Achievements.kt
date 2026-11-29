@@ -67,7 +67,6 @@ val ALL_ACHIEVEMENTS = listOf(
     Achievement("special_social", AchievementTier.SPECIAL,AchievementCategory.SPECIAL, "Social Butterfly", "Share an activity to social media",     "🦋", 1f,    "special"),
     Achievement("special_explore",AchievementTier.SPECIAL,AchievementCategory.SPECIAL, "Explorer",         "Complete activities in 3 different locations","🗺️",3f,"special"),
     Achievement("special_allround",AchievementTier.SPECIAL,AchievementCategory.SPECIAL,"All-Rounder",      "Walk, run, AND cycle in one week",      "🎯", 3f,    "special"),
-    Achievement("special_rain",   AchievementTier.SPECIAL,AchievementCategory.SPECIAL, "Rain or Shine",    "Complete an outdoor activity in the rain","🌧️",1f,   "special"),
     Achievement("special_sunrise",AchievementTier.SPECIAL,AchievementCategory.SPECIAL, "Sunrise to Sunset","Activity before 8 AM and after 6 PM same day","🌅",2f,"special"),
 )
 
@@ -373,14 +372,14 @@ fun evaluateAchievements(routes: List<SavedRoute>): List<AchievementProgress> {
                                      if (hasComeback) earnedDateForRoute(routes.maxBy { it.timestamp }) else null)
 
             // ── Special ───────────────────────────────────────────────────────
-            // Social Butterfly: can't be auto-detected (requires share action) — always locked
-            "special_social"   -> Pair(0f, null)
+            // Social Butterfly: earned the first time an activity's Share button is used
+            "special_social"   -> routes.mapNotNull { it.sharedAt }.minOrNull().let { at ->
+                                       Pair(if (at != null) 1f else 0f, at?.let { sdf.format(java.util.Date(it)) })
+                                   }
             "special_explore"  -> Pair((explorerCount / a.requirement).coerceAtMost(1f),
                                        if (explorerCount >= a.requirement.toInt()) earnedDateForRoute(routes.maxBy { it.timestamp }) else null)
             "special_allround" -> Pair(if (hasAllRounder) 1f else 0f,
                                        if (hasAllRounder) earnedDateForRoute(routes.maxBy { it.timestamp }) else null)
-            // Rain or Shine: can't be detected without weather data — always locked
-            "special_rain"     -> Pair(0f, null)
             "special_sunrise"  -> Pair(if (hasSunriseToSunset) 1f else 0f,
                                        if (hasSunriseToSunset) earnedDateForRoute(routes.maxBy { it.timestamp }) else null)
 

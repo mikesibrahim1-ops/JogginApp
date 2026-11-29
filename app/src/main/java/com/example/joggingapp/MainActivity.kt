@@ -431,7 +431,10 @@ fun JogApp(context: Context) {
             "fineLocation=${hasFine()} stepSensor=${stepSensor != null}")
         ContextCompat.startForegroundService(context, Intent(context, ForegroundLocationService::class.java))
     }
+    // The service times the run by the clock; counting ticks here fell behind it.
+    fun syncElapsed() { ForegroundLocationService.currentElapsedSec()?.let { elapsedSeconds = it } }
     fun pauseTracking() {
+        syncElapsed()
         AppLogger.log(context, LogCategory.TRACKING,
             "Paused — elapsed=${fmtTime(elapsedSeconds)} dist=${String.format("%.2f", distKm)}km points=${path.size}")
         trackState = TrackState.PAUSED
@@ -451,6 +454,7 @@ fun JogApp(context: Context) {
         } catch (_: Exception) {}
     }
     fun endRun() {
+        syncElapsed()   // before the service is stopped
         AppLogger.log(context, LogCategory.TRACKING,
             "Run ending — state=$trackState elapsed=${fmtTime(elapsedSeconds)} pathSize=${path.size} avgKmh=${String.format("%.1f", avgSpeedMs * 3.6f)}")
         trackState = TrackState.IDLE
@@ -709,6 +713,7 @@ fun JogApp(context: Context) {
                     "com.example.joggingapp.ACTION_PAUSE_FROM_NOTIF" -> {
                         AppLogger.log(context, LogCategory.NOTIF, "PAUSE_FROM_NOTIF received — inserting segment break")
                         if (path.isNotEmpty()) path.add(Point(Double.NaN, Double.NaN, System.currentTimeMillis(), 0f))
+                        syncElapsed()
                         trackState = TrackState.PAUSED
                     }
                     "com.example.joggingapp.ACTION_RESUME_FROM_NOTIF" -> {
@@ -747,8 +752,8 @@ fun JogApp(context: Context) {
     LaunchedEffect(trackState) {
         if (trackState == TrackState.TRACKING) {
             while (trackState == TrackState.TRACKING) {
-                delay(1000L)
-                if (trackState == TrackState.TRACKING) elapsedSeconds++
+                delay(250L)   // often enough that the seconds don't visibly skip
+                if (trackState == TrackState.TRACKING) syncElapsed()
             }
         }
     }
@@ -861,7 +866,10 @@ fun JogApp(context: Context) {
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
             } else if (showSummary && summaryRoute != null) {
-                SummaryScreen(route = summaryRoute!!, history = savedRoutes, steps = summarySteps, activityLabel = activityLabel, onDone = {
+                SummaryScreen(route = summaryRoute!!, history = savedRoutes, steps = summarySteps, activityLabel = activityLabel, onShared = {
+                    summaryRoute?.let { RouteStorage.markShared(context, it.id) }
+                    savedRoutes = RouteStorage.loadRoutes(context)
+                }, onDone = {
                     showSummary = false
                     // Reset live stats so the map screen returns to a clean, zeroed state
                     // instead of showing the run we just finished.
@@ -1101,7 +1109,7 @@ fun JogApp(context: Context) {
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(items = sortedRoutes, key = { it.id }) { route ->
-                                                HistoryRunCard(route = route, medal = medals[route.id], onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
+                                                HistoryRunCard(route = route, medal = medals[route.id], onShared = { RouteStorage.markShared(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
                                             }
                                             item { Spacer(Modifier.height(16.dp)) }
                                         }
@@ -1303,7 +1311,7 @@ fun RecentRunsPanel(routes: List<SavedRoute>, onClearAll: () -> Unit, modifier: 
                     }
                     if (routes.size > 10) {
                         Text(if (showAll) S.showRecentOnly else S.showAllRuns,
-                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.accent,
+                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.primary,
                             modifier = Modifier.padding(top = 10.dp).clickable { showAll = !showAll })
                     }
                 }
@@ -1380,7 +1388,7 @@ private fun RecentRunsRow(route: SavedRoute, zebraOdd: Boolean) {
 }
 
 @Composable
-fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (String) -> Unit = {}, medal: Int? = null) {
+fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (String) -> Unit = {}, medal: Int? = null, onShared: () -> Unit = {}) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -1560,8 +1568,8 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("📤  ${S.share}", fontSize = 13.sp, color = c.accent,
-                        modifier = Modifier.clickable { shareRoute(context, route, c.running.toArgb()) }.padding(4.dp))
+                    Text("📤  ${S.share}", fontSize = 13.sp, color = c.primary,
+                        modifier = Modifier.clickable { shareRoute(context, route, c.running.toArgb()); onShared() }.padding(4.dp))
                     Text("🗑  ${S.remove}", fontSize = 13.sp, color = c.error,
                         modifier = Modifier.clickable { onDelete() }.padding(4.dp))
                 }
@@ -1581,7 +1589,7 @@ fun MiniStat(emoji: String, value: String, label: String) {
 }
 
 @Composable
-fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, activityLabel: String, onDone: () -> Unit) {
+fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, activityLabel: String, onShared: () -> Unit, onDone: () -> Unit) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -1647,7 +1655,7 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Share button
                 Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                    .background(c.accent).clickable { shareRoute(context, route, c.running.toArgb()) }
+                    .background(c.primaryDark).clickable { shareRoute(context, route, c.running.toArgb()); onShared() }
                     .padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                     Text("📤 ${S.share}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
                 }
@@ -1744,8 +1752,10 @@ fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, buddyPoin
                     pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, strokePx * 2.2f))))
             }
             val path = Path().apply {
-                moveTo(mapX(real.first().lon), mapY(real.first().lat))
-                for (i in 1 until real.size) lineTo(mapX(real[i].lon), mapY(real[i].lat))
+                routeSegments(points).forEach { segment ->
+                    moveTo(mapX(segment.first().lon), mapY(segment.first().lat))
+                    segment.drop(1).forEach { lineTo(mapX(it.lon), mapY(it.lat)) }
+                }
             }
             drawPath(
                 path = path,
@@ -1789,12 +1799,14 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
                 if (buddy.size >= 2) {
                     overlays.add(BuddyRouteOverlay(buddy.map { org.osmdroid.util.GeoPoint(it.lat, it.lon) }))
                 }
-                val line = org.osmdroid.views.overlay.Polyline(this).apply {
-                    outlinePaint.color = routeLineArgb
-                    outlinePaint.strokeWidth = 10f
-                    outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
-                    outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-                    setPoints(points.map { org.osmdroid.util.GeoPoint(it.lat, it.lon) })
+                val lines = routeSegments(points).map { segment ->
+                    org.osmdroid.views.overlay.Polyline(this).apply {
+                        outlinePaint.color = routeLineArgb
+                        outlinePaint.strokeWidth = 10f
+                        outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                        outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                        setPoints(segment.map { org.osmdroid.util.GeoPoint(it.lat, it.lon) })
+                    }
                 }
                 val bearing = bearingDeg(points[0], points[1])
                 val startM = org.osmdroid.views.overlay.Marker(this).apply {
@@ -1807,7 +1819,7 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
                     setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_CENTER)
                     icon = makeFinishFlagDrawable(context); title = "Finish"
                 }
-                overlays.addAll(listOf(line, startM, endM))
+                overlays.addAll(lines + startM + endM)
                 post { zoomToBoundingBox(org.osmdroid.util.BoundingBox(
                     maxLat + 0.001, maxLon + 0.001, minLat - 0.001, minLon - 0.001), false, 48) }
             } else if (points.isNotEmpty()) {
@@ -2798,8 +2810,11 @@ fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: I
             strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
         }
         val shadowPath = android.graphics.Path()
-        shadowPath.moveTo(lonToPixX(points[0].lon) + 2, latToPixY(points[0].lat) + 2)
-        points.drop(1).forEach { shadowPath.lineTo(lonToPixX(it.lon) + 2, latToPixY(it.lat) + 2) }
+        val segments = routeSegments(points)
+        segments.forEach { segment ->
+            shadowPath.moveTo(lonToPixX(segment.first().lon) + 2, latToPixY(segment.first().lat) + 2)
+            segment.drop(1).forEach { shadowPath.lineTo(lonToPixX(it.lon) + 2, latToPixY(it.lat) + 2) }
+        }
         canvas.drawPath(shadowPath, shadowPaint)
 
         // Draw route line
@@ -2809,8 +2824,10 @@ fun generateRouteBitmap(context: Context, points: List<Point>, routeColorArgb: I
             strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
         }
         val routePath = android.graphics.Path()
-        routePath.moveTo(lonToPixX(points[0].lon), latToPixY(points[0].lat))
-        points.drop(1).forEach { routePath.lineTo(lonToPixX(it.lon), latToPixY(it.lat)) }
+        segments.forEach { segment ->
+            routePath.moveTo(lonToPixX(segment.first().lon), latToPixY(segment.first().lat))
+            segment.drop(1).forEach { routePath.lineTo(lonToPixX(it.lon), latToPixY(it.lat)) }
+        }
         canvas.drawPath(routePath, routePaint)
 
         // Start dot

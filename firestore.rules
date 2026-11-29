@@ -385,8 +385,7 @@ service cloud.firestore {
           && requesterAppId == myAppId()
           && canWatch(requesterAppId, appId)
           && request.resource.data.keys().hasOnly(['at'])
-          && request.resource.data.at is timestamp
-          && request.resource.size() < 3;
+          && request.resource.data.at is timestamp;
         allow delete: if ownsUser(appId) || requesterAppId == myAppId();
       }
     }

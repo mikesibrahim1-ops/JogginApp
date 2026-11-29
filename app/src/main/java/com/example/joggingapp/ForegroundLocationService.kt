@@ -79,6 +79,9 @@ class ForegroundLocationService : Service() {
         // Main thread only, like the fields it exposes.
         private var instance: ForegroundLocationService? = null
 
+        /** Active seconds of the run in progress by the clock, or null when none is. */
+        fun currentElapsedSec(): Int? = instance?.takeIf { it.runActive }?.elapsedSec()?.toInt()
+
         /** The run in progress, or null when none is. Call from the main thread. */
         fun currentRun(): ActiveRun.Snapshot? = instance?.takeIf { it.runActive }?.let {
             ActiveRun.Snapshot(

@@ -1494,7 +1494,6 @@ private val GreekAchievementTitles = mapOf(
     "special_social" to "Κοινωνική Πεταλούδα",
     "special_explore" to "Εξερευνητής",
     "special_allround" to "Πλήρης Αθλητής",
-    "special_rain" to "Βροχή ή Λιακάδα",
     "special_sunrise" to "Από την Ανατολή στη Δύση",
 )
 
@@ -1541,6 +1540,5 @@ private val GreekAchievementDescriptions = mapOf(
     "special_social" to "Μοιραστείτε μια δραστηριότητα στα μέσα κοινωνικής δικτύωσης",
     "special_explore" to "Ολοκληρώστε δραστηριότητες σε 3 διαφορετικές τοποθεσίες",
     "special_allround" to "Περπάτημα, τρέξιμο ΚΑΙ ποδήλατο σε μία εβδομάδα",
-    "special_rain" to "Ολοκληρώστε μια υπαίθρια δραστηριότητα στη βροχή",
     "special_sunrise" to "Δραστηριότητα πριν τις 8 π.μ. και μετά τις 6 μ.μ. την ίδια ημέρα",
 )

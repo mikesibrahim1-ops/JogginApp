@@ -315,21 +315,8 @@ fun JogMap(
         mapView.overlays.removeAll { it is Polyline && it.relatedObject != BUDDY_TAG }
 
         if (path.size >= 2) {
-            // Split path into segments at NaN sentinel points
-            val segments = mutableListOf<MutableList<Point>>()
-            var current = mutableListOf<Point>()
-            for (pt in path) {
-                if (pt.lat.isNaN()) {
-                    if (current.size >= 2) segments.add(current)
-                    current = mutableListOf()
-                } else {
-                    current.add(pt)
-                }
-            }
-            if (current.size >= 2) segments.add(current)
-
-            // Draw each segment as its own Polyline
-            segments.forEach { seg ->
+            // Draw each stretch between pauses as its own Polyline
+            routeSegments(path).forEach { seg ->
                 val line = Polyline(mapView).apply {
                     outlinePaint.color = argb
                     outlinePaint.strokeWidth = 10f
