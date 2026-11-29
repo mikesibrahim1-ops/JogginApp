@@ -1600,12 +1600,12 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
                     SumRow("⚡  ${S.avgSpeed}", String.format("%.1f ${S.statKmh}", route.avgSpeed * 3.6f)); Divider(color = c.divider)
                     SumRow("🔼  ${S.maxSpeed}", String.format("%.1f ${S.statKmh}", route.maxSpeed * 3.6f)); Divider(color = c.divider)
                     SumRow("🔽  ${S.minSpeed}", String.format("%.1f ${S.statKmh}", route.minSpeed * 3.6f)); Divider(color = c.divider)
-                    if (route.elevGain != null) {
-                        SumRow("↗  ${S.climb}", String.format("%.0f %s", route.elevGain, S.unitMetres)); Divider(color = c.divider)
-                        if (route.elevGain > 0f) {
-                            SumRow("⛰  ${S.hillBoost}", String.format("+%.2f %s", hillBoostKm(route.elevGain), S.km)); Divider(color = c.divider)
-                        }
-                        SumRow("↘  ${S.descent}", String.format("%.0f %s", route.elevLoss ?: 0f, S.unitMetres)); Divider(color = c.divider)
+                    // Always listed, with a dash when no height was recorded.
+                    SumRow("↗  ${S.climb}", route.elevGain?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"); Divider(color = c.divider)
+                    SumRow("↘  ${S.descent}", route.elevLoss?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"); Divider(color = c.divider)
+                    val boostKm = hillBoostKm(route.elevGain)
+                    if (boostKm > 0f) {
+                        SumRow("⛰  ${S.hillBoost}", String.format("+%.2f %s", boostKm, S.km)); Divider(color = c.divider)
                     }
                     SumRow("👟  ${S.steps.replaceFirstChar { it.uppercase() }}", "$steps"); Divider(color = c.divider)
                     SumRow("🔥  ${S.calories}", String.format("%.0f ${S.kcal}", route.calories))
