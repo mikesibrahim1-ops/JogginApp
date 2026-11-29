@@ -480,6 +480,9 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
 
             // ── Buddies ──────────────────────────────────────────────────────
             BuddyGroupHeader(S.buddyBuddies)
+            if (controller.activeBuddies.isNotEmpty()) {
+                Text(S.shareSwitchExplain, fontSize = 11.sp, color = c.onSecondary.copy(alpha = 0.75f))
+            }
             if (controller.activeBuddies.isEmpty()) {
                 Text("—", fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.5f))
             } else {
@@ -538,6 +541,8 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                         BuddyLocate.Outcome.REASON_BUDDY_LINK_OFF -> locateMsg = S.buddyLocateLinkOff(name)
                                         BuddyLocate.Outcome.REASON_SHARING_OFF -> locateMsg = S.buddyLocateSharingOff(name)
                                         BuddyLocate.Outcome.REASON_STALE_OR_NO_FIX -> locateMsg = S.buddyLocateUnavailable(name)
+                                        BuddyLocate.Outcome.REASON_SWITCH_OFF -> locateMsg =
+                                            if (view.iShare) S.shareWaiting(name) else S.shareSwitchOnFirst(name)
                                     }
                                 }
                                 .semantics { contentDescription = S.buddyLocateDesc(name) }
@@ -586,6 +591,30 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                             }
                             DangerPill(S.buddyBlock, S.buddyActionDesc(S.buddyBlock, name)) { confirmBlock = view.user.appId }
                         }
+                    }
+                    // The two-way sharing switch for this buddy, with where it stands.
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(S.shareSwitchLabel, fontSize = 12.sp, color = c.onSecondary, fontWeight = FontWeight.Medium)
+                            Text(
+                                when {
+                                    view.bothShare -> S.shareBothOn
+                                    view.iShare -> S.shareWaiting(name)
+                                    view.theyShare -> S.shareTheyAsk(name)
+                                    else -> S.shareOff
+                                },
+                                fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f)
+                            )
+                        }
+                        androidx.compose.material.Switch(
+                            checked = view.iShare,
+                            onCheckedChange = { controller.setShareWith(view, it) },
+                            colors = androidx.compose.material.SwitchDefaults.colors(
+                                checkedThumbColor = c.success, checkedTrackColor = c.success,
+                                uncheckedThumbColor = Color(0xFF9AA0A6), uncheckedTrackColor = Color(0xFF9AA0A6)
+                            ),
+                            modifier = Modifier.semantics { contentDescription = S.buddyActionDesc(S.shareSwitchLabel, name) }
+                        )
                     }
                     // Secondary actions: request-now + history, only useful when live.
                     if (isLive) {
@@ -833,6 +862,8 @@ private fun ShareLiveLocationCard(controller: BuddyLinkController) {
 
     // Transient status line mirroring codeMsg/cheerMsg.
     var shareMsg by remember { mutableStateOf<String?>(null) }
+    // A web link is one-way, so it is only created after this warning is accepted.
+    var confirmCreate by remember { mutableStateOf(false) }
     // Opt-in optional label field (hidden until the user reveals it), like the
     // add-by-code reveal pattern.
     var labelRevealed by remember { mutableStateOf(false) }
@@ -841,6 +872,28 @@ private fun ShareLiveLocationCard(controller: BuddyLinkController) {
     var nowTick by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(controller.activeShare) {
         while (true) { nowTick = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000L) }
+    }
+
+    if (confirmCreate) {
+        BuddyDialog(
+            title = S.shareWarnTitle,
+            body = S.shareWarnBody,
+            confirmLabel = S.shareLiveCreate,
+            dismissLabel = S.buddyDecline,
+            onConfirm = {
+                confirmCreate = false
+                controller.createShareLink(labelInput.ifBlank { null }) { result ->
+                    shareMsg = when (result) {
+                        is BuddyResult.Success -> {
+                            labelInput = ""; labelRevealed = false
+                            S.shareLinkCreated
+                        }
+                        is BuddyResult.Failure -> S.shareLinkCreateFailed
+                    }
+                }
+            },
+            onDismiss = { confirmCreate = false }
+        )
     }
 
     Spacer(Modifier.height(4.dp))
@@ -890,17 +943,7 @@ private fun ShareLiveLocationCard(controller: BuddyLinkController) {
                     .clip(CircleShape)
                     .background(c.primary)
                     .border(BorderStroke(1.dp, c.onSurface.copy(alpha = 0.5f)), CircleShape)
-                    .clickable {
-                        controller.createShareLink(labelInput.ifBlank { null }) { result ->
-                            shareMsg = when (result) {
-                                is BuddyResult.Success -> {
-                                    labelInput = ""; labelRevealed = false
-                                    S.shareLinkCreated
-                                }
-                                is BuddyResult.Failure -> S.shareLinkCreateFailed
-                            }
-                        }
-                    }
+                    .clickable { confirmCreate = true }
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .semantics { contentDescription = S.shareLiveCreate }
             ) {

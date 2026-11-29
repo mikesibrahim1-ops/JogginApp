@@ -7,6 +7,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
@@ -40,7 +41,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *                                     sharing, createdAt, updatedAt   (public profile)
  *   users/{appId}/private/self        authUid, fcmToken, updatedAt, recoveryHash (owner-only, §3)
  *   users/{appId}/blocked/{otherId}   at
- *   links/{linkId}                    a, b, state, reqCount, reqWindowStart,
+ *   links/{linkId}                    a, b, state, shareA, shareB, reqCount, reqWindowStart,
  *                                     createdAt, updatedAt   (linkId = sorted "a_b")
  *   locations/{appId}                 lat, lon, at, expireAt
  *   locations/{appId}/trail/{autoId}  lat, lon, at, expireAt
@@ -147,6 +148,8 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
             // so this is idempotent for already-migrated accounts.
             put("authUid", FieldValue.delete())
             put("fcmToken", FieldValue.delete())
+            // This install has the per-buddy switch: the rules now require it both ways.
+            put("perBuddy", true)
         }
         userRef.set(sessionData, SetOptions.merge()).await()
         BuddyResult.Success(Unit)
@@ -420,14 +423,20 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         val locCache = HashMap<String, BuddyLocation>()
         val userRegs = HashMap<String, ListenerRegistration>()
         val locRegs = HashMap<String, ListenerRegistration>()
+        // Buddies with both switches on, confirmed by the server.
+        val visible = HashSet<String>()
 
         fun emit() {
             val views = links.values.map { link ->
                 val other = if (link.a == me) link.b else link.a
+                val mine = if (link.a == me) link.shareA else link.shareB
+                val theirs = if (link.a == me) link.shareB else link.shareA
                 BuddyView(
                     user = userCache[other] ?: BuddyUser(appId = other),
-                    location = locCache[other],
-                    link = link
+                    location = if (other in visible) locCache[other] else null,
+                    link = link,
+                    iShare = mine != null,
+                    theyShare = theirs != null
                 )
             }
             trySend(views)
@@ -450,7 +459,7 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
                         locRegs.remove(otherId)?.remove()
                         launch(Dispatchers.Main) {
                             delay(BuddyConstants.LISTENER_RETRY_MS)
-                            if (links.values.any { it.a == otherId || it.b == otherId }) watchLocation(otherId)
+                            if (otherId in visible) watchLocation(otherId)
                         }
                         return@addSnapshotListener
                     }
@@ -471,26 +480,49 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
                             val user = s.toBuddyUser(otherId)
                             userCache[otherId] = user
                             // They just started sharing: don't wait for the retry delay.
-                            if (user.sharing) watchLocation(otherId)
+                            if (user.sharing && otherId in visible) watchLocation(otherId)
                             emit()
                         }
                     }
             }
-            watchLocation(otherId)
+        }
+
+        // Listen to a buddy's location only while both switches are on; drop it at once
+        // when either goes off (including the copy already held).
+        fun setVisible(otherId: String, on: Boolean) {
+            if (on) {
+                visible.add(otherId)
+                watchLocation(otherId)
+            } else if (visible.remove(otherId)) {
+                locRegs.remove(otherId)?.remove()
+                locCache.remove(otherId)
+                locOutages.remove(otherId)
+            }
         }
 
         val onLinks = { qs: com.google.firebase.firestore.QuerySnapshot? ->
             qs?.documentChanges?.forEach { ch ->
                 val link = ch.document.toBuddyLink()
+                val other = if (link.a == me) link.b else link.a
                 when (ch.type) {
-                    DocumentChange.Type.REMOVED -> links.remove(link.linkId)
-                    else -> { links[link.linkId] = link; watchOther(if (link.a == me) link.b else link.a) }
+                    DocumentChange.Type.REMOVED -> { links.remove(link.linkId); setVisible(other, false) }
+                    else -> { links[link.linkId] = link; watchOther(other) }
                 }
+            }
+            qs?.documents?.forEach { d ->
+                val link = d.toBuddyLink()
+                val other = if (link.a == me) link.b else link.a
+                val on = link.shareA != null && link.shareB != null
+                links[link.linkId] = link   // the server's switch time replaces the estimate
+                // Switching on waits for the server (the read would be refused before then);
+                // switching off applies immediately.
+                if (!on) setVisible(other, false)
+                else if (!d.metadata.hasPendingWrites()) setVisible(other, true)
             }
             emit()
         }
-        val la = regA.addSnapshotListener { qs, _ -> onLinks(qs) }
-        val lb = regB.addSnapshotListener { qs, _ -> onLinks(qs) }
+        val la = regA.addSnapshotListener(MetadataChanges.INCLUDE) { qs, _ -> onLinks(qs) }
+        val lb = regB.addSnapshotListener(MetadataChanges.INCLUDE) { qs, _ -> onLinks(qs) }
 
         awaitClose {
             la.remove(); lb.remove()
@@ -512,17 +544,18 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         awaitClose { reg.remove() }
     }
 
-    override fun observeBuddyTrail(buddyAppId: String): Flow<List<BuddyTrailPoint>> = callbackFlow {
+    override fun observeBuddyTrail(buddyAppId: String, sinceMs: Long): Flow<List<BuddyTrailPoint>> = callbackFlow {
         var reg: ListenerRegistration? = null
         var trailOutage = false
         // Old points are pruned by their owner's app, which may not have run lately.
+        // +1: sinceMs is the switch-on time rounded down to a millisecond.
         val cutoff = com.google.firebase.Timestamp(
-            java.util.Date(System.currentTimeMillis() - BuddyConstants.RETENTION_MS)
+            java.util.Date(maxOf(System.currentTimeMillis() - BuddyConstants.RETENTION_MS, sinceMs + 1))
         )
         fun attach() {
             reg = db.collection("locations").document(buddyAppId)
                 .collection("trail")
-                .whereGreaterThan("at", cutoff)
+                .whereGreaterThanOrEqualTo("at", cutoff)
                 .orderBy("at", Query.Direction.ASCENDING)
                 .limitToLast(BuddyConstants.TRAIL_QUERY_LIMIT)
                 .addSnapshotListener { qs, e ->
@@ -547,6 +580,20 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         attach()
         awaitClose { reg?.remove() }
     }
+
+    override suspend fun setShareWith(linkId: String, on: Boolean): BuddyResult<Unit> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        val ref = db.collection("links").document(linkId)
+        val a = ref.get().await().getString("a")
+        ref.update(
+            mapOf(
+                (if (a == me) "shareA" else "shareB") to
+                    (if (on) FieldValue.serverTimestamp() else FieldValue.delete()),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        BuddyResult.Success(Unit)
+    }.getOrElse { mapError(it) }
 
     override fun observeWatchers(): Flow<List<BuddyUser>> = callbackFlow {
         val me = myAppId
@@ -931,9 +978,16 @@ private fun com.google.firebase.firestore.DocumentSnapshot.toBuddyLink(): BuddyL
         reqWindowStart = getLong("reqWindowStart") ?: 0L,
         createdAt = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
         updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L,
-        fromName = getString("fromName") ?: ""
+        fromName = getString("fromName") ?: "",
+        shareA = shareTime("shareA"),
+        shareB = shareTime("shareB")
     )
 }
+
+/** A switch-on time; a write still waiting for the server counts, using its estimate. */
+private fun com.google.firebase.firestore.DocumentSnapshot.shareTime(field: String): Long? =
+    getTimestamp(field, com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        ?.toDate()?.time
 
 private fun com.google.firebase.firestore.DocumentSnapshot.toBuddyLocation(): BuddyLocation? {
     val lat = getDouble("lat") ?: return null

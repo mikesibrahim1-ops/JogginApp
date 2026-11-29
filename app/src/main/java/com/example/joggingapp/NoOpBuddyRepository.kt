@@ -36,7 +36,7 @@ object NoOpBuddyRepository : BuddyRepository {
 
     override fun observeBuddies(): Flow<List<BuddyView>> = flowOf(emptyList())
     override fun observePendingRequests(): Flow<List<BuddyLink>> = flowOf(emptyList())
-    override fun observeBuddyTrail(buddyAppId: String): Flow<List<BuddyTrailPoint>> = flowOf(emptyList())
+    override fun observeBuddyTrail(buddyAppId: String, sinceMs: Long): Flow<List<BuddyTrailPoint>> = flowOf(emptyList())
     override fun observeWatchers(): Flow<List<BuddyUser>> = flowOf(emptyList())
 
     override suspend fun blockUser(appId: String): BuddyResult<Unit> = unavailable()
@@ -56,6 +56,8 @@ object NoOpBuddyRepository : BuddyRepository {
         buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?
     ): BuddyResult<Unit> = unavailable()
     override fun observeRunSignals(): Flow<List<RunSignal>> = flowOf(emptyList())
+
+    override suspend fun setShareWith(linkId: String, on: Boolean): BuddyResult<Unit> = unavailable()
 
     override suspend fun createShareLink(label: String?): BuddyResult<ShareLink> = unavailable()
     override suspend fun writeShareFix(

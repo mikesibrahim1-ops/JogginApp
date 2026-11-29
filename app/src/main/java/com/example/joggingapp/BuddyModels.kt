@@ -42,7 +42,10 @@ data class BuddyLink(
     val reqWindowStart: Long = 0L,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val fromName: String = ""       // sender's displayName, denormalized at request time
+    val fromName: String = "",      // sender's displayName, denormalized at request time
+    // When each side switched sharing with the other on; null = off.
+    val shareA: Long? = null,
+    val shareB: Long? = null
 )
 
 /** A buddy's latest known location fix. `at` is the fix time (drives staleness). */
@@ -78,11 +81,16 @@ data class BuddyTrailPoint(
 data class BuddyView(
     val user: BuddyUser,
     val location: BuddyLocation? = null,
-    val link: BuddyLink? = null
+    val link: BuddyLink? = null,
+    /** My switch for this buddy, and theirs. They see each other only when both are on. */
+    val iShare: Boolean = true,
+    val theyShare: Boolean = true
 ) {
+    val bothShare: Boolean get() = iShare && theyShare
+
     /** True only if the buddy is mutually sharing AND their fix is recent (not stale). */
     fun isLiveNow(nowMs: Long = System.currentTimeMillis()): Boolean {
         val loc = location ?: return false
-        return user.sharing && (nowMs - loc.at) <= BuddyConstants.STALE_MS
+        return bothShare && user.sharing && (nowMs - loc.at) <= BuddyConstants.STALE_MS
     }
 }

@@ -114,7 +114,10 @@ object BuddyLocate {
         REASON_SHARING_OFF,
 
         /** Sharing on, but no fix yet or the last fix is older than STALE_MS. */
-        REASON_STALE_OR_NO_FIX
+        REASON_STALE_OR_NO_FIX,
+
+        /** The per-buddy sharing switch is off on my side, theirs, or both. */
+        REASON_SWITCH_OFF
     }
 
     /**
@@ -134,6 +137,7 @@ object BuddyLocate {
      */
     fun decide(view: BuddyView, nowMs: Long = System.currentTimeMillis()): Outcome {
         val user = view.user
+        if (!view.bothShare) return Outcome.REASON_SWITCH_OFF
         if (!user.buddyEnabled) return Outcome.REASON_BUDDY_LINK_OFF
         if (!user.sharing) return Outcome.REASON_SHARING_OFF
         val loc = view.location

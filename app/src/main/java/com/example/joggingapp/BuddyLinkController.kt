@@ -122,7 +122,22 @@ class BuddyLinkController(private val appContext: Context) {
     val sharing: Boolean get() = enabled && gpsOn
 
     /** True when at least one buddy can currently see me (drives the eye indicator). */
-    val hasWatchers: Boolean get() = sharing && watchers.isNotEmpty()
+    val hasWatchers: Boolean get() = sharing &&
+        watchers.any { w -> buddies.any { it.user.appId == w.appId && it.bothShare } }
+
+    /** My position is visible to someone: a buddy switched on both ways, or a web link. */
+    val visibleToSomeone: Boolean get() = sharing &&
+        (activeBuddies.any { it.bothShare } || activeShare != null)
+
+    /** The per-buddy switch. */
+    fun setShareWith(view: BuddyView, on: Boolean) {
+        val link = view.link ?: return
+        AppLogger.log(appContext, LogCategory.PROFILE,
+            "Buddy Link: sharing with ${buddyShortId(view.user.appId)} switched ${if (on) "on" else "off"}")
+        // Ending a run together first stops the partner's route being kept once I opt out.
+        if (!on && view.user.appId == runPartnerId) endRunTogether()
+        scope.launch { repo.setShareWith(link.linkId, on) }
+    }
 
     /**
      * Accepted buddies to show in the active list — those I have NOT blocked. Derived
@@ -327,6 +342,7 @@ class BuddyLinkController(private val appContext: Context) {
     // Tracks the appId whose trail we're currently observing, so we only re-subscribe
     // when the observable buddy actually changes.
     private var trailBuddyId: String? = null
+    private var trailSince = 0L
     private var trailJob: Job? = null
 
     // Previous-snapshot baselines used to detect *transitions* between Firestore
@@ -358,6 +374,7 @@ class BuddyLinkController(private val appContext: Context) {
         observeJobs += repo.observeBuddies().onEach {
             detectBuddyTransitions(it)
             buddies = it
+            if (it.any { b -> b.user.appId == runPartnerId && !b.bothShare }) endRunTogether()
             refreshTrailSubscription()
         }.launchIn(scope)
         observeJobs += repo.observePendingRequests().onEach {
@@ -437,8 +454,12 @@ class BuddyLinkController(private val appContext: Context) {
      * the trail. Cancels the previous subscription when there is no such buddy.
      */
     private fun refreshTrailSubscription() {
-        val id = primaryBuddyView?.user?.takeIf { it.shareMode == BuddyShareMode.ROUTE }?.appId
-        if (id == trailBuddyId) return
+        val view = primaryBuddyView?.takeIf { it.user.shareMode == BuddyShareMode.ROUTE }
+        val id = view?.user?.appId
+        // Only what was recorded since both switched on. Resubscribes if that time changes.
+        val since = maxOf(view?.link?.shareA ?: 0L, view?.link?.shareB ?: 0L)
+        if (id == trailBuddyId && since == trailSince) return
+        trailSince = since
         val partner = runPartnerId
         if (partner != null && (id == partner || trailBuddyId == partner)) {
             runLog(if (id == partner) "reading partner trail" else "stopped reading partner trail")
@@ -447,7 +468,7 @@ class BuddyLinkController(private val appContext: Context) {
         trailJob?.cancel(); trailJob = null
         buddyTrail = emptyList()
         if (id != null) {
-            trailJob = repo.observeBuddyTrail(id).onEach { pts ->
+            trailJob = repo.observeBuddyTrail(id, since).onEach { pts ->
                 buddyTrail = pts
                 // Kept apart from buddyTrail, which empties when the partner ends first and
                 // switches Route back off: their part of the run must survive until I save.

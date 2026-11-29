@@ -92,6 +92,45 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/links/$(linkId(x, y))).data.state in ['pending', 'accepted']
         && !hasBlocked(x, y) && !hasBlocked(y, x);
     }
+    // PER-BUDDY SHARING (V1.73): two-way. A user whose app has the per-buddy switch
+    // (users/{id}.perBuddy) is only visible to, and can only see, a buddy when BOTH sides
+    // have switched each other on (links.shareA / shareB hold the time each did). Pairs
+    // where neither app has the switch yet keep the old behaviour.
+    function perBuddy(appId) { return userDoc(appId).get('perBuddy', false) == true; }
+    function pairLink(x, y) {
+      return get(/databases/$(database)/documents/links/$(linkId(x, y))).data;
+    }
+    function legacyPair(x, y) { return !perBuddy(x) && !perBuddy(y); }
+    function bothSwitchedOn(x, y) {
+      return pairLink(x, y).get('shareA', null) is timestamp
+        && pairLink(x, y).get('shareB', null) is timestamp;
+    }
+    // CONDITION-1, the one gate for seeing `other`'s position. Callers pass the App ID in so
+    // it is resolved once (repeating it runs into the rules' evaluation limit).
+    function canWatch(me, other) {
+      return acceptedLink(me, other)
+        && userDoc(other).sharing == true
+        && userDoc(me).sharing == true
+        && !hasBlocked(other, me)
+        && !hasBlocked(me, other)
+        && (legacyPair(me, other) || bothSwitchedOn(me, other));
+    }
+    // Trail points: also the sharer in ROUTE mode, and (with the switch) only points
+    // recorded since BOTH sides have been on. Absent/'ping' shareMode => unreadable.
+    function canReadTrail(me, other, at) {
+      return canWatch(me, other)
+        && userDoc(other).shareMode == 'route'
+        && (legacyPair(me, other)
+            || (at >= pairLink(me, other).shareA && at >= pairLink(me, other).shareB));
+    }
+    // A side may switch its own flag off at any time, and on (stamped with server time) only
+    // on an accepted link. Nobody can touch the other side's flag.
+    function shareFlagOk(field, owner) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([field])
+        || (myAppId() == owner
+            && (!(field in request.resource.data)
+                || (resource.data.state == 'accepted' && request.resource.data[field] == request.time)));
+    }
     function hasBlocked(ownerAppId, otherAppId) {
       return exists(/databases/$(database)/documents/users/$(ownerAppId)/blocked/$(otherAppId));
     }
@@ -131,7 +170,7 @@ service cloud.firestore {
       // to private/self, design §3). Whitelist + type-check; authUid/fcmToken rejected.
       allow create: if mappedToMe(appId)
                     && request.resource.data.keys().hasOnly(
-                         ['displayName','photoRef','buddyEnabled','gpsOn','sharing','shareMode','createdAt','updatedAt'])
+                         ['displayName','photoRef','buddyEnabled','gpsOn','sharing','shareMode','perBuddy','createdAt','updatedAt'])
                     && (!('displayName' in request.resource.data)
                         || (request.resource.data.displayName is string && request.resource.data.displayName.size() <= 200))
                     && (!('photoRef' in request.resource.data) || request.resource.data.photoRef is string)
@@ -143,13 +182,14 @@ service cloud.firestore {
                             && request.resource.data.shareMode in ['ping','route']))
                     && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
                     && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
+                    && (!('perBuddy' in request.resource.data) || request.resource.data.perBuddy == true)
                     && request.resource.size() < 10;
       // Updates require existing ownership. createdAt is write-once/immutable on update
       // (design §4.3 + §3.5a point 4a): a write carrying a DIFFERENT createdAt on an
       // existing doc is rejected, preserving the real "member since".
       allow update: if ownsUser(appId)
                     && request.resource.data.keys().hasOnly(
-                         ['displayName','photoRef','buddyEnabled','gpsOn','sharing','shareMode','createdAt','updatedAt'])
+                         ['displayName','photoRef','buddyEnabled','gpsOn','sharing','shareMode','perBuddy','createdAt','updatedAt'])
                     && (!('displayName' in request.resource.data)
                         || (request.resource.data.displayName is string && request.resource.data.displayName.size() <= 200))
                     && (!('photoRef' in request.resource.data) || request.resource.data.photoRef is string)
@@ -164,6 +204,9 @@ service cloud.firestore {
                     && (!('createdAt' in request.resource.data)
                         || !('createdAt' in resource.data)
                         || request.resource.data.createdAt == resource.data.createdAt)
+                    // perBuddy only ever turns on: it can't be dropped to get the old rules back.
+                    && (!('perBuddy' in request.resource.data) || request.resource.data.perBuddy == true)
+                    && (!('perBuddy' in resource.data) || 'perBuddy' in request.resource.data)
                     && request.resource.size() < 10;
       allow delete: if ownsUser(appId);
 
@@ -252,7 +295,9 @@ service cloud.firestore {
         && request.resource.data.a == resource.data.a
         && request.resource.data.b == resource.data.b
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['state','reqCount','reqWindowStart','fromName','updatedAt'])
+             .hasOnly(['state','reqCount','reqWindowStart','fromName','updatedAt','shareA','shareB'])
+        && shareFlagOk('shareA', resource.data.a)
+        && shareFlagOk('shareB', resource.data.b)
         && (!('fromName' in request.resource.data)
             || (request.resource.data.fromName is string && request.resource.data.fromName.size() <= 200))
         // State: unchanged (re-request counter bump), or either party declines/removes,
@@ -294,12 +339,7 @@ service cloud.firestore {
         && request.resource.size() < 8;
       // The write rule above reads request.resource, which is null on a delete.
       allow delete: if ownsUser(appId);
-      allow read: if signedIn()
-        && acceptedLink(myAppId(), appId)
-        && userDoc(appId).sharing == true
-        && userDoc(myAppId()).sharing == true
-        && !hasBlocked(appId, myAppId())
-        && !hasBlocked(myAppId(), appId);
+      allow read: if signedIn() && canWatch(myAppId(), appId);
 
       match /trail/{point} {
         allow write: if ownsUser(appId)
@@ -313,16 +353,7 @@ service cloud.firestore {
           && request.resource.size() < 6;
         // Owner cleanup: the app prunes old points and "Delete my data" removes the rest.
         allow read, delete: if ownsUser(appId);
-        allow read: if signedIn()
-          && acceptedLink(myAppId(), appId)
-          && userDoc(appId).sharing == true
-          && userDoc(myAppId()).sharing == true
-          && !hasBlocked(appId, myAppId())
-          && !hasBlocked(myAppId(), appId)
-          // ADDED (design §7.2): the sharer (appId) must currently be in ROUTE mode.
-          // Added as an extra conjunct to CONDITION-1 — never weakening the existing
-          // checks. Absent/'ping' shareMode => trail unreadable (privacy-safe default).
-          && userDoc(appId).shareMode == 'route';
+        allow read: if signedIn() && canReadTrail(myAppId(), appId, resource.data.at);
       }
 
       // On-demand location-request markers (design §5, F10). Owner reads incoming
@@ -333,11 +364,7 @@ service cloud.firestore {
         allow read: if ownsUser(appId);
         allow create, update: if signedIn()
           && requesterAppId == myAppId()
-          && acceptedLink(myAppId(), appId)
-          && userDoc(appId).sharing == true
-          && userDoc(myAppId()).sharing == true
-          && !hasBlocked(appId, myAppId())
-          && !hasBlocked(myAppId(), appId)
+          && canWatch(requesterAppId, appId)
           && request.resource.data.keys().hasOnly(['at'])
           && request.resource.data.at is timestamp
           && request.resource.size() < 3;
@@ -421,7 +448,8 @@ service cloud.firestore {
       // OWNER CREATE — shareOwners/{token} must already exist and name the caller's App ID.
       // The doc is created WITHOUT a position (lat/lon/at optional); only control fields are
       // required. expiresAt is presence- and type-checked AND bounded to the future and to
-      // at most 5h out, so a tampered client cannot mint a permanent link. revoked must
+      // at most 2h out (5h for app
+      // versions without the per-buddy switch), so a tampered client cannot mint a permanent link. revoked must
       // start false.
       allow create: if signedIn()
         && exists(/databases/$(database)/documents/shareOwners/$(token))
@@ -431,7 +459,8 @@ service cloud.firestore {
         && 'revoked' in request.resource.data
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt < request.time + duration.value(5, 'h')
+        && request.resource.data.expiresAt
+             < request.time + duration.value(perBuddy(shareOwner(token)) ? 2 : 5, 'h')
         && request.resource.data.revoked == false
         && (!('lat' in request.resource.data)
             || (request.resource.data.lat is number

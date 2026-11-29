@@ -880,7 +880,7 @@ fun JogApp(context: Context) {
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     // ── Broadcast-on badge (top-center) while this device shares (Req 6.2) ──
-                                    if (buddyController.sharing) {
+                                    if (buddyController.visibleToSomeone) {
                                         Row(modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                                             .clip(RoundedCornerShape(50)).background(Color(0xCC1565C0)).padding(horizontal = 12.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

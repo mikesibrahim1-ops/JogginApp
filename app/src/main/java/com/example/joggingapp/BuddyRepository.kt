@@ -95,8 +95,14 @@ interface BuddyRepository {
     /** Live view of incoming pending link requests. Req 3b.3. */
     fun observePendingRequests(): Flow<List<BuddyLink>>
 
-    /** Observe a single buddy's recent breadcrumb trail (Req 5b). */
-    fun observeBuddyTrail(buddyAppId: String): Flow<List<BuddyTrailPoint>>
+    /**
+     * Observe a single buddy's recent breadcrumb trail (Req 5b). [sinceMs] is when both
+     * sides had switched sharing on; the rules hide anything older.
+     */
+    fun observeBuddyTrail(buddyAppId: String, sinceMs: Long = 0L): Flow<List<BuddyTrailPoint>>
+
+    /** Switch sharing with one buddy on or off (my side of the link only). */
+    suspend fun setShareWith(linkId: String, on: Boolean): BuddyResult<Unit>
 
     /** Who can currently see me (for the eye indicator, Req 11). */
     fun observeWatchers(): Flow<List<BuddyUser>>
