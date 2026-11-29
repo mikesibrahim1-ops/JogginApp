@@ -231,7 +231,6 @@ class AppStrings {
     var catClimbing: String = ""
     var hillBoost: String = ""
     // Options > App Theme
-    var lightDark: String = ""
     var darkMode: String = ""
     // Routes added by hand
     var manualButton: String = ""
@@ -692,7 +691,6 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     powerWarnStart = "Start anyway"
     catClimbing = "Climbing"
     hillBoost = "Hill boost"
-    lightDark = "Light or dark"
     darkMode = "Dark mode"
     manualButton = "Add a route by hand"
     manualAddTitle = "Add a route"
@@ -1174,7 +1172,6 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     powerWarnStart = "Έναρξη παρόλα αυτά"
     catClimbing = "Ανάβαση"
     hillBoost = "Μπόνους ανηφόρας"
-    lightDark = "Φωτεινό ή σκοτεινό"
     darkMode = "Σκοτεινή λειτουργία"
     manualButton = "Προσθήκη διαδρομής με το χέρι"
     manualAddTitle = "Νέα διαδρομή"

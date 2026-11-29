@@ -2207,22 +2207,25 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
         }
         } // end Route Colour
 
-        // ── Light or dark (inside App Theme) ──────────────────────────────────
-        CollapsibleSection(title = S.lightDark, leadingEmoji = "🌙", sub = true) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(S.darkMode, fontSize = 13.sp, color = c.onSecondary, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                com.example.joggingapp.ui.theme.AppToggle(
-                    checked = darkMode,
-                    onToggle = {
-                        AppLogger.log(context, LogCategory.UI, "Dark mode ${if (!darkMode) "on" else "off"}")
-                        onDarkModeChanged(!darkMode)
-                    },
-                    onLabel = S.darkMode,
-                    offLabel = S.darkMode,
-                    contentDescriptionText = S.darkMode,
-                )
+        // ── Dark mode (inside App Theme) ──────────────────────────────────────
+        Spacer(Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth().padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("🌙", fontSize = 16.sp)
+                Text(S.darkMode, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onSecondary)
             }
+            com.example.joggingapp.ui.theme.AppToggle(
+                checked = darkMode,
+                onToggle = {
+                    AppLogger.log(context, LogCategory.UI, "Dark mode ${if (!darkMode) "on" else "off"}")
+                    onDarkModeChanged(!darkMode)
+                },
+                onLabel = S.darkMode,
+                offLabel = S.darkMode,
+                contentDescriptionText = S.darkMode,
+            )
         }
         } // end App Theme
 
