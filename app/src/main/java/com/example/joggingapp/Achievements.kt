@@ -77,6 +77,16 @@ val ALL_ACHIEVEMENTS = listOf(
  */
 fun hillBoostKm(climbM: Float?): Float = (climbM ?: 0f) / 100f
 
+/**
+ * The levels [a] belongs to, easiest first: the levelled medals with the same category and
+ * measure. Empty for one-off (special) medals. Not every ladder has all three tiers.
+ */
+fun achievementLadder(a: Achievement): List<Achievement> =
+    if (a.tier == AchievementTier.SPECIAL) emptyList()
+    else ALL_ACHIEVEMENTS.filter {
+        it.tier != AchievementTier.SPECIAL && it.category == a.category && it.requirementUnit == a.requirementUnit
+    }.sortedBy { it.requirement }
+
 // ── Progress evaluation ───────────────────────────────────────────────────────
 
 data class AchievementProgress(

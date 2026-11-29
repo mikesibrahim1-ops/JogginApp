@@ -37,4 +37,14 @@ class ClimbAchievementTest {
         assertNull(result(hilly, "walk_5single").earnedDate)
         assertNull(result(listOf(walk(null, 1_000)), "walk_5total").earnedDate)
     }
+
+    private fun ladder(id: String) =
+        achievementLadder(ALL_ACHIEVEMENTS.first { it.id == id }).map { it.id }
+
+    @Test fun laddersGroupTheLevelsEasiestFirst() {
+        assertEquals(listOf("climb_20", "climb_50", "climb_100"), ladder("climb_50"))
+        assertEquals(listOf("walk_5total", "walk_50total"), ladder("walk_50total"))
+        assertEquals(listOf("streak_2", "streak_7", "streak_14", "streak_30"), ladder("streak_7"))
+        assertEquals(emptyList<String>(), ladder("run_streak3"))
+    }
 }

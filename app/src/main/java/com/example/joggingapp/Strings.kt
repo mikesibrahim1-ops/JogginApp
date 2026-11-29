@@ -209,6 +209,13 @@ class AppStrings {
     var catWalking: String = ""
     var catRunning: String = ""
     var catCycling: String = ""
+    var levelNotYet: String = ""
+    var levelAllEarned: String = ""
+    var levelWhatCounts: String = ""
+    var levelsEarned: (Int, Int) -> String = { _, _ -> "" }
+    var levelToGo: (String, String) -> String = { _, _ -> "" }           // (amount left, medal)
+    var levelBestSoFar: (String, String, String) -> String = { _, _, _ -> "" }   // (best, target, medal)
+    var levelRule: (String) -> String = { _ -> "" }                       // by requirementUnit
     var catClimbing: String = ""
     var hillBoost: String = ""
     var catStreaks: String = ""
@@ -616,6 +623,23 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     catWalking = "Walking"
     catRunning = "Running"
     catCycling = "Cycling"
+    levelNotYet = "Not earned yet"
+    levelAllEarned = "You have earned every level here. 🎉"
+    levelWhatCounts = "What counts"
+    levelsEarned = { done, all -> "$done of $all levels earned" }
+    levelToGo = { left, medal -> "$left to go to reach $medal" }
+    levelBestSoFar = { best, target, medal -> "Next: $medal. Your best is $best of $target" }
+    levelRule = { unit ->
+        when (unit) {
+            "km_single" -> "The distance of one activity. Hills don't add extra."
+            "km_total" -> "The distance of every activity added together. Each 10 m you climb adds an extra 0.1 km."
+            "km_day" -> "All activities of this type on the same day added together. Hills don't add extra."
+            "days_streak" -> "The most days in a row on which you recorded an activity."
+            "m_single" -> "The metres climbed in one activity: walk, run or ride."
+            "m_total" -> "The metres climbed in all your activities added together."
+            else -> "A one-off medal. It has no levels."
+        }
+    }
     catClimbing = "Climbing"
     hillBoost = "Hill boost"
     catStreaks = "Streaks"
@@ -1045,6 +1069,23 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     catWalking = "Περπάτημα"
     catRunning = "Τρέξιμο"
     catCycling = "Ποδηλασία"
+    levelNotYet = "Δεν έχει κερδηθεί ακόμα"
+    levelAllEarned = "Κερδίσατε όλα τα επίπεδα. 🎉"
+    levelWhatCounts = "Τι μετράει"
+    levelsEarned = { done, all -> "$done από $all επίπεδα" }
+    levelToGo = { left, medal -> "Απομένουν $left για: $medal" }
+    levelBestSoFar = { best, target, medal -> "Επόμενο: $medal. Το καλύτερό σας είναι $best από $target" }
+    levelRule = { unit ->
+        when (unit) {
+            "km_single" -> "Η απόσταση μίας δραστηριότητας. Οι ανηφόρες δεν μετράνε επιπλέον."
+            "km_total" -> "Η απόσταση όλων των δραστηριοτήτων μαζί. Κάθε 10 μ ανάβασης προσθέτουν 0,1 χλμ."
+            "km_day" -> "Όλες οι δραστηριότητες αυτού του είδους την ίδια ημέρα. Οι ανηφόρες δεν μετράνε επιπλέον."
+            "days_streak" -> "Οι περισσότερες συνεχόμενες ημέρες με δραστηριότητα."
+            "m_single" -> "Τα μέτρα ανάβασης σε μία δραστηριότητα: περπάτημα, τρέξιμο ή ποδήλατο."
+            "m_total" -> "Τα μέτρα ανάβασης σε όλες τις δραστηριότητες μαζί."
+            else -> "Μοναδικό μετάλλιο, χωρίς επίπεδα."
+        }
+    }
     catClimbing = "Ανάβαση"
     hillBoost = "Μπόνους ανηφόρας"
     catStreaks = "Σερί"

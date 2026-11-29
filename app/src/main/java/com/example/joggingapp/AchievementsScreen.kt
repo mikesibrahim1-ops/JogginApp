@@ -81,6 +81,9 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
     val motivation = remember(S) { S.motivations.random() }
 
     var selectedCategory by remember { mutableStateOf<AchievementCategory?>(null) }
+    // The card whose levels are being shown, if any.
+    var detail by remember { mutableStateOf<AchievementProgress?>(null) }
+    detail?.let { AchievementDetailDialog(it, progressList) { detail = null } }
     var sortMode by remember { mutableStateOf(0) } // 0=Default, 1=Almost Complete, 2=Newest Earned, 3=Longest Outstanding
     var sortAscending by remember { mutableStateOf(false) } // false=descending (default), true=ascending
 
@@ -305,11 +308,11 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
                         // Default: both groups, each in default order.
                         if (earnedBase.isNotEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(S.achEarnedHeader) }
-                            items(earnedBase, key = { "earned-" + it.achievement.id }) { ap -> AchievementCard(ap) }
+                            items(earnedBase, key = { "earned-" + it.achievement.id }) { ap -> AchievementCard(ap, progressList) { detail = ap } }
                         }
                         if (outstandingBase.isNotEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(S.achOutstandingHeader) }
-                            items(outstandingBase, key = { "outstanding-" + it.achievement.id }) { ap -> AchievementCard(ap) }
+                            items(outstandingBase, key = { "outstanding-" + it.achievement.id }) { ap -> AchievementCard(ap, progressList) { detail = ap } }
                         }
                     }
                     else -> {
@@ -326,7 +329,7 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
                         val header = if (sortMode == 2) S.achEarnedHeader else S.achOutstandingHeader
                         if (shownItems.isNotEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(header) }
-                            items(shownItems, key = { "sorted-" + it.achievement.id }) { ap -> AchievementCard(ap) }
+                            items(shownItems, key = { "sorted-" + it.achievement.id }) { ap -> AchievementCard(ap, progressList) { detail = ap } }
                         } else {
                             // Filtered group is empty (e.g. nothing in progress for Almost Done).
                             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -470,7 +473,7 @@ private fun PersonalTargetsSection(completed: List<CompletedTarget>) {
 // ── Achievement card ──────────────────────────────────────────────────────────
 
 @Composable
-private fun AchievementCard(ap: AchievementProgress) {
+private fun AchievementCard(ap: AchievementProgress, progressList: List<AchievementProgress>, onClick: () -> Unit) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val lang = LocalLanguage.current
@@ -494,25 +497,12 @@ private fun AchievementCard(ap: AchievementProgress) {
         label = "pulseScale"
     )
 
-    // Tap to expand — enlarges the card and reveals the full (unclamped) content
-    var expanded by remember { mutableStateOf(false) }
-    val cardHeight by animateDpAsState(
-        targetValue = if (expanded) 340.dp else 240.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "cardHeight"
-    )
-    // Slight pop in scale + elevation while expanded so it lifts above neighbours
-    val expandScale by animateFloatAsState(
-        targetValue = if (expanded) 1.05f else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "expandScale"
-    )
-
     Card(
-        modifier = Modifier.fillMaxWidth().height(cardHeight).scale(animatedScale.value * expandScale)
-            .clickable { expanded = !expanded }
-            .border(if (expanded) 3.dp else 2.dp, if (isUnlocked) c.success else c.divider, RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxWidth().height(240.dp).scale(animatedScale.value)
+            .clickable { onClick() }
+            .border(2.dp, if (isUnlocked) c.success else c.divider, RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        elevation = if (expanded) 12.dp else if (isUnlocked) 6.dp else 2.dp,
+        elevation = if (isUnlocked) 6.dp else 2.dp,
         backgroundColor = if (isUnlocked) Color.Transparent else c.surface.copy(alpha = 0.6f)
     ) {
         Box(modifier = Modifier.fillMaxSize()
@@ -574,10 +564,8 @@ private fun AchievementCard(ap: AchievementProgress) {
                 )
             }
 
-            // Sparkle dots for unlocked
-            if (isUnlocked) {
-                SparkleRow()
-            }
+            // Bronze / silver / gold dots for this medal's levels
+            LevelDots(a, progressList)
 
             Spacer(Modifier.height(8.dp))
 
@@ -592,20 +580,20 @@ private fun AchievementCard(ap: AchievementProgress) {
             Spacer(Modifier.height(6.dp))
 
             Text(localizedAchievementTitle(lang, a.id, a.title),
-                fontSize = if (expanded) 17.sp else 15.sp, fontWeight = FontWeight.Bold,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 color = if (isUnlocked) Color(0xFF2A2A2A) else c.textSecondary,
                 textAlign = TextAlign.Center,
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                lineHeight = if (expanded) 20.sp else 17.sp,
+                maxLines = 2,
+                lineHeight = 17.sp,
                 overflow = TextOverflow.Ellipsis)
 
             Spacer(Modifier.height(3.dp))
 
             Text(localizedAchievementDescription(lang, a.id, a.description),
-                fontSize = if (expanded) 14.sp else 12.sp, color = if (isUnlocked) Color(0xFF2A2A2A) else c.onSurface,
+                fontSize = 12.sp, color = if (isUnlocked) Color(0xFF2A2A2A) else c.onSurface,
                 textAlign = TextAlign.Center,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                lineHeight = if (expanded) 18.sp else 15.sp,
+                maxLines = 3,
+                lineHeight = 15.sp,
                 overflow = TextOverflow.Ellipsis)
 
             if (isUnlocked && ap.earnedDate != null) {
@@ -673,20 +661,6 @@ private fun AchievementCard(ap: AchievementProgress) {
                 Text("✓", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
-        }
-    }
-}
-
-// ── Sparkle decoration for earned badges ──────────────────────────────────────
-
-@Composable
-private fun SparkleRow() {
-    val c = JogginTheme.colors
-    val sparkColors = listOf(c.primary, c.accent, c.gold)
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.padding(top = 2.dp)) {
-        sparkColors.forEach { col ->
-            Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(col))
         }
     }
 }
