@@ -1658,12 +1658,15 @@ fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                         .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))
                         .clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-            result?.let {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    OldRouteLegend(it.best, showOld) {
-                        showOld = !showOld
-                        prefs.edit().putBoolean("show_old_route", showOld).apply()
+                // On the map itself, clear of ✕, so it can't end up off the bottom of the screen.
+                result?.let {
+                    Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp, end = 76.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(c.surface.copy(alpha = 0.92f))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        OldRouteLegend(it.best, showOld) {
+                            showOld = !showOld
+                            prefs.edit().putBoolean("show_old_route", showOld).apply()
+                        }
                     }
                 }
             }
