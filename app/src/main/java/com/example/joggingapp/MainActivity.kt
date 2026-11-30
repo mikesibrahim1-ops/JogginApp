@@ -678,6 +678,7 @@ fun JogApp(context: Context) {
         object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action != ForegroundLocationService.ACTION_LOCATION_BROADCAST) return
+                if (trackState == TrackState.IDLE) return   // a late fix from a run already ended
                 val lat = intent.getDoubleExtra(ForegroundLocationService.EXTRA_LAT, 0.0)
                 val lon = intent.getDoubleExtra(ForegroundLocationService.EXTRA_LON, 0.0)
                 val spd = intent.getFloatExtra(ForegroundLocationService.EXTRA_SPEED, 0f)
@@ -693,19 +694,20 @@ fun JogApp(context: Context) {
             }
         }
     }
-    DisposableEffect(trackState) {
-        if (trackState == TrackState.TRACKING)
-            try {
-                // Internal-only broadcast (sent by ForegroundLocationService within this
-                // app). NOT_EXPORTED so no other app can spoof LOCATION_UPDATE extras (P2-3).
-                // ContextCompat handles the SDK gating for the export flag on all API levels.
-                ContextCompat.registerReceiver(
-                    context,
-                    locReceiver,
-                    IntentFilter(ForegroundLocationService.ACTION_LOCATION_BROADCAST),
-                    ContextCompat.RECEIVER_NOT_EXPORTED
-                )
-            } catch (_: Exception) {}
+    // Registered for the life of the screen, not by trackState: effects don't run while the app
+    // is in the background, so a Resume from the notification would lose every fix until it opened.
+    DisposableEffect(Unit) {
+        try {
+            // Internal-only broadcast (sent by ForegroundLocationService within this
+            // app). NOT_EXPORTED so no other app can spoof LOCATION_UPDATE extras (P2-3).
+            // ContextCompat handles the SDK gating for the export flag on all API levels.
+            ContextCompat.registerReceiver(
+                context,
+                locReceiver,
+                IntentFilter(ForegroundLocationService.ACTION_LOCATION_BROADCAST),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        } catch (_: Exception) {}
         onDispose { try { context.unregisterReceiver(locReceiver) } catch (_: Exception) {} }
     }
 
