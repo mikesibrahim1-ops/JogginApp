@@ -1,7 +1,9 @@
 package com.example.joggingapp
 
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -74,13 +77,17 @@ fun RouteBanner(text: String, ahead: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Gold or silver triangle cut across a top-right corner. Draws nothing for other ranks. */
+/** Gold or silver triangle cut across a top-right corner; tap it to see what it means. Draws nothing for other ranks. */
 @Composable
 fun CornerMedal(rank: Int?, modifier: Modifier = Modifier) {
     if (rank != 1 && rank != 2) return
     val S = LocalStrings.current
     val colour = if (rank == 1) GOLD else SILVER
-    Box(modifier = modifier.size(64.dp).semantics { contentDescription = if (rank == 1) S.medalGold else S.medalSilver }) {
+    val meaning = if (rank == 1) S.medalGold else S.medalSilver
+    val context = LocalContext.current
+    Box(modifier = modifier.size(64.dp)
+        .clickable { Toast.makeText(context, meaning, Toast.LENGTH_LONG).show() }
+        .semantics { contentDescription = meaning }) {
         Canvas(Modifier.fillMaxSize()) {
             drawPath(Path().apply {
                 moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); close()
