@@ -2,6 +2,7 @@ package com.example.joggingapp
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -169,7 +170,9 @@ private fun FindUserCard(controller: BuddyLinkController, userName: String) {
 private fun ProfileAvatar(person: PublicProfile) {
     val c = JogginTheme.colors
     val picture = remember(person) { person.jpeg?.let(ProfilePhoto::decode) }
-    Box(Modifier.size(48.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
+    // The ring sets it apart: in every theme the primary fill matches the pane behind it.
+    Box(Modifier.size(48.dp).clip(CircleShape).background(c.primary).border(2.dp, c.onSecondary, CircleShape),
+        contentAlignment = Alignment.Center) {
         if (picture != null) Image(picture.asImageBitmap(), contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Text(person.username.take(1).uppercase(), fontSize = 20.sp, fontWeight = FontWeight.Bold,
