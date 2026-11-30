@@ -14,7 +14,9 @@ data class RouteResult(
     /** 1 = fastest so far on this route, 2 = second fastest, and so on. */
     val rank: Int,
     /** This time minus the best earlier time; negative is faster. */
-    val deltaSec: Long
+    val deltaSec: Long,
+    /** The earlier activity that [deltaSec] compares with: the fastest one on this route. */
+    val best: SavedRoute
 )
 
 private const val END_RADIUS_KM = 0.15
@@ -139,7 +141,8 @@ fun routeResult(route: SavedRoute, history: List<SavedRoute>): RouteResult? {
     val mine = group.first { it.route.id == route.id }
     val others = group.filter { it !== mine }
     if (others.isEmpty()) return null
-    return RouteResult(rank = 1 + others.count { it.sec < mine.sec }, deltaSec = mine.sec - others.minOf { it.sec })
+    val best = others.minByOrNull { it.sec }!!
+    return RouteResult(rank = 1 + others.count { it.sec < mine.sec }, deltaSec = mine.sec - best.sec, best = best.route)
 }
 
 /** Compares an activity in progress with earlier ones that took the same path so far. */
