@@ -36,6 +36,7 @@ class SameRouteTest {
         val old = run(1, loop(10))
         val faster = run(2, shifted(loop(9)))
         val r = routeResult(faster, listOf(old, faster))!!
+        assertEquals(old.id, r.best.id)
         assertEquals(1, r.rank)
         assertTrue(r.deltaSec < 0)
         assertEquals(mapOf("r2" to 1, "r1" to 2), routeMedals(listOf(old, faster)))

@@ -1696,6 +1696,9 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
         }
     }
     DisposableEffect(Unit) { onDispose { coach?.shutdown() } }
+    // Whether the earlier best is drawn on the map; remembered for next time.
+    val prefs = remember { context.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE) }
+    var showOld by remember { mutableStateOf(prefs.getBoolean("show_old_route", true)) }
     Box(modifier = Modifier.fillMaxSize().background(c.surface)) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(S.complete(activityLabel), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.onBackground)
@@ -1706,8 +1709,15 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
             Card(modifier = Modifier.fillMaxWidth().height(220.dp), elevation = 4.dp, shape = RoundedCornerShape(12.dp)) {
                 Box {
                     RouteMap(points = route.points, interactive = false, modifier = Modifier.fillMaxSize(),
-                        buddyPoints = route.buddyPoints)
+                        buddyPoints = route.buddyPoints,
+                        oldPoints = result?.best?.points?.takeIf { showOld })
                     CornerMedal(result?.rank, Modifier.align(Alignment.TopEnd))
+                }
+            }
+            result?.let {
+                OldRouteLegend(it.best, showOld) {
+                    showOld = !showOld
+                    prefs.edit().putBoolean("show_old_route", showOld).apply()
                 }
             }
             BuddyRouteLegend(route)
@@ -1854,7 +1864,8 @@ fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, buddyPoin
  * start/finish markers and frames the whole route.
  */
 @Composable
-fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Modifier, buddyPoints: List<Point>? = null) {
+fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Modifier, buddyPoints: List<Point>? = null,
+             oldPoints: List<Point>? = null) {
     val context = LocalContext.current
     // Route line tracks the active theme's activity hue; keyed so it rebuilds on theme change.
     val routeLineArgb = JogginTheme.colors.running.toArgb()
@@ -1908,6 +1919,16 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
         }
     }
     DisposableEffect(Unit) { mapView.onResume(); onDispose { mapView.onPause() } }
+    // Added to and removed from the existing map, so showing or hiding it keeps the framing.
+    DisposableEffect(mapView, oldPoints) {
+        val old = oldPoints.orEmpty().filter { !it.lat.isNaN() }
+        val overlay = if (old.size < 2) null else BuddyRouteOverlay(
+            old.map { org.osmdroid.util.GeoPoint(it.lat, it.lon) },
+            colour = BuddyRouteOverlay.OLD_ROUTE_ARGB, side = -1)
+        overlay?.let { mapView.overlays.add(0, it) }
+        mapView.invalidate()
+        onDispose { overlay?.let { mapView.overlays.remove(it) }; mapView.invalidate() }
+    }
     androidx.compose.ui.viewinterop.AndroidView(factory = { mapView }, modifier = modifier)
 }
 

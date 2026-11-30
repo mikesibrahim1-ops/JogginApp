@@ -15,16 +15,20 @@ import kotlin.math.hypot
  * (V1.71). The shift is a few pixels at every zoom, so away from my route it stays on the
  * buddy's real path to within a few metres.
  *
- * Used by the live map, the post-run summary and the history snapshots.
+ * Used by the live map, the post-run summary and the history snapshots. The summary also
+ * draws my earlier best on the same route with it, in another colour on the other side.
  */
 class BuddyRouteOverlay(
     private val points: List<GeoPoint>,
     /** Stroke width of my own route on the same map, so the dots clear it. */
-    myRouteStrokePx: Float = 10f
+    myRouteStrokePx: Float = 10f,
+    colour: Int = BUDDY_ROUTE_ARGB,
+    /** Which side of the path the dots sit: 1 or -1 for the other side. */
+    side: Int = 1
 ) : Overlay() {
 
     private val dotPx = 8f
-    private val offsetPx = myRouteStrokePx / 2f + dotPx / 2f + 2f
+    private val offsetPx = side * (myRouteStrokePx / 2f + dotPx / 2f + 2f)
     private val dots = DashPathEffect(floatArrayOf(0.1f, 16f), 0f)
 
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -33,7 +37,7 @@ class BuddyRouteOverlay(
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
-        strokeWidth = dotPx; color = BUDDY_ROUTE_ARGB; pathEffect = dots
+        strokeWidth = dotPx; color = colour; pathEffect = dots
     }
 
     override fun draw(c: Canvas, osmv: MapView, shadow: Boolean) {
@@ -65,5 +69,7 @@ class BuddyRouteOverlay(
     companion object {
         /** The buddy's colour everywhere it's drawn: the dotted route and its legend. */
         const val BUDDY_ROUTE_ARGB: Int = 0xFF2196F3.toInt()
+        /** My earlier best on the same route. */
+        const val OLD_ROUTE_ARGB: Int = 0xFF8E24AA.toInt()
     }
 }

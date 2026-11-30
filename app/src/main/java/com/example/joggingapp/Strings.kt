@@ -133,6 +133,9 @@ class AppStrings {
     var coachSeconds: (Int) -> String = { _ -> "" }
     var medalGold: String = ""
     var medalSilver: String = ""
+    var oldRouteTitle: String = ""
+    var oldRouteShow: String = ""
+    var oldRouteHide: String = ""
     var trendClimbWeek: String = ""
     var trendClimbMonth: String = ""
     var recNone: String = ""
@@ -589,8 +592,11 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     routeSlower = { t -> "$t slower than your best" }
     routeTied = "You matched your best time"
     coachSeconds = { s -> if (s == 1) "1 second" else "$s seconds" }
-    medalGold = "Fastest on this route"
-    medalSilver = "Second fastest on this route"
+    medalGold = "🥇 Gold medal: your fastest time on this route"
+    medalSilver = "🥈 Silver medal: your second fastest time on this route"
+    oldRouteTitle = "Compared with your best before"
+    oldRouteShow = "Show route"
+    oldRouteHide = "Hide route"
     trendClimbWeek = "Climb this week"
     trendClimbMonth = "Climb this month"
     recNone = "No records yet for this activity"
@@ -1070,8 +1076,11 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     routeSlower = { t -> "$t πιο αργά από το καλύτερό σας" }
     routeTied = "Ισοφαρίσατε τον καλύτερο χρόνο σας"
     coachSeconds = { s -> if (s == 1) "1 δευτερόλεπτο" else "$s δευτερόλεπτα" }
-    medalGold = "Ο ταχύτερος χρόνος στη διαδρομή"
-    medalSilver = "Ο δεύτερος ταχύτερος χρόνος στη διαδρομή"
+    medalGold = "🥇 Χρυσό μετάλλιο: ο ταχύτερος χρόνος σας σε αυτή τη διαδρομή"
+    medalSilver = "🥈 Ασημένιο μετάλλιο: ο δεύτερος ταχύτερος χρόνος σας σε αυτή τη διαδρομή"
+    oldRouteTitle = "Σύγκριση με την προηγούμενη καλύτερη"
+    oldRouteShow = "Εμφάνιση"
+    oldRouteHide = "Απόκρυψη"
     trendClimbWeek = "Ανάβαση εβδομάδας"
     trendClimbMonth = "Ανάβαση μήνα"
     recNone = "Δεν υπάρχουν ρεκόρ ακόμα για αυτή τη δραστηριότητα"

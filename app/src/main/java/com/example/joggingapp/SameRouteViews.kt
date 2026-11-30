@@ -1,24 +1,34 @@
 package com.example.joggingapp
 
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.joggingapp.ui.theme.JogginTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 /** Latest ahead/behind figure for the activity in progress; written by the tracking service. */
@@ -74,13 +84,41 @@ fun RouteBanner(text: String, ahead: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Gold or silver triangle cut across a top-right corner. Draws nothing for other ranks. */
+/** Says which earlier activity was compared with, and shows or hides its dotted line. */
+@Composable
+fun OldRouteLegend(best: SavedRoute, shown: Boolean, onToggle: () -> Unit) {
+    val S = LocalStrings.current
+    val c = JogginTheme.colors
+    val date = remember(best.id) { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(best.timestamp)) }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(28.dp).height(6.dp)) {
+            val colour = Color(BuddyRouteOverlay.OLD_ROUTE_ARGB)
+            for (i in 0..2) drawCircle(colour, 3.dp.toPx(), Offset((4 + i * 10).dp.toPx(), size.height / 2f))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(S.oldRouteTitle, fontSize = 12.sp, color = c.textSecondary)
+            Text("$date · ${fmtTime(movingDurationSec(best.points).toInt())}", fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold, color = c.onBackground)
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = onToggle) {
+            Text(if (shown) S.oldRouteHide else S.oldRouteShow, fontSize = 12.sp, color = c.highlight)
+        }
+    }
+}
+
+/** Gold or silver triangle cut across a top-right corner; tap it to see what it means. Draws nothing for other ranks. */
 @Composable
 fun CornerMedal(rank: Int?, modifier: Modifier = Modifier) {
     if (rank != 1 && rank != 2) return
     val S = LocalStrings.current
     val colour = if (rank == 1) GOLD else SILVER
-    Box(modifier = modifier.size(64.dp).semantics { contentDescription = if (rank == 1) S.medalGold else S.medalSilver }) {
+    val meaning = if (rank == 1) S.medalGold else S.medalSilver
+    val context = LocalContext.current
+    Box(modifier = modifier.size(64.dp)
+        .clickable { Toast.makeText(context, meaning, Toast.LENGTH_LONG).show() }
+        .semantics { contentDescription = meaning }) {
         Canvas(Modifier.fillMaxSize()) {
             drawPath(Path().apply {
                 moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); close()
