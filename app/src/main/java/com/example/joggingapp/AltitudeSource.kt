@@ -11,8 +11,8 @@ import android.os.SystemClock
 
 /**
  * The height to store with each accepted GPS fix: from the barometer, or from GPS when there is
- * no barometer or it has sent nothing (Android's "Sensors off" tile). The first height picks the
- * source for the whole activity, so the two are never mixed.
+ * no barometer or it has sent nothing (Android's "Sensors off" tile). A barometer that starts
+ * reporting later takes over, never the other way round; [Point.baro] keeps the two apart.
  */
 class AltitudeSource(context: Context) : SensorEventListener {
 
@@ -31,10 +31,16 @@ class AltitudeSource(context: Context) : SensorEventListener {
         pressureHpa = 0f
         readAtMs = 0L
         fromBarometer = null
-        barometer?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        register()
     }
 
     fun stop() = sensors.unregisterListener(this)
+
+    private fun register() {
+        val sensor = barometer ?: return
+        sensors.unregisterListener(this)
+        sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
 
     override fun onSensorChanged(e: SensorEvent) {
         val now = SystemClock.elapsedRealtime()
@@ -49,11 +55,13 @@ class AltitudeSource(context: Context) : SensorEventListener {
 
     /** Metres, or null when there is no trustworthy reading for this fix. */
     fun altitudeFor(location: Location): Double? {
-        if (fromBarometer != false && pressureHpa > 0f) {
-            if (SystemClock.elapsedRealtime() - readAtMs > STALE_MS) return null
+        if (pressureHpa > 0f && SystemClock.elapsedRealtime() - readAtMs <= STALE_MS) {
             fromBarometer = true
             return SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressureHpa).toDouble()
         }
+        // Silent: ask again, in case sensors have just been switched back on.
+        register()
+        if (fromBarometer == true) return null
         if (!location.hasAltitude()) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasVerticalAccuracy() &&
             location.verticalAccuracyMeters > MAX_VERTICAL_ACCURACY_M) return null

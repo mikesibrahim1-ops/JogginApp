@@ -17,7 +17,7 @@ private const val BARO_STEP_M = 2.0
 private const val GPS_STEP_M = 10.0
 private const val GPS_SMOOTH_POINTS = 5
 
-/** The route's heights split at pause breaks, with GPS heights smoothed. */
+/** The route's heights split at pause breaks and changes of source, with GPS heights smoothed. */
 private fun segments(points: List<Point>): List<List<Pair<Point, Double>>> {
     val out = ArrayList<List<Pair<Point, Double>>>()
     var seg = ArrayList<Pair<Point, Double>>()
@@ -30,6 +30,7 @@ private fun segments(points: List<Point>): List<List<Pair<Point, Double>>> {
         if (p.lat.isNaN() || p.afterPause == true) close()
         if (p.lat.isNaN()) continue
         val alt = p.alt ?: continue
+        if (seg.isNotEmpty() && (p.baro == true) != (seg.first().first.baro == true)) close()
         seg.add(p to alt)
     }
     close()
@@ -69,12 +70,17 @@ fun elevationTotals(points: List<Point>): ElevationTotals? {
 fun elevationProfile(points: List<Point>): List<ProfilePoint> {
     var km = 0.0
     val out = ArrayList<ProfilePoint>()
+    var offset = 0.0            // lines a new source up with the height drawn so far
+    var wasBaro: Boolean? = null
     for (seg in segments(points)) {
+        val baro = seg.first().first.baro == true
+        if (wasBaro != null && baro != wasBaro) offset = out.last().alt - seg.first().second
+        wasBaro = baro
         var prev: Point? = null
         for ((p, alt) in seg) {
             prev?.let { km += haversineKm(it, p) }
             prev = p
-            out.add(ProfilePoint(km, alt))
+            out.add(ProfilePoint(km, alt + offset))
         }
     }
     return if (out.size >= 2 && km > 0.0) out else emptyList()

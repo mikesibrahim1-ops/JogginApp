@@ -483,8 +483,11 @@ class ForegroundLocationService : Service() {
     }
 
     private fun sendPoint(location: Location, cleanSpeed: Float) {
+        val wasGps = altitude.fromBarometer == false
         val alt = altitude.altitudeFor(location)
         if (alt == null) heightlessPoints++
+        if (wasGps && altitude.fromBarometer == true) AppLogger.log(this, LogCategory.SERVICE,
+            "Heights now from the barometer (GPS until point #$acceptedPointCount)")
         val baro = altitude.fromBarometer == true
         val point = Point(location.latitude, location.longitude, System.currentTimeMillis(), cleanSpeed,
             alt, baro,

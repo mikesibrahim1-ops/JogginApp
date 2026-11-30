@@ -47,6 +47,19 @@ class ElevationTest {
         assertEquals(100f, t.gainM, 10f)
     }
 
+    // GPS and barometer heights have different zero points: the jump between them is not a climb.
+    private val switched = route(73.0, 73.0, 73.0, baro = false) + route(-45.0, -40.0, -35.0)
+
+    @Test fun `changing from gps to barometer is not a climb or descent`() {
+        val t = elevationTotals(switched)!!
+        assertEquals(10f, t.gainM, 0.01f)
+        assertEquals(0f, t.lossM, 0.01f)
+    }
+
+    @Test fun `the graph carries on from the same height after the change`() {
+        assertEquals(listOf(73.0, 73.0, 73.0, 73.0, 78.0, 83.0), elevationProfile(switched).map { it.alt })
+    }
+
     @Test fun `no height data gives null, not zero`() {
         assertNull(elevationTotals(route(null, null, null)))
         assertTrue(elevationProfile(route(null, null)).isEmpty())
