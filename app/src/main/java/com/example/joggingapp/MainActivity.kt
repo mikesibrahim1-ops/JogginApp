@@ -44,6 +44,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -1519,8 +1520,12 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
             // INSTANTLY as the placeholder; a real osmdroid map bitmap is generated/cached
             // off the main thread and swapped in when ready. No live MapView, no map/tile/
             // decode work on the main thread during scroll (see RouteSnapshotCache).
+            // Tapping it opens the one live, free-moving map, full screen.
+            var fullMap by androidx.compose.runtime.saveable.rememberSaveable(route.id) { mutableStateOf(false) }
+            if (fullMap) FullScreenRouteMap(route) { fullMap = false }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(180.dp)
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .clickable(enabled = hasGpsData) { fullMap = true }) {
                 if (hasGpsData) {
                     // Instant placeholder — pure Canvas line, no I/O.
                     RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize(), buddyPoints = route.buddyPoints)
@@ -1565,6 +1570,10 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     }
                 }
                 CornerMedal(medal, Modifier.align(Alignment.TopEnd))
+                if (hasGpsData) Text("⛶", fontSize = 18.sp, color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp))
                 // Semi-opaque daily total overlay (only when map is showing)
                 if (hasGpsData) {
                 Box(modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
@@ -1624,6 +1633,26 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                         modifier = Modifier.clickable { onDelete() }.padding(4.dp))
                 }
             }
+        }
+    }
+}
+
+/** A saved route on a map that pans and zooms. Back or ✕ closes it. */
+@Composable
+fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
+    val c = JogginTheme.colors
+    Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(c.surface)) {
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(),
+                    buddyPoints = route.buddyPoints)
+                Text("✕", fontSize = 22.sp, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))
+                        .clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            BuddyRouteLegend(route, Modifier.padding(16.dp))
         }
     }
 }
