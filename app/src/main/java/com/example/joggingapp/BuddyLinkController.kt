@@ -144,9 +144,7 @@ class BuddyLinkController(private val appContext: Context) {
     }
 
     fun goPublic(name: String, onResult: (BuddyResult<Unit>?) -> Unit) = scope.launch {
-        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) {
-            repo.goPublic(name, withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) })
-        }
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.goPublic(name, pictureToShow()) }
         if (result is BuddyResult.Success) {
             username = MyUsername(Usernames.clean(name), isPublic = true)
             AppLogger.log(appContext, LogCategory.PROFILE, "Username search: public")
@@ -171,17 +169,19 @@ class BuddyLinkController(private val appContext: Context) {
     /** Uploads the current picture (or removes it) after it, or the switch, changes. */
     fun syncPhoto(removeIfOff: Boolean = false) {
         if (!enabled) return
-        // A public profile carries the picture whatever the buddy-map switch says.
-        scope.launch {
-            repo.refreshPublicPhoto(withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) })
-        }
+        // Every time, so a public profile never keeps a picture the switch has since hidden.
+        scope.launch { repo.refreshPublicPhoto(pictureToShow()) }
         if (!showPhoto && !removeIfOff) return
         scope.launch {
-            val thumbnail = if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
+            val thumbnail = pictureToShow()
             val result = repo.setMyPhoto(thumbnail)
             AppLogger.log(appContext, LogCategory.SERVICE, "Buddy picture sync: ${result::class.simpleName}")
         }
     }
+
+    /** The picture others may see, on buddies' maps and in search: none while the switch is off. */
+    private suspend fun pictureToShow(): String? =
+        if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
 
     /** The picture of the buddy shown on the map, or null. */
     var buddyPhoto by mutableStateOf<Bitmap?>(null); private set
