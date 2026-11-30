@@ -133,9 +133,49 @@ class BuddyLinkController(private val appContext: Context) {
         syncPhoto(removeIfOff = true)
     }
 
+    // ── Username (public / private) ─────────────────────────────────────────────
+
+    /** My claimed username and whether it can be searched; null until the server has said. */
+    var username by mutableStateOf<MyUsername?>(null); private set
+
+    fun loadUsername() = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.myUsername() }
+        if (result is BuddyResult.Success) username = result.value
+    }
+
+    fun goPublic(name: String, onResult: (BuddyResult<Unit>?) -> Unit) = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) {
+            repo.goPublic(name, withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) })
+        }
+        if (result is BuddyResult.Success) {
+            username = MyUsername(Usernames.clean(name), isPublic = true)
+            AppLogger.log(appContext, LogCategory.PROFILE, "Username search: public")
+        }
+        onResult(result)
+    }
+
+    fun goPrivate(onResult: (BuddyResult<Unit>?) -> Unit) = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.goPrivate() }
+        if (result is BuddyResult.Success) {
+            username = username?.copy(isPublic = false)
+            AppLogger.log(appContext, LogCategory.PROFILE, "Username search: private")
+        }
+        onResult(result)
+    }
+
+    /** Looking someone up sends them nothing. A null result means it timed out. */
+    fun findUser(name: String, onResult: (BuddyResult<PublicProfile?>?) -> Unit) = scope.launch {
+        onResult(withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.findPublicUser(name) })
+    }
+
     /** Uploads the current picture (or removes it) after it, or the switch, changes. */
     fun syncPhoto(removeIfOff: Boolean = false) {
-        if (!enabled || (!showPhoto && !removeIfOff)) return
+        if (!enabled) return
+        // A public profile carries the picture whatever the buddy-map switch says.
+        scope.launch {
+            repo.refreshPublicPhoto(withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) })
+        }
+        if (!showPhoto && !removeIfOff) return
         scope.launch {
             val thumbnail = if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
             val result = repo.setMyPhoto(thumbnail)
@@ -1147,6 +1187,7 @@ class BuddyLinkController(private val appContext: Context) {
             return@launch
         }
         AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link data deleted")
+        username = null
         activeShare = null
         BuddyIdentity.reset(appContext)
         // Fresh identity -> fresh account state: reset the share mode to the default
@@ -1176,6 +1217,7 @@ class BuddyLinkController(private val appContext: Context) {
         private const val GPS_POLL_MS = 5000L
         private const val OPEN_PING_MIN_INTERVAL_MS = 60_000L
         private const val GPS_OFF_READINGS = 3
+        private const val USERNAME_TIMEOUT_MS = 15_000L
         private const val DELETE_TIMEOUT_MS = 60_000L
         // A partner fix written just before my tracking started still belongs to the run.
         private const val RUN_PARTNER_SAVE_SLACK_MS = 60_000L

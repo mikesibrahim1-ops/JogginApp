@@ -180,6 +180,10 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                 )
             }
 
+            // ── Username: public or private, and finding others ──────────────
+            Spacer(Modifier.height(10.dp))
+            UsernameCards(controller, userName)
+
             // ── Share-mode switch (Ping / Route) — design §11 ─────────────────
             // Mirrors the master toggle's chrome. Turning ON (PING -> ROUTE) opens a
             // consent dialog first; turning OFF (ROUTE -> PING) is immediate.
@@ -1230,7 +1234,7 @@ fun RestoreBuddyIdentityDialog(appId: String, onAdopt: () -> Unit, onSkip: () ->
  * Material AlertDialog so it matches the app's custom theme colours.
  */
 @Composable
-private fun BuddyDialog(
+internal fun BuddyDialog(
     title: String,
     body: String,
     confirmLabel: String,

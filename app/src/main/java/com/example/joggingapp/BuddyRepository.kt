@@ -198,6 +198,22 @@ interface BuddyRepository {
     /** Revokes the active public share link (S2): marks it revoked, clears prefs, cleans up. */
     suspend fun revokeShareLink(token: String): BuddyResult<Unit>
 
+    // ── Usernames ───────────────────────────────────────────────────────────────
+
+    suspend fun myUsername(): BuddyResult<MyUsername>
+
+    /** Claims [name] (releasing any earlier one) and makes me findable by it. */
+    suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit>
+
+    /** Hides me from search. The name stays mine. */
+    suspend fun goPrivate(): BuddyResult<Unit>
+
+    /** Brings the picture on my public profile up to date; does nothing while private. */
+    suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit>
+
+    /** The public user with exactly this name, or null: unknown and private look the same. */
+    suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?>
+
     // ── Data lifecycle ──────────────────────────────────────────────────────────
 
     /**

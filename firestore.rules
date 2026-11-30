@@ -80,16 +80,18 @@ service cloud.firestore {
         && linkIsPair(x, y)
         && get(/databases/$(database)/documents/links/$(linkId(x, y))).data.state == 'accepted';
     }
-    // Any link (pending OR accepted) exists between the pair. Needed so a party can
-    // read the counterpart's user doc to show "User X" on a PENDING invite, before
-    // acceptance. Reading the user doc exposes only displayName/status, not location
-    // (locations stay gated by acceptedLink + mutual sharing below).
+    // May x read y's user doc (name and presence, never location)? On an accepted link, or on
+    // a pending one only when x is the RECIPIENT (b), who needs to see who is asking.
     // SECURITY (2026-11-25): only a LIVE link (pending/accepted) counts, and a block either way
     // ends it, so declined, removed or blocked people stop seeing the profile/presence.
+    // SECURITY (2026-11-30): with usernames, sending a request to a stranger must not reveal
+    // anything about them before they accept.
     function linkedEitherState(x, y) {
       return exists(/databases/$(database)/documents/links/$(linkId(x, y)))
         && linkIsPair(x, y)
-        && get(/databases/$(database)/documents/links/$(linkId(x, y))).data.state in ['pending', 'accepted']
+        && (get(/databases/$(database)/documents/links/$(linkId(x, y))).data.state == 'accepted'
+            || (get(/databases/$(database)/documents/links/$(linkId(x, y))).data.state == 'pending'
+                && get(/databases/$(database)/documents/links/$(linkId(x, y))).data.b == x))
         && !hasBlocked(x, y) && !hasBlocked(y, x);
     }
     // PER-BUDDY SHARING (V1.73): two-way. A user whose app has the per-buddy switch
@@ -264,6 +266,65 @@ service cloud.firestore {
                               && request.resource.data.recoveryHash != resource.data.recoveryHash));
         allow delete: if ownsUser(appId);
       }
+    }
+
+    // ── Usernames and public profiles (2026-11-30) ──────────────────────────────
+    // A user is PRIVATE unless profiles/{appId} exists. Only then can their exact username be
+    // looked up. Nothing here can be listed, so nobody can browse or harvest users.
+    function validUsername(key) {
+      return key is string && key.matches('^[a-z0-9_]{3,20}$')
+        && !(key in ['admin','administrator','joggin','support','moderator','official','help','system']);
+    }
+    function handlePath(appId) { return /databases/$(database)/documents/handles/$(appId); }
+    function usernamePath(key) { return /databases/$(database)/documents/usernames/$(key); }
+    // Is `owner` public, as far as the caller may know?
+    function publicToCaller(owner) {
+      let me = myAppId();
+      return exists(/databases/$(database)/documents/profiles/$(owner))
+        && userDoc(owner).buddyEnabled == true
+        && !hasBlocked(owner, me)
+        && !hasBlocked(me, owner);
+    }
+
+    // usernames/{lowercase name} -> its owner. Creating is how a name is claimed: a taken one
+    // would be an update, which is never allowed. A private owner's entry reads as "denied",
+    // the same as a name nobody has.
+    match /usernames/{key} {
+      allow get: if signedIn() && resource != null
+        && (resource.data.appId == myAppId() || publicToCaller(resource.data.appId));
+      allow create: if signedIn() && validUsername(key)
+        && request.resource.data.keys().hasOnly(['appId'])
+        && mappedToMe(request.resource.data.appId) && ownsUser(request.resource.data.appId)
+        && getAfter(handlePath(request.resource.data.appId)).data.key == key;
+      allow delete: if signedIn() && ownsUser(resource.data.appId);
+    }
+
+    // handles/{appId}: the ONE name an account holds. It can only move to a new name in the same
+    // write that releases the old one, so nobody can stockpile names.
+    match /handles/{appId} {
+      allow get, delete: if ownsUser(appId)
+        && (request.method == 'get' || !existsAfter(usernamePath(resource.data.key)));
+      allow create, update: if ownsUser(appId)
+        && request.resource.data.keys().hasOnly(['key'])
+        && validUsername(request.resource.data.key)
+        && getAfter(usernamePath(request.resource.data.key)).data.appId == appId
+        && (resource == null || resource.data.key == request.resource.data.key
+            || !existsAfter(usernamePath(resource.data.key)));
+    }
+
+    // profiles/{appId}: what a PUBLIC user shows to a searcher: name and picture only.
+    // perBuddy is required so a buddy added from search never sees location until both switch on.
+    match /profiles/{appId} {
+      allow get: if ownsUser(appId) || (signedIn() && publicToCaller(appId));
+      allow create, update: if ownsUser(appId)
+        && userDoc(appId).get('perBuddy', false) == true
+        && request.resource.data.keys().hasOnly(['username', 'jpeg', 'updatedAt'])
+        && request.resource.data.username is string
+        && request.resource.data.username.lower() == getAfter(handlePath(appId)).data.key
+        && (!('jpeg' in request.resource.data)
+            || (request.resource.data.jpeg is string && request.resource.data.jpeg.size() <= 40000))
+        && request.resource.data.updatedAt is timestamp;
+      allow delete: if ownsUser(appId);
     }
 
     // links/{linkId}: either party may read/update/delete; creator must be side `a`.

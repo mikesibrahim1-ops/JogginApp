@@ -897,6 +897,73 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
 
+    // ── Usernames ───────────────────────────────────────────────────────────────
+
+    override suspend fun myUsername(): BuddyResult<MyUsername> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        val key = db.collection("handles").document(me).get(Source.SERVER).await().getString("key")
+        val profile = db.collection("profiles").document(me).get(Source.SERVER).await()
+        BuddyResult.Success(MyUsername(profile.getString("username") ?: key, profile.exists()))
+    }.getOrElse { mapError(it) }
+
+    override suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        val key = Usernames.key(name) ?: return BuddyResult.Failure(BuddyResult.Reason.UNKNOWN)
+        val handle = db.collection("handles").document(me)
+        val old = handle.get(Source.SERVER).await().getString("key")
+        val batch = db.batch()
+        // A new name is claimed, and the old one released, in the same write. Claiming a taken
+        // name counts as changing someone else's document, so the rules refuse the whole batch.
+        if (old != key) {
+            old?.let { batch.delete(db.collection("usernames").document(it)) }
+            batch.set(db.collection("usernames").document(key), mapOf("appId" to me))
+            batch.set(handle, mapOf("key" to key))
+        }
+        batch.set(db.collection("profiles").document(me), publicProfileData(Usernames.clean(name), jpegBase64))
+        batch.commit().await()
+        BuddyResult.Success(Unit)
+    }.getOrElse { mapError(it) }
+
+    override suspend fun goPrivate(): BuddyResult<Unit> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        db.collection("profiles").document(me).delete().await()
+        BuddyResult.Success(Unit)
+    }.getOrElse { mapError(it) }
+
+    override suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        val ref = db.collection("profiles").document(me)
+        val profile = ref.get(Source.SERVER).await()
+        val name = profile.getString("username")
+        if (name != null && profile.getString("jpeg") != jpegBase64) {
+            ref.set(publicProfileData(name, jpegBase64)).await()
+        }
+        BuddyResult.Success(Unit)
+    }.getOrElse { mapError(it) }
+
+    private fun publicProfileData(name: String, jpegBase64: String?): Map<String, Any> = buildMap {
+        put("username", name)
+        jpegBase64?.let { put("jpeg", it) }
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
+
+    override suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?> {
+        val key = Usernames.key(name) ?: return BuddyResult.Success(null)
+        return runCatching {
+            val owner = db.collection("usernames").document(key).get(Source.SERVER).await()
+                .getString("appId") ?: return BuddyResult.Success(null)
+            val profile = db.collection("profiles").document(owner).get(Source.SERVER).await()
+            BuddyResult.Success(profile.getString("username")?.let {
+                PublicProfile(owner, it, profile.getString("jpeg"))
+            })
+        }.getOrElse { t ->
+            // The rules refuse unknown, private and blocking users alike: all are "not found".
+            val refused = (t as? com.google.firebase.firestore.FirebaseFirestoreException)?.code ==
+                com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+            if (refused) BuddyResult.Success(null) else mapError(t)
+        }
+    }
+
     // ── Data lifecycle ──────────────────────────────────────────────────────────
 
     override suspend fun deleteAllMyData(): BuddyResult<Unit> = runCatching {
@@ -911,6 +978,11 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         deleteMatching(db.collection("runSignals").document(me).collection("inbox"))
         deleteMatching(userRef.collection("blocked"))
         userRef.collection("shared").document("photo").delete().await()
+        db.collection("profiles").document(me).delete().await()
+        val handle = db.collection("handles").document(me)
+        handle.get(Source.SERVER).await().getString("key")?.let { key ->
+            db.batch().delete(db.collection("usernames").document(key)).delete(handle).commit().await()
+        }
         deleteMatching(db.collection("links").whereEqualTo("a", me))
         deleteMatching(db.collection("links").whereEqualTo("b", me))
         userRef.delete().await()

@@ -1,0 +1,200 @@
+package com.example.joggingapp
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
+import androidx.compose.material.TextField
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.example.joggingapp.ui.theme.JogginTheme
+
+/** Buddy Link options: my username with its Public switch, and finding someone else's. */
+@Composable
+fun UsernameCards(controller: BuddyLinkController, userName: String) {
+    // Asked again once the server connection is up, in case the first try was too early.
+    LaunchedEffect(controller.backendAvailable) { controller.loadUsername() }
+    MyUsernameCard(controller)
+    Spacer(Modifier.height(10.dp))
+    FindUserCard(controller, userName)
+}
+
+@Composable
+private fun MyUsernameCard(controller: BuddyLinkController) {
+    val c = JogginTheme.colors
+    val S = LocalStrings.current
+    // Until the server has answered, a switch could overwrite a name it doesn't know about.
+    val mine = controller.username ?: return
+    var changing by remember { mutableStateOf(false) }
+    var input by remember(mine.name) { mutableStateOf(mine.name.orEmpty()) }
+    var confirm by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val editing = mine.name == null || changing
+
+    fun publish() {
+        busy = true; message = null
+        controller.goPublic(input) { result ->
+            busy = false
+            if (result is BuddyResult.Success) changing = false
+            else message = if ((result as? BuddyResult.Failure)?.reason == BuddyResult.Reason.PERMISSION)
+                S.usernameTaken else S.usernameFailed
+        }
+    }
+
+    OptionCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (mine.name == null) S.usernameTitle else "@${mine.name}", fontSize = 13.sp,
+                    color = c.onSecondary, fontWeight = FontWeight.Medium)
+                Text(if (mine.isPublic) S.usernamePublic else S.usernamePrivate,
+                    fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f))
+            }
+            com.example.joggingapp.ui.theme.AppToggle(
+                checked = mine.isPublic,
+                onToggle = {
+                    if (busy) return@AppToggle
+                    message = null
+                    if (mine.isPublic) {
+                        busy = true
+                        controller.goPrivate { busy = false; if (it !is BuddyResult.Success) message = S.usernameFailed }
+                    } else if (Usernames.key(input) == null) message = S.usernameRules
+                    else confirm = true
+                },
+                // Flashed on tap, when nothing has changed yet: the dialog comes first.
+                onLabel = S.usernameConfirmTitle,
+                offLabel = S.usernamePrivate,
+                contentDescriptionText = S.usernamePublicLabel,
+            )
+        }
+        if (editing) {
+            Spacer(Modifier.height(8.dp))
+            TextField(value = input, onValueChange = { if (it.length <= Usernames.MAX_LENGTH + 1) input = it },
+                singleLine = true, placeholder = { Text(S.usernameHint, fontSize = 12.sp) },
+                modifier = Modifier.fillMaxWidth())
+            Text(S.usernameRules, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f))
+            // While already public, a new name is saved with its own button.
+            if (mine.isPublic) CardButton(S.usernameConfirm) {
+                if (Usernames.key(input) == null) message = S.usernameRules else confirm = true
+            }
+        } else {
+            Text(S.usernameChange, fontSize = 11.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { changing = true }.padding(vertical = 6.dp))
+        }
+        message?.let { Text(it, fontSize = 11.sp, color = c.onSecondary) }
+    }
+
+    if (confirm) Dialog(onDismissRequest = { confirm = false }) {
+        BuddyDialog(
+            title = S.usernameConfirmTitle,
+            body = S.usernameConfirmBody(Usernames.clean(input)),
+            confirmLabel = S.usernameConfirm,
+            dismissLabel = S.usernameCancel,
+            onConfirm = { confirm = false; publish() },
+            onDismiss = { confirm = false }
+        )
+    }
+}
+
+@Composable
+private fun FindUserCard(controller: BuddyLinkController, userName: String) {
+    val c = JogginTheme.colors
+    val S = LocalStrings.current
+    var input by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<PublicProfile?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    OptionCard {
+        Text(S.usernameFindTitle, fontSize = 13.sp, color = c.onSecondary, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        TextField(value = input, onValueChange = { input = it; found = null; message = null },
+            singleLine = true, placeholder = { Text("@username", fontSize = 12.sp) },
+            modifier = Modifier.fillMaxWidth())
+        CardButton(S.usernameSearch) {
+            found = null
+            val asked = input
+            message = S.usernameSearching
+            controller.findUser(asked) { result ->
+                if (input != asked) return@findUser   // typed something else meanwhile
+                found = (result as? BuddyResult.Success)?.value
+                message = when {
+                    result !is BuddyResult.Success -> S.buddyUnavailableBackend
+                    found == null -> S.usernameNotFound
+                    else -> null
+                }
+            }
+        }
+        found?.let { person ->
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProfileAvatar(person)
+                Text("@${person.username}", fontSize = 14.sp, color = c.onSecondary,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+            when {
+                person.appId == controller.appId -> Note(S.usernameIsYou)
+                controller.buddies.any { it.user.appId == person.appId } -> Note(S.usernameAlreadyBuddy)
+                // Only this button sends anything to the person found.
+                message == null -> CardButton(S.usernameAddBuddy) {
+                    message = S.usernameSearching
+                    controller.acceptInvite(person.appId, userName) { result ->
+                        message = when (result) {
+                            is BuddyResult.Success ->
+                                if (result.value == InviteOutcome.CONNECTED) S.usernameConnected
+                                else S.usernameRequestSent
+                            is BuddyResult.Failure -> S.buddyUnavailableBackend
+                        }
+                    }
+                }
+            }
+        }
+        message?.let { Note(it) }
+    }
+}
+
+/** The person's picture, or their initial when they have none. */
+@Composable
+private fun ProfileAvatar(person: PublicProfile) {
+    val c = JogginTheme.colors
+    val picture = remember(person) { person.jpeg?.let(ProfilePhoto::decode) }
+    Box(Modifier.size(48.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
+        if (picture != null) Image(picture.asImageBitmap(), contentDescription = null,
+            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Text(person.username.take(1).uppercase(), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            color = c.onPrimary)
+    }
+}
+
+@Composable
+private fun OptionCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+        .background(JogginTheme.colors.primary.copy(alpha = 0.15f)).padding(12.dp), content = content)
+}
+
+@Composable
+private fun CardButton(label: String, onClick: () -> Unit) {
+    val c = JogginTheme.colors
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.primary)
+        .clickable(onClick = onClick).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 13.sp, color = c.onPrimary, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, fontSize = 11.sp, color = JogginTheme.colors.onSecondary,
+        modifier = Modifier.padding(top = 8.dp))
+}
