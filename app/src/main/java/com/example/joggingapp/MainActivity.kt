@@ -1641,16 +1641,31 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
 @Composable
 fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
     val c = JogginTheme.colors
+    val context = LocalContext.current
+    // The same earlier best, and the same show/hide choice, as on the summary screen.
+    val result by produceState<RouteResult?>(null, route.id) {
+        value = withContext(Dispatchers.Default) { routeResult(route, RouteStorage.loadRoutes(context)) }
+    }
+    val prefs = remember { context.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE) }
+    var showOld by remember { mutableStateOf(prefs.getBoolean("show_old_route", true)) }
     Dialog(onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(c.surface)) {
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(),
-                    buddyPoints = route.buddyPoints)
+                    buddyPoints = route.buddyPoints, oldPoints = result?.best?.points?.takeIf { showOld })
                 Text("✕", fontSize = 22.sp, color = Color.White,
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                         .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))
                         .clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            result?.let {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    OldRouteLegend(it.best, showOld) {
+                        showOld = !showOld
+                        prefs.edit().putBoolean("show_old_route", showOld).apply()
+                    }
+                }
             }
             BuddyRouteLegend(route, Modifier.padding(16.dp))
         }
