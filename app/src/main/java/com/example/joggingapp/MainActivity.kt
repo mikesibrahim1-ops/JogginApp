@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
         handleBuddyInviteIntent(intent)
         // Capture a "focus buddy on the map" request if launched by a buddy-online notif.
         handleBuddyFocusIntent(intent)
+        handleMedalIntent(intent)
         if (savedInstanceState == null) handleBuddyAcceptIntent(intent)
         AppLogger.log(this, LogCategory.UI, "App launched — " +
             "recreated=${savedInstanceState != null} " +
@@ -156,6 +157,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleBuddyInviteIntent(intent)
         handleBuddyFocusIntent(intent)
+        handleMedalIntent(intent)
         handleBuddyAcceptIntent(intent)
     }
 
@@ -213,6 +215,19 @@ class MainActivity : ComponentActivity() {
             BuddyFocusBus.pending = buddyId
         }
     }
+
+    /** A "medal unlocked" notification tap: open that medal (see [BuddyNotifier.notifyAchievementUnlocked]). */
+    private fun handleMedalIntent(intent: Intent?) {
+        val medalId = intent?.getStringExtra(BuddyNotifier.EXTRA_ACHIEVEMENT_ID) ?: return
+        // Only known medals: the extra comes from our own notification, but check anyway.
+        if (ALL_ACHIEVEMENTS.any { it.id == medalId }) MedalOpenBus.pending = medalId
+        intent.removeExtra(BuddyNotifier.EXTRA_ACHIEVEMENT_ID)   // not again on a recreate
+    }
+}
+
+/** Process-wide holder for a medal to open, from a "medal unlocked" notification tap. */
+object MedalOpenBus {
+    @Volatile var pending: String? = null
 }
 
 /**
@@ -346,6 +361,8 @@ fun JogApp(context: Context) {
     var summaryRoute     by remember { mutableStateOf<SavedRoute?>(null) }
     var summarySteps     by remember { mutableStateOf(0) }
     var showAchievements by remember { mutableStateOf(false) }
+    // The medal to open on the achievements screen (from a "medal unlocked" notification).
+    var openMedalId by remember { mutableStateOf<String?>(null) }
     var showExerciseTargets by remember { mutableStateOf(false) }
     // Hand-drawn route editor; editingId is null for a new one. Saveable, so rotating the
     // phone or switching dark mode keeps the drawing.
@@ -602,6 +619,12 @@ fun JogApp(context: Context) {
                 BuddyFocusBus.pending = null
                 buddyFocusId = id
                 buddyFocusNonce = System.currentTimeMillis()
+            }
+            // "Medal unlocked" notification tap -> that medal on the achievements screen.
+            MedalOpenBus.pending?.let { medalId ->
+                MedalOpenBus.pending = null
+                openMedalId = medalId
+                showAchievements = true
             }
             delay(500L)
         }
@@ -872,8 +895,10 @@ fun JogApp(context: Context) {
                 }
             } else if (showAchievements) {
                 // BackHandler allows system back gesture/button to dismiss
-                androidx.activity.compose.BackHandler { showAchievements = false }
-                AchievementsScreen(routes = savedRoutes, onBack = { showAchievements = false })
+                androidx.activity.compose.BackHandler { showAchievements = false; openMedalId = null }
+                AchievementsScreen(routes = savedRoutes, openId = openMedalId,
+                    onOpened = { openMedalId = null },
+                    onBack = { showAchievements = false; openMedalId = null })
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
             } else if (showRouteEditor && trackState == TrackState.IDLE) {
