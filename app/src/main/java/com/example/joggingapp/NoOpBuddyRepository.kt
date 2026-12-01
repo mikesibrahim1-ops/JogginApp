@@ -76,5 +76,6 @@ object NoOpBuddyRepository : BuddyRepository {
     override suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit> = unavailable()
     override suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?> = unavailable()
     override suspend fun deleteAllMyData(): BuddyResult<Unit> = unavailable()
+    override suspend fun isRetired(appId: String): Boolean = false
     override suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int> = unavailable()
 }

@@ -54,7 +54,7 @@ object BuddyIdentity {
      * Adopts a specific App ID (used by Backup/Restore so a restored install keeps its
      * original identity and links). Overwrites any existing local ID. [recoveryKey] is the
      * backup's proof of ownership; without it the server refuses the ID and the next
-     * session falls back to a fresh one ([replaceAfterFailedRestore]).
+     * session falls back to a fresh one ([replaceRefusedId]).
      */
     fun adoptId(context: Context, appId: String, recoveryKey: String? = null) {
         if (appId.isBlank()) return
@@ -112,14 +112,15 @@ object BuddyIdentity {
     }
 
     /**
-     * A restored ID could not be proven (old backup without a key, or a key already used).
-     * Drop it and start a fresh identity; the user re-adds their buddies.
+     * The server refuses this ID: a restore that could not be proven (old backup without a key,
+     * or a key already used), or an ID whose data was deleted. Drop it and start a fresh
+     * identity; the user re-adds their buddies.
      */
-    fun replaceAfterFailedRestore(context: Context): String {
+    fun replaceRefusedId(context: Context): String {
         val id = generateId()
         prefs(context).edit().putString(KEY_APP_ID, id).remove(KEY_RECOVERY).remove(KEY_RECOVERY_PENDING)
             .remove(KEY_RESTORE_PENDING).commit()
-        AppLogger.log(context, LogCategory.PROFILE, "Buddy Link restored identity refused; new identity created")
+        AppLogger.log(context, LogCategory.PROFILE, "Buddy Link identity refused; new identity created")
         return id
     }
 

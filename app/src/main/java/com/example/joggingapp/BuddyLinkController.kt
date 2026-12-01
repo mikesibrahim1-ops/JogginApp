@@ -1209,6 +1209,8 @@ class BuddyLinkController(private val appContext: Context) {
         // Stop first without a profile write, which would recreate the doc being deleted.
         stopLocally()
         val result = withTimeoutOrNull(DELETE_TIMEOUT_MS) {
+            // The last write of an earlier attempt may have landed: then there is nothing left.
+            if (id != null && repo.isRetired(id)) return@withTimeoutOrNull BuddyResult.Success(Unit)
             // Restores a session if needed, and ownership if an earlier attempt got partway.
             if (id != null) repo.ensureSession(id)
             activeShare?.token?.let { repo.revokeShareLink(it) }

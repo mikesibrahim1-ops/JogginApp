@@ -162,6 +162,19 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/authMap/$(request.auth.uid)).data.appId == appId;
     }
 
+    // retired/{appId} (2026-12-01): written by "Delete my data". A retired App ID can never be
+    // set up again, so nobody can inherit its name grant, and its username can't be swapped
+    // while keeping the account. Holds only the time; never deleted.
+    function isRetired(appId) {
+      return existsAfter(/databases/$(database)/documents/retired/$(appId));
+    }
+    match /retired/{appId} {
+      allow get: if signedIn();
+      allow create, update: if ownsUser(appId)
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+    }
+
     // users/{appId}
     match /users/{appId} {
       // Readable by the owner, or by anyone who has a link (pending or accepted) with
@@ -171,6 +184,7 @@ service cloud.firestore {
       // Public profile doc now holds only non-sensitive fields (authUid/fcmToken moved
       // to private/self, design §3). Whitelist + type-check; authUid/fcmToken rejected.
       allow create: if mappedToMe(appId)
+                    && !isRetired(appId)
                     && request.resource.data.keys().hasOnly(
                          ['displayName','photoRef','buddyEnabled','gpsOn','sharing','shareMode','perBuddy','createdAt','updatedAt'])
                     && (!('displayName' in request.resource.data)
@@ -241,6 +255,7 @@ service cloud.firestore {
       match /private/{docId} {
         allow read: if ownsUser(appId);
         allow create: if mappedToMe(appId)
+                      && !isRetired(appId)
                       && docId == 'self'
                       && request.resource.data.authUid == request.auth.uid
                       && request.resource.data.keys().hasOnly(['authUid', 'fcmToken', 'updatedAt', 'recoveryHash'])
@@ -328,6 +343,7 @@ service cloud.firestore {
     match /handles/{appId} {
       allow get: if ownsUser(appId);
       allow create: if ownsUser(appId)
+        && !isRetired(appId)
         && request.resource.data.keys().hasOnly(['key', 'name'])
         && validUsername(request.resource.data.key)
         && cleanName(request.resource.data.key, leet(request.resource.data.key))
@@ -336,6 +352,7 @@ service cloud.firestore {
         && request.resource.data.name.lower() == request.resource.data.key
         && getAfter(usernamePath(request.resource.data.key)).data.appId == appId;
       allow delete: if ownsUser(appId)
+        && isRetired(appId)
         && !existsAfter(/databases/$(database)/documents/users/$(appId))
         && !existsAfter(usernamePath(resource.data.key));
     }
@@ -563,7 +580,7 @@ service cloud.firestore {
 
     // ── S2 Share Link (design §1.2) ──────────────────────────────────────────────
     // Owner-only mapping token -> ownerAppId. NOT publicly readable; only the owner.
-    // Carries expiresAt so a Firestore TTL policy can purge it (Finding 6, option b).
+    // Carries expiresAt (required by the create rule); the record itself is kept for good.
     match /shareOwners/{token} {
       allow get: if signedIn() && ownsUser(resource.data.ownerAppId);
       allow create: if signedIn()
@@ -574,7 +591,9 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp
         && request.resource.data.expiresAt is timestamp
         && request.resource.size() < 4;
-      allow update, delete: if signedIn() && ownsUser(resource.data.ownerAppId);
+      // SECURITY (2026-12-01): never changed or deleted, so a token can't be registered again.
+      // Do not put a TTL policy on this collection.
+      allow update, delete: if false;
       allow list: if false;
     }
 

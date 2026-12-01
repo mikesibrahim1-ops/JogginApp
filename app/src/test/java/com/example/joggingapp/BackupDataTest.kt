@@ -168,7 +168,7 @@ class BackupDataTest {
         // Restore without a (valid) key, then refused: fresh ID, no key, flag cleared.
         BuddyIdentity.adoptId(ctx, "oldbackupid", "not-a-key")
         assertNull(BuddyIdentity.getRecoveryKey(ctx))
-        val fresh = BuddyIdentity.replaceAfterFailedRestore(ctx)
+        val fresh = BuddyIdentity.replaceRefusedId(ctx)
         assertEquals(fresh, BuddyIdentity.getId(ctx))
         assertNotEquals("oldbackupid", fresh)
         assertFalse(BuddyIdentity.isRestorePending(ctx))

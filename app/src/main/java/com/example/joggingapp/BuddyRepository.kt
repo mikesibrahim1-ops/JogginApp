@@ -226,6 +226,9 @@ interface BuddyRepository {
      */
     suspend fun deleteAllMyData(): BuddyResult<Unit>
 
+    /** True if the server says this App ID's account has been deleted ("retired"). */
+    suspend fun isRetired(appId: String): Boolean
+
     /** Deletes my trail points older than [olderThanMs] and returns how many. Req 8.1. */
     suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int>
 }
