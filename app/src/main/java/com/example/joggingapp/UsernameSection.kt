@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.material.TextField
+import androidx.compose.material.TextFieldColors
+import androidx.compose.material.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +92,7 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
         if (mine.name == null) {
             Spacer(Modifier.height(8.dp))
             TextField(value = input, onValueChange = { if (it.length <= Usernames.MAX_LENGTH + 1) input = it },
-                singleLine = true, placeholder = { Text(S.usernameHint, fontSize = 12.sp) },
+                singleLine = true, colors = fieldColors(), placeholder = { Text(S.usernameHint, fontSize = 12.sp) },
                 modifier = Modifier.fillMaxWidth())
             Text(S.usernameRules, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f))
         }
@@ -127,7 +129,7 @@ private fun FindUserCard(
         Text(S.usernameFindTitle, fontSize = 13.sp, color = c.onSecondary, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
         TextField(value = input, onValueChange = { input = it; found = null; message = null },
-            singleLine = true, placeholder = { Text("@username", fontSize = 12.sp) },
+            singleLine = true, colors = fieldColors(), placeholder = { Text("@username", fontSize = 12.sp) },
             modifier = Modifier.fillMaxWidth())
         CardButton(S.usernameSearch) {
             found = null
@@ -196,6 +198,16 @@ private fun ProfileAvatar(person: PublicProfile) {
 private fun OptionCard(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
         .background(JogginTheme.colors.primary.copy(alpha = 0.15f)).padding(12.dp), content = content)
+}
+
+/** Typed and hint text in the pane's own text colour: the default is black. */
+@Composable
+private fun fieldColors(): TextFieldColors {
+    val text = JogginTheme.colors.onSecondary
+    return TextFieldDefaults.textFieldColors(
+        textColor = text, placeholderColor = text.copy(alpha = 0.7f),
+        cursorColor = text, focusedIndicatorColor = text
+    )
 }
 
 @Composable
