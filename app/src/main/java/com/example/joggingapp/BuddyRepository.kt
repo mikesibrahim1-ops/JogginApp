@@ -115,13 +115,17 @@ interface BuddyRepository {
      * sensitive paths stay denied server-side by the rules' mutual `!hasBlocked` gate (no
      * link teardown). Req 12.
      */
-    suspend fun blockUser(appId: String): BuddyResult<Unit>
+    suspend fun blockUser(appId: String, name: String): BuddyResult<Unit>
+
+    /** Files a report for the developer, who alone can read it. One per reported user. */
+    suspend fun reportUser(appId: String, name: String, reason: ReportReason): BuddyResult<Unit>
 
     /** Removes a block. Req 12.5. */
     suspend fun unblockUser(appId: String): BuddyResult<Unit>
 
     /** Live view of blocked users. */
-    fun observeBlocked(): Flow<List<String>>
+    /** appId -> the name seen when blocking, "" if none was stored. */
+    fun observeBlocked(): Flow<Map<String, String>>
 
     // ── Location ──────────────────────────────────────────────────────────────
 
@@ -197,6 +201,22 @@ interface BuddyRepository {
 
     /** Revokes the active public share link (S2): marks it revoked, clears prefs, cleans up. */
     suspend fun revokeShareLink(token: String): BuddyResult<Unit>
+
+    // ── Usernames ───────────────────────────────────────────────────────────────
+
+    suspend fun myUsername(): BuddyResult<MyUsername>
+
+    /** Makes me findable by my username, claiming [name] for good if I have none yet. */
+    suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit>
+
+    /** Hides me from search. The name stays mine. */
+    suspend fun goPrivate(): BuddyResult<Unit>
+
+    /** Brings the picture on my public profile up to date; does nothing while private. */
+    suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit>
+
+    /** The public user with exactly this name, or null: unknown and private look the same. */
+    suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?>
 
     // ── Data lifecycle ──────────────────────────────────────────────────────────
 

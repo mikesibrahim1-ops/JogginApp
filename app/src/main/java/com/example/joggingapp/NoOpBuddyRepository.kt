@@ -39,9 +39,11 @@ object NoOpBuddyRepository : BuddyRepository {
     override fun observeBuddyTrail(buddyAppId: String, sinceMs: Long): Flow<List<BuddyTrailPoint>> = flowOf(emptyList())
     override fun observeWatchers(): Flow<List<BuddyUser>> = flowOf(emptyList())
 
-    override suspend fun blockUser(appId: String): BuddyResult<Unit> = unavailable()
+    override suspend fun blockUser(appId: String, name: String): BuddyResult<Unit> = unavailable()
+    override suspend fun reportUser(appId: String, name: String, reason: ReportReason): BuddyResult<Unit> =
+        unavailable()
     override suspend fun unblockUser(appId: String): BuddyResult<Unit> = unavailable()
-    override fun observeBlocked(): Flow<List<String>> = flowOf(emptyList())
+    override fun observeBlocked(): Flow<Map<String, String>> = flowOf(emptyMap())
 
     override suspend fun writeMyLocation(
         lat: Double, lon: Double, atMs: Long, appendTrail: Boolean
@@ -68,6 +70,11 @@ object NoOpBuddyRepository : BuddyRepository {
     ): BuddyResult<Unit> = unavailable()
     override suspend fun revokeShareLink(token: String): BuddyResult<Unit> = unavailable()
 
+    override suspend fun myUsername(): BuddyResult<MyUsername> = unavailable()
+    override suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit> = unavailable()
+    override suspend fun goPrivate(): BuddyResult<Unit> = unavailable()
+    override suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit> = unavailable()
+    override suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?> = unavailable()
     override suspend fun deleteAllMyData(): BuddyResult<Unit> = unavailable()
     override suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int> = unavailable()
 }

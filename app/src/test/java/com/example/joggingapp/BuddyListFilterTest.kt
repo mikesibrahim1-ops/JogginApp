@@ -20,6 +20,15 @@ class BuddyListFilterTest {
         BuddyView(user = BuddyUser(appId = appId, displayName = name))
 
     @Test
+    fun incomingRequests_excludesBlockedSenders() {
+        val requests = listOf(
+            BuddyLink(linkId = "1", a = meA, b = "me", state = BuddyLinkState.PENDING),
+            BuddyLink(linkId = "2", a = meB, b = "me", state = BuddyLinkState.PENDING)
+        )
+        assertEquals(listOf("2"), BuddyListFilter.incomingRequests(requests, setOf(meA)).map { it.linkId })
+    }
+
+    @Test
     fun activeBuddies_excludesBlocked() {
         val all = listOf(view(meA, "Alice"), view(meB, "Bob"))
         val active = BuddyListFilter.activeBuddies(all, setOf(meA))

@@ -65,7 +65,7 @@ class BuddyLinkController(private val appContext: Context) {
      */
     var livenessTick by mutableStateOf(System.currentTimeMillis()); private set
     var pending by mutableStateOf<List<BuddyLink>>(emptyList()); private set
-    var blocked by mutableStateOf<List<String>>(emptyList()); private set
+    var blocked by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var watchers by mutableStateOf<List<BuddyUser>>(emptyList()); private set
     /** Sparse breadcrumb trail for the currently displayed buddy (7-day window). */
     var buddyTrail by mutableStateOf<List<BuddyTrailPoint>>(emptyList()); private set
@@ -133,15 +133,55 @@ class BuddyLinkController(private val appContext: Context) {
         syncPhoto(removeIfOff = true)
     }
 
+    // ── Username (public / private) ─────────────────────────────────────────────
+
+    /** My claimed username and whether it can be searched; null until the server has said. */
+    var username by mutableStateOf<MyUsername?>(null); private set
+
+    fun loadUsername() = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.myUsername() }
+        if (result is BuddyResult.Success) username = result.value
+    }
+
+    fun goPublic(name: String, onResult: (BuddyResult<Unit>?) -> Unit) = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.goPublic(name, pictureToShow()) }
+        if (result is BuddyResult.Success) {
+            username = MyUsername(Usernames.clean(name), isPublic = true)
+            AppLogger.log(appContext, LogCategory.PROFILE, "Username search: public")
+        }
+        onResult(result)
+    }
+
+    fun goPrivate(onResult: (BuddyResult<Unit>?) -> Unit) = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.goPrivate() }
+        if (result is BuddyResult.Success) {
+            username = username?.copy(isPublic = false)
+            AppLogger.log(appContext, LogCategory.PROFILE, "Username search: private")
+        }
+        onResult(result)
+    }
+
+    /** Looking someone up sends them nothing. A null result means it timed out. */
+    fun findUser(name: String, onResult: (BuddyResult<PublicProfile?>?) -> Unit) = scope.launch {
+        onResult(withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.findPublicUser(name) })
+    }
+
     /** Uploads the current picture (or removes it) after it, or the switch, changes. */
     fun syncPhoto(removeIfOff: Boolean = false) {
-        if (!enabled || (!showPhoto && !removeIfOff)) return
+        if (!enabled) return
+        // Every time, so a public profile never keeps a picture the switch has since hidden.
+        scope.launch { repo.refreshPublicPhoto(pictureToShow()) }
+        if (!showPhoto && !removeIfOff) return
         scope.launch {
-            val thumbnail = if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
+            val thumbnail = pictureToShow()
             val result = repo.setMyPhoto(thumbnail)
             AppLogger.log(appContext, LogCategory.SERVICE, "Buddy picture sync: ${result::class.simpleName}")
         }
     }
+
+    /** The picture others may see, on buddies' maps and in search: none while the switch is off. */
+    private suspend fun pictureToShow(): String? =
+        if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
 
     /** The picture of the buddy shown on the map, or null. */
     var buddyPhoto by mutableStateOf<Bitmap?>(null); private set
@@ -194,15 +234,19 @@ class BuddyLinkController(private val appContext: Context) {
      * block fires no false "unlinked" notification.
      */
     val activeBuddies: List<BuddyView>
-        get() = BuddyListFilter.activeBuddies(buddies, blocked.toSet())
+        get() = BuddyListFilter.activeBuddies(buddies, blocked.keys)
 
     /** Accepted buddies I HAVE blocked (link preserved), rendered in the Blocked group with their name. */
     val blockedBuddies: List<BuddyView>
-        get() = BuddyListFilter.blockedBuddies(buddies, blocked.toSet())
+        get() = BuddyListFilter.blockedBuddies(buddies, blocked.keys)
 
-    /** Legacy/torn-down blocks with no surviving accepted link (pre-reversible-block data); rendered as short ids. */
+    /** Requests waiting for me, leaving out anyone I have blocked. */
+    val incomingRequests: List<BuddyLink>
+        get() = BuddyListFilter.incomingRequests(pending, blocked.keys)
+
+    /** Blocked people with no accepted link: strangers, or buddies since removed. */
     val blockedOnlyIds: List<String>
-        get() = blocked.filter { id -> buddies.none { it.user.appId == id } }
+        get() = blocked.keys.filter { id -> buddies.none { it.user.appId == id } }
 
     /**
      * The buddy to display on the home map: the first one that is currently live
@@ -689,7 +733,23 @@ class BuddyLinkController(private val appContext: Context) {
     fun accept(linkId: String) = scope.launch { repo.acceptLink(linkId) }
     fun decline(linkId: String) = scope.launch { repo.declineLink(linkId) }
     fun remove(linkId: String) = scope.launch { repo.removeLink(linkId) }
-    fun block(appId: String) = scope.launch { repo.blockUser(appId) }
+    /** Blocks, and removes any request from them that is still waiting. */
+    fun block(appId: String, name: String) = scope.launch {
+        val waiting = pending.filter { it.a == appId }
+        if (repo.blockUser(appId, name) is BuddyResult.Success) waiting.forEach { repo.removeLink(it.linkId) }
+    }
+
+    /** Reports someone and, once the report is in, blocks them. A null result means it timed out. */
+    fun reportAndBlock(
+        appId: String, name: String, reason: ReportReason, onResult: (BuddyResult<Unit>?) -> Unit
+    ) = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.reportUser(appId, name, reason) }
+        if (result is BuddyResult.Success) {
+            AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link: reported a user")
+            block(appId, name)
+        }
+        onResult(result)
+    }
     fun unblock(appId: String) = scope.launch { repo.unblockUser(appId) }
 
     // Per-buddy timestamp of the last on-demand "request location now" call, so the
@@ -1147,6 +1207,7 @@ class BuddyLinkController(private val appContext: Context) {
             return@launch
         }
         AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link data deleted")
+        username = null
         activeShare = null
         BuddyIdentity.reset(appContext)
         // Fresh identity -> fresh account state: reset the share mode to the default
@@ -1176,6 +1237,7 @@ class BuddyLinkController(private val appContext: Context) {
         private const val GPS_POLL_MS = 5000L
         private const val OPEN_PING_MIN_INTERVAL_MS = 60_000L
         private const val GPS_OFF_READINGS = 3
+        private const val USERNAME_TIMEOUT_MS = 15_000L
         private const val DELETE_TIMEOUT_MS = 60_000L
         // A partner fix written just before my tracking started still belongs to the run.
         private const val RUN_PARTNER_SAVE_SLACK_MS = 60_000L
