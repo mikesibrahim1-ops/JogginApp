@@ -124,7 +124,6 @@ class MainActivity : ComponentActivity() {
         handleBuddyInviteIntent(intent)
         // Capture a "focus buddy on the map" request if launched by a buddy-online notif.
         handleBuddyFocusIntent(intent)
-        if (savedInstanceState == null) handleBuddyAcceptIntent(intent)
         AppLogger.log(this, LogCategory.UI, "App launched — " +
             "recreated=${savedInstanceState != null} " +
             "device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} " +
@@ -156,7 +155,6 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleBuddyInviteIntent(intent)
         handleBuddyFocusIntent(intent)
-        handleBuddyAcceptIntent(intent)
     }
 
     // Track foreground state so FCM push notifications don't double up with the in-app
@@ -181,23 +179,6 @@ class MainActivity : ComponentActivity() {
         if (looksLikeInvite) {
             AppLogger.log(this, LogCategory.UI, "Buddy Link invite intent received")
             BuddyInviteBus.pending = data.toString()
-        }
-    }
-
-    /**
-     * Accept tapped on a buddy-request notification. It arrives as an activity launch, so the
-     * phone is unlocked by the time we get here (see BuddyNotifier.acceptAction).
-     */
-    private fun handleBuddyAcceptIntent(intent: Intent?) {
-        val linkId = intent?.getStringExtra(BuddyNotifier.EXTRA_ACCEPT_LINK_ID) ?: return
-        intent.removeExtra(BuddyNotifier.EXTRA_ACCEPT_LINK_ID)
-        if (linkId.isBlank()) return
-        val appContext = applicationContext
-        androidx.core.app.NotificationManagerCompat.from(appContext).cancel(BuddyNotifier.NOTIF_ID_REQUEST)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
-            runCatching { BuddyRepositoryProvider.get(appContext).acceptLink(linkId) }
-                .onSuccess { AppLogger.log(appContext, LogCategory.PROFILE, "Buddy invite accept from notification: ${it::class.simpleName}") }
-                .onFailure { AppLogger.log(appContext, LogCategory.ERROR, "Buddy invite accept failed: ${it.message}") }
         }
     }
 

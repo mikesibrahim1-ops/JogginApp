@@ -49,6 +49,13 @@
                 <data android:scheme="https" android:host="joggin-a69a7.web.app" android:pathPrefix="/buddy" />
             </intent-filter>
         </activity>
+        <!-- Notification Accept only. Private, in its own task so it never covers MainActivity. -->
+        <activity
+            android:name=".BuddyAcceptActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

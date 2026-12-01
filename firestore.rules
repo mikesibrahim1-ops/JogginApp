@@ -367,10 +367,13 @@ service cloud.firestore {
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['from', 'target', 'name', 'reason', 'at'])
         && request.resource.data.from == myAppId()
+        && validId(request.resource.data.from)
         && validId(request.resource.data.target)
         && request.resource.data.target != request.resource.data.from
         && reportId == request.resource.data.from + '_' + request.resource.data.target
-        && exists(/databases/$(database)/documents/users/$(request.resource.data.target))
+        && (exists(/databases/$(database)/documents/users/$(request.resource.data.target))
+            || exists(/databases/$(database)/documents/links/$(linkId(
+                 request.resource.data.from, request.resource.data.target))))
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
         && request.resource.data.reason in ['name', 'picture', 'harassment', 'other']
         && request.resource.data.at == request.time;
@@ -386,6 +389,14 @@ service cloud.firestore {
     // The doc-id wildcard is `lid` (not `linkId`) so it doesn't shadow the linkId()
     // function, which the create rule calls.
     match /links/{lid} {
+      // SECURITY (2026-12-01): the other side's app reads these, so a wrong type is refused.
+      function linkTypesOk() {
+        let d = request.resource.data;
+        return (!('createdAt' in d) || d.createdAt is timestamp)
+          && (!('updatedAt' in d) || d.updatedAt is timestamp)
+          && (!('reqCount' in d) || d.reqCount is int)
+          && (!('reqWindowStart' in d) || d.reqWindowStart is int);
+      }
       // Single-doc read: a MISSING doc (resource == null) reveals nothing, and must be
       // readable so the creator's transaction can tx.get() it before creating (V1.49).
       allow get: if signedIn()
@@ -400,6 +411,9 @@ service cloud.firestore {
         && (myAppId() == resource.data.a || myAppId() == resource.data.b);
       allow create: if signedIn()
         && request.resource.data.a == myAppId()
+        // SECURITY (2026-12-01): a real App ID, never the '!none' a stale sign-in resolves to.
+        && validId(request.resource.data.a)
+        && linkTypesOk()
         // Forbid forged ids: the doc id must be the sorted pair.
         && lid == linkId(request.resource.data.a, request.resource.data.b)
         // No self-link.
@@ -420,6 +434,7 @@ service cloud.firestore {
             || (request.resource.data.fromName is string && request.resource.data.fromName.size() <= 200));
       allow update: if signedIn()
         && (myAppId() == resource.data.a || myAppId() == resource.data.b)
+        && linkTypesOk()
         // The parties of a link are immutable.
         && request.resource.data.a == resource.data.a
         && request.resource.data.b == resource.data.b
@@ -510,6 +525,7 @@ service cloud.firestore {
         && !hasBlocked(recipientAppId, myAppId())
         && !hasBlocked(myAppId(), recipientAppId)
         && request.resource.data.from == myAppId()
+        && validId(request.resource.data.from)
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'kind', 'inviteId', 'activityType', 'at', 'expireAt'])
         && (!('fromName' in request.resource.data)
             || (request.resource.data.fromName is string && request.resource.data.fromName.size() <= 200))
@@ -535,6 +551,7 @@ service cloud.firestore {
         && !hasBlocked(recipientAppId, myAppId())
         && !hasBlocked(myAppId(), recipientAppId)
         && request.resource.data.from == myAppId()
+        && validId(request.resource.data.from)
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'at', 'expireAt'])
         && request.resource.data.from is string
         && (!('fromName' in request.resource.data)
@@ -551,6 +568,7 @@ service cloud.firestore {
       allow get: if signedIn() && ownsUser(resource.data.ownerAppId);
       allow create: if signedIn()
         && request.resource.data.ownerAppId == myAppId()
+        && validId(request.resource.data.ownerAppId)
         && request.resource.data.keys().hasOnly(['ownerAppId','createdAt','expiresAt'])
         && request.resource.data.ownerAppId is string
         && request.resource.data.createdAt is timestamp

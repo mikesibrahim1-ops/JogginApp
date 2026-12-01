@@ -315,9 +315,9 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
                 } else {
                     // Existing live link (pending/accepted): bump the 24h alert counter
                     // (Req 3.8), keep state.
-                    val windowStart = snap.getLong("reqWindowStart") ?: 0L
+                    val windowStart = snap.longOrNull("reqWindowStart") ?: 0L
                     val within = now - windowStart <= BuddyConstants.REQUEST_ALERT_WINDOW_MS
-                    val newCount = if (within) (snap.getLong("reqCount") ?: 0L) + 1 else 1L
+                    val newCount = if (within) (snap.longOrNull("reqCount") ?: 0L) + 1 else 1L
                     val newWindow = if (within) windowStart else now
                     val updates = buildMap<String, Any> {
                         put("reqCount", newCount)
@@ -1083,15 +1083,23 @@ private fun com.google.firebase.firestore.DocumentSnapshot.toBuddyLink(): BuddyL
             "removed" -> BuddyLinkState.REMOVED
             else -> BuddyLinkState.PENDING
         },
-        reqCount = (getLong("reqCount") ?: 0L).toInt(),
-        reqWindowStart = getLong("reqWindowStart") ?: 0L,
-        createdAt = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-        updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L,
+        // SECURITY (2026-12-01): the other side writes these, and the typed getters throw on a
+        // wrong type, so cast safely.
+        reqCount = (longOrNull("reqCount") ?: 0L).toInt(),
+        reqWindowStart = longOrNull("reqWindowStart") ?: 0L,
+        createdAt = timeOrNull("createdAt") ?: 0L,
+        updatedAt = timeOrNull("updatedAt") ?: 0L,
         fromName = getString("fromName") ?: "",
         shareA = shareTime("shareA"),
         shareB = shareTime("shareB")
     )
 }
+
+private fun com.google.firebase.firestore.DocumentSnapshot.longOrNull(field: String): Long? =
+    get(field) as? Long
+
+private fun com.google.firebase.firestore.DocumentSnapshot.timeOrNull(field: String): Long? =
+    (get(field) as? com.google.firebase.Timestamp)?.toDate()?.time
 
 /** A switch-on time; a write still waiting for the server counts, using its estimate. */
 private fun com.google.firebase.firestore.DocumentSnapshot.shareTime(field: String): Long? =

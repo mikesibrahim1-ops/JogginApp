@@ -739,14 +739,17 @@ class BuddyLinkController(private val appContext: Context) {
         if (repo.blockUser(appId, name) is BuddyResult.Success) waiting.forEach { repo.removeLink(it.linkId) }
     }
 
-    /** Reports someone and, once the report is in, blocks them. A null result means it timed out. */
+    /**
+     * Blocks someone and reports them: the block never depends on the report getting through.
+     * The result is the report's; null means it timed out.
+     */
     fun reportAndBlock(
         appId: String, name: String, reason: ReportReason, onResult: (BuddyResult<Unit>?) -> Unit
     ) = scope.launch {
+        block(appId, name)
         val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.reportUser(appId, name, reason) }
         if (result is BuddyResult.Success) {
             AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link: reported a user")
-            block(appId, name)
         }
         onResult(result)
     }
@@ -1057,9 +1060,20 @@ class BuddyLinkController(private val appContext: Context) {
         }
         // SECURITY (2026-11-25): delete my earlier trail points first, so turning Route on for
         // this run shows buddies this run only, not up to 7 days of older routes.
+        val partner = runPartnerId
         scope.launch {
             val cleared = repo.pruneMyTrail(System.currentTimeMillis())
             runLog("old trail cleared before this run: $cleared")
+            // SECURITY (2026-12-01): the clear can fail, or finish after the run is over.
+            if (!BuddyLinkDecisions.mayShareRunRoute(
+                    cleared = cleared is BuddyResult.Success, enabled = enabled,
+                    tracking = LiveActivityBus.state.value != LiveActivityState.IDLE,
+                    samePartner = partner != null && partner == runPartnerId
+                )
+            ) {
+                runLog("Route not turned on for this run")
+                return@launch
+            }
             enableRouteMode()
             prefs.edit().putBoolean(BuddyConstants.PREFS_RUN_ROUTE_TEMPORARY, true).apply()
             runLog("Route turned on for this run only")

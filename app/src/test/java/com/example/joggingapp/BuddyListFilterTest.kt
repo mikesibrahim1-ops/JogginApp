@@ -20,6 +20,15 @@ class BuddyListFilterTest {
         BuddyView(user = BuddyUser(appId = appId, displayName = name))
 
     @Test
+    fun runRoute_needsClearedTrailAndTheSameLiveRun() {
+        assertTrue(BuddyLinkDecisions.mayShareRunRoute(true, true, true, true))
+        for (i in 0..3) {
+            val f = BooleanArray(4) { it != i }
+            assertFalse(BuddyLinkDecisions.mayShareRunRoute(f[0], f[1], f[2], f[3]))
+        }
+    }
+
+    @Test
     fun incomingRequests_excludesBlockedSenders() {
         val requests = listOf(
             BuddyLink(linkId = "1", a = meA, b = "me", state = BuddyLinkState.PENDING),
