@@ -202,7 +202,9 @@ private fun OptionCard(content: @Composable ColumnScope.() -> Unit) {
 private fun CardButton(label: String, onClick: () -> Unit) {
     val c = JogginTheme.colors
     Spacer(Modifier.height(8.dp))
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.primary)
+    // Outlined like the other Buddy Link pills: the fill matches the pane behind it.
+    Box(Modifier.fillMaxWidth().clip(CircleShape).background(c.primary)
+        .border(1.dp, c.onSurface.copy(alpha = 0.5f), CircleShape)
         .clickable(onClick = onClick).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
         Text(label, fontSize = 13.sp, color = c.onPrimary, fontWeight = FontWeight.SemiBold)
     }
