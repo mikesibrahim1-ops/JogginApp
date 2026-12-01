@@ -231,6 +231,9 @@ interface BuddyRepository {
 
     /** Deletes my trail points older than [olderThanMs] and returns how many. Req 8.1. */
     suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int>
+
+    /** Deletes my last position if it is older than [olderThanMs]; true if it was deleted. */
+    suspend fun pruneMyLocation(olderThanMs: Long): BuddyResult<Boolean>
 }
 
 /**

@@ -500,7 +500,12 @@ service cloud.firestore {
         && request.resource.size() < 8;
       // The write rule above reads request.resource, which is null on a delete.
       allow delete: if ownsUser(appId);
-      allow read: if signedIn() && canWatch(myAppId(), appId);
+      // Old data is hidden from buddies (2026-12-01): nothing expires it on the free plan.
+      // The app ignores a position over 15 minutes old anyway. A missing doc stays readable.
+      allow read: if signedIn() && canWatch(myAppId(), appId)
+        && (resource == null || resource.data.at > request.time - duration.value(1, 'd'));
+      // The owner may look, to delete their own old position.
+      allow get: if ownsUser(appId);
 
       match /trail/{point} {
         allow write: if ownsUser(appId)
@@ -514,7 +519,9 @@ service cloud.firestore {
           && request.resource.size() < 6;
         // Owner cleanup: the app prunes old points and "Delete my data" removes the rest.
         allow read, delete: if ownsUser(appId);
-        allow read: if signedIn() && canReadTrail(myAppId(), appId, resource.data.at);
+        // A day over the app's 7, so a phone with a slow clock isn't refused.
+        allow read: if signedIn() && resource.data.at > request.time - duration.value(8, 'd')
+          && canReadTrail(myAppId(), appId, resource.data.at);
       }
 
       // On-demand location-request markers (design §5, F10). Owner reads incoming
