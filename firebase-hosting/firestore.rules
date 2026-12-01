@@ -296,20 +296,24 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['appId'])
         && mappedToMe(request.resource.data.appId) && ownsUser(request.resource.data.appId)
         && getAfter(handlePath(request.resource.data.appId)).data.key == key;
-      allow delete: if signedIn() && ownsUser(resource.data.appId);
+      // Released only along with its handle, which only goes when the account does.
+      allow delete: if signedIn() && ownsUser(resource.data.appId)
+        && !existsAfter(handlePath(resource.data.appId));
     }
 
-    // handles/{appId}: the ONE name an account holds. It can only move to a new name in the same
-    // write that releases the old one, so nobody can stockpile names.
+    // handles/{appId}: the ONE name an account holds, PERMANENT (2026-12-01): never updated, and
+    // deleted only in the write that deletes the account ("Delete my data") and frees the name.
     match /handles/{appId} {
-      allow get, delete: if ownsUser(appId)
-        && (request.method == 'get' || !existsAfter(usernamePath(resource.data.key)));
-      allow create, update: if ownsUser(appId)
-        && request.resource.data.keys().hasOnly(['key'])
+      allow get: if ownsUser(appId);
+      allow create: if ownsUser(appId)
+        && request.resource.data.keys().hasOnly(['key', 'name'])
         && validUsername(request.resource.data.key)
-        && getAfter(usernamePath(request.resource.data.key)).data.appId == appId
-        && (resource == null || resource.data.key == request.resource.data.key
-            || !existsAfter(usernamePath(resource.data.key)));
+        && request.resource.data.name is string
+        && request.resource.data.name.lower() == request.resource.data.key
+        && getAfter(usernamePath(request.resource.data.key)).data.appId == appId;
+      allow delete: if ownsUser(appId)
+        && !existsAfter(/databases/$(database)/documents/users/$(appId))
+        && !existsAfter(usernamePath(resource.data.key));
     }
 
     // profiles/{appId}: what a PUBLIC user shows to a searcher: name and picture only.
@@ -324,6 +328,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['username', 'jpeg', 'updatedAt'])
         && request.resource.data.username is string
         && request.resource.data.username.lower() == getAfter(handlePath(appId)).data.key
+        // Same capitals as first chosen (handles made before names were permanent have none).
+        && request.resource.data.username
+             == getAfter(handlePath(appId)).data.get('name', request.resource.data.username)
         && (!('jpeg' in request.resource.data)
             || (request.resource.data.jpeg is string && request.resource.data.jpeg.size() <= 40000))
         && request.resource.data.updatedAt is timestamp;

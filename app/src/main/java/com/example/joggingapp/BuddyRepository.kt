@@ -206,7 +206,7 @@ interface BuddyRepository {
 
     suspend fun myUsername(): BuddyResult<MyUsername>
 
-    /** Claims [name] (releasing any earlier one) and makes me findable by it. */
+    /** Makes me findable by my username, claiming [name] for good if I have none yet. */
     suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit>
 
     /** Hides me from search. The name stays mine. */

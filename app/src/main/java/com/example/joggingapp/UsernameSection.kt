@@ -40,19 +40,16 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
     val S = LocalStrings.current
     // Until the server has answered, a switch could overwrite a name it doesn't know about.
     val mine = controller.username ?: return
-    var changing by remember { mutableStateOf(false) }
     var input by remember(mine.name) { mutableStateOf(mine.name.orEmpty()) }
     var confirm by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val editing = mine.name == null || changing
 
     fun publish() {
         busy = true; message = null
         controller.goPublic(input) { result ->
             busy = false
-            if (result is BuddyResult.Success) changing = false
-            else message = if ((result as? BuddyResult.Failure)?.reason == BuddyResult.Reason.PERMISSION)
+            if (result !is BuddyResult.Success) message = if ((result as? BuddyResult.Failure)?.reason == BuddyResult.Reason.PERMISSION)
                 S.usernameTaken else S.usernameFailed
         }
     }
@@ -82,19 +79,13 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
                 contentDescriptionText = S.usernamePublicLabel,
             )
         }
-        if (editing) {
+        // Chosen once: after that there is only the switch.
+        if (mine.name == null) {
             Spacer(Modifier.height(8.dp))
             TextField(value = input, onValueChange = { if (it.length <= Usernames.MAX_LENGTH + 1) input = it },
                 singleLine = true, placeholder = { Text(S.usernameHint, fontSize = 12.sp) },
                 modifier = Modifier.fillMaxWidth())
             Text(S.usernameRules, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f))
-            // While already public, a new name is saved with its own button.
-            if (mine.isPublic) CardButton(S.usernameConfirm) {
-                if (Usernames.key(input) == null) message = S.usernameRules else confirm = true
-            }
-        } else {
-            Text(S.usernameChange, fontSize = 11.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { changing = true }.padding(vertical = 6.dp))
         }
         message?.let { Text(it, fontSize = 11.sp, color = c.onSecondary) }
     }
@@ -102,7 +93,10 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
     if (confirm) Dialog(onDismissRequest = { confirm = false }) {
         BuddyDialog(
             title = S.usernameConfirmTitle,
-            body = S.usernameConfirmBody(Usernames.clean(input)),
+            body = Usernames.clean(input).let { name ->
+                if (mine.name != null) S.usernameConfirmBody(name)
+                else S.usernamePermanent(name) + "\n\n" + S.usernameConfirmBody(name)
+            },
             confirmLabel = S.usernameConfirm,
             dismissLabel = S.usernameCancel,
             onConfirm = { confirm = false; publish() },

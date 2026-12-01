@@ -917,25 +917,29 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
 
     override suspend fun myUsername(): BuddyResult<MyUsername> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
-        val key = db.collection("handles").document(me).get(Source.SERVER).await().getString("key")
+        val handle = db.collection("handles").document(me).get(Source.SERVER).await()
         val profile = db.collection("profiles").document(me).get(Source.SERVER).await()
-        BuddyResult.Success(MyUsername(profile.getString("username") ?: key, profile.exists()))
+        val name = handle.getString("name") ?: profile.getString("username") ?: handle.getString("key")
+        BuddyResult.Success(MyUsername(name, profile.exists()))
     }.getOrElse { mapError(it) }
 
     override suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val key = Usernames.key(name) ?: return BuddyResult.Failure(BuddyResult.Reason.UNKNOWN)
         val handle = db.collection("handles").document(me)
-        val old = handle.get(Source.SERVER).await().getString("key")
+        val mine = handle.get(Source.SERVER).await()
+        val claimed = mine.getString("key")
+        // A username is permanent: once claimed, only that one can be published.
+        if (claimed != null && claimed != key) return BuddyResult.Failure(BuddyResult.Reason.UNKNOWN)
+        val shown = mine.getString("name") ?: Usernames.clean(name)
         val batch = db.batch()
-        // A new name is claimed, and the old one released, in the same write. Claiming a taken
-        // name counts as changing someone else's document, so the rules refuse the whole batch.
-        if (old != key) {
-            old?.let { batch.delete(db.collection("usernames").document(it)) }
+        // Claiming a taken name counts as changing someone else's document, so the rules
+        // refuse the whole batch.
+        if (claimed == null) {
             batch.set(db.collection("usernames").document(key), mapOf("appId" to me))
-            batch.set(handle, mapOf("key" to key))
+            batch.set(handle, mapOf("key" to key, "name" to shown))
         }
-        batch.set(db.collection("profiles").document(me), publicProfileData(Usernames.clean(name), jpegBase64))
+        batch.set(db.collection("profiles").document(me), publicProfileData(shown, jpegBase64))
         batch.commit().await()
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
@@ -995,13 +999,15 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         deleteMatching(userRef.collection("blocked"))
         userRef.collection("shared").document("photo").delete().await()
         db.collection("profiles").document(me).delete().await()
-        val handle = db.collection("handles").document(me)
-        handle.get(Source.SERVER).await().getString("key")?.let { key ->
-            db.batch().delete(db.collection("usernames").document(key)).delete(handle).commit().await()
-        }
         deleteMatching(db.collection("links").whereEqualTo("a", me))
         deleteMatching(db.collection("links").whereEqualTo("b", me))
-        userRef.delete().await()
+        // The rules release a username only together with the account, in one write.
+        val handle = db.collection("handles").document(me)
+        val last = db.batch()
+        handle.get(Source.SERVER).await().getString("key")?.let { key ->
+            last.delete(db.collection("usernames").document(key)).delete(handle)
+        }
+        last.delete(userRef).commit().await()
         // private/self and authMap prove ownership to the rules, so they must go last. A
         // parent delete doesn't cascade, so both need removing explicitly.
         userRef.collection("private").document("self").delete().await()

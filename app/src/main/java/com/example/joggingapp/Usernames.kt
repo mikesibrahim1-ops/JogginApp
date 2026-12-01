@@ -18,7 +18,7 @@ object Usernames {
     fun clean(input: String): String = input.trim().removePrefix("@")
 }
 
-/** My username, if I have claimed one, and whether others can find me by it. */
+/** My permanent username, if I have claimed one, and whether others can find me by it. */
 data class MyUsername(val name: String?, val isPublic: Boolean)
 
 /** Why someone was reported; the lower-case names are the values the rules accept. */
