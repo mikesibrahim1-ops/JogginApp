@@ -123,7 +123,9 @@ service cloud.firestore {
       return canWatch(me, other)
         && userDoc(other).shareMode == 'route'
         && (legacyPair(me, other)
-            || (at >= pairLink(me, other).shareA && at >= pairLink(me, other).shareB));
+            || (at >= pairLink(me, other).shareA && at >= pairLink(me, other).shareB
+                // Old data is hidden (2026-12-01): a day over the app's 7, for slow clocks.
+                && at > request.time - duration.value(8, 'd')));
     }
     // A side may switch its own flag off at any time, and on (stamped with server time) only
     // on an accepted link. Nobody can touch the other side's flag.
@@ -502,8 +504,13 @@ service cloud.firestore {
       allow delete: if ownsUser(appId);
       // Old data is hidden from buddies (2026-12-01): nothing expires it on the free plan.
       // The app ignores a position over 15 minutes old anyway. A missing doc stays readable.
-      allow read: if signedIn() && canWatch(myAppId(), appId)
-        && (resource == null || resource.data.at > request.time - duration.value(1, 'd'));
+      // Pairs of old apps are left as they were (see canReadTrail).
+      function mayRead(me) {
+        return canWatch(me, appId)
+          && (resource == null || legacyPair(me, appId)
+              || resource.data.at > request.time - duration.value(1, 'd'));
+      }
+      allow read: if signedIn() && mayRead(myAppId());
       // The owner may look, to delete their own old position.
       allow get: if ownsUser(appId);
 
@@ -519,9 +526,7 @@ service cloud.firestore {
           && request.resource.size() < 6;
         // Owner cleanup: the app prunes old points and "Delete my data" removes the rest.
         allow read, delete: if ownsUser(appId);
-        // A day over the app's 7, so a phone with a slow clock isn't refused.
-        allow read: if signedIn() && resource.data.at > request.time - duration.value(8, 'd')
-          && canReadTrail(myAppId(), appId, resource.data.at);
+        allow read: if signedIn() && canReadTrail(myAppId(), appId, resource.data.at);
       }
 
       // On-demand location-request markers (design §5, F10). Owner reads incoming
