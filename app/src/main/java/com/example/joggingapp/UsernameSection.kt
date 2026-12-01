@@ -70,8 +70,15 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
                     if (mine.isPublic) {
                         busy = true
                         controller.goPrivate { busy = false; if (it !is BuddyResult.Success) message = S.usernameFailed }
-                    } else if (Usernames.key(input) == null) message = S.usernameRules
-                    else confirm = true
+                    } else {
+                        val key = Usernames.key(input)
+                        when {
+                            key == null -> message = S.usernameRules
+                            // A name already held is not judged again.
+                            mine.name == null && !Usernames.allowed(key) -> message = S.usernameTaken
+                            else -> confirm = true
+                        }
+                    }
                 },
                 // Flashed on tap, when nothing has changed yet: the dialog comes first.
                 onLabel = S.usernameConfirmTitle,

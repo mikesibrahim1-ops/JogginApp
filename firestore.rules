@@ -272,8 +272,30 @@ service cloud.firestore {
     // A user is PRIVATE unless profiles/{appId} exists. Only then can their exact username be
     // looked up. Nothing here can be listed, so nobody can browse or harvest users.
     function validUsername(key) {
-      return key is string && key.matches('^[a-z0-9_]{3,20}$')
-        && !(key in ['admin','administrator','joggin','support','moderator','official','help','system']);
+      return key is string && key.matches('^[a-z0-9_]{3,20}$');
+    }
+    // Name filter (2026-12-01), applied when a name is claimed. The word lists are repeated in
+    // Usernames.kt. Digits standing in for letters and underscores between letters are undone.
+    function flat(text) { return text.replace('[_0-9]', ''); }
+    function leet(key) {
+      return key.replace('0', 'o').replace('1', 'i').replace('3', 'e').replace('4', 'a')
+        .replace('5', 's').replace('7', 't').replace('8', 'b');
+    }
+    function cleanName(key, other) {
+      let words = ('_' + key.replace('[0-9]+', '_') + '_' + other.replace('[0-9]+', '_') + '_'
+        + flat(key) + '_' + flat(other) + '_').replace('jewel', '');
+      return !flat(key).matches('(admin|administrator|joggin|support|moderator|official|help|system)')
+        && !flat(other).matches('(admin|administrator|joggin|support|moderator|official|help|system)')
+        && !words.matches('.*(f+u+c+k+|phuck|f+u+k+(er|ing|off|you)|s+h+i+t+|c+u+n+t+|bitch|biatch|wank|bollock|bastard|asshole|arsehole|dickhead|cocksuck|motherf|whore|slut|pussy|penis|vagina|porn|nigg|n1gg|faggot|retard|pedophil|paedo|rapist|nazi|hitler|kkk|blowjob|handjob|jizz|dildo|orgasm|masturbat|bukkake|creampie|deepthroat|hentai|milf|xxx|incest|bestiality|boob|piss|wetback|jackoff|jerkoff|buttplug|malaka|gamoto|gamies|gamimen|poutan|putan|pousti|arxidi|archidi|kariol|israel|jew).*')
+        && !words.matches('.*_(ass|arse|anal|anus|cock|dick|prick|knob|fag|rape|sex|sexy|cum|tit|titty|titties|nude|homo|dyke|twat|shag|boner|pedo|spic|chink|kike|coon|gook|paki|tranny|beaner|spastic|spaz|crap|damn|piss|tosser|slag|hoe|skank|mouni|skata|kavla|gamw)s?_.*');
+    }
+    // mike, maria and peach (also dressed up, e.g. m1ke or maria_1) are kept for their owners:
+    // only the account named in grants/{username}, added by hand in the console, may claim one.
+    function kept(name) { return name in ['mike', 'maria', 'peach']; }
+    function mayHold(key, appId) {
+      return (!kept(flat(key)) && !kept(flat(leet(key))))
+        || (exists(/databases/$(database)/documents/grants/$(key))
+            && get(/databases/$(database)/documents/grants/$(key)).data.appId == appId);
     }
     function handlePath(appId) { return /databases/$(database)/documents/handles/$(appId); }
     function usernamePath(key) { return /databases/$(database)/documents/usernames/$(key); }
@@ -308,6 +330,8 @@ service cloud.firestore {
       allow create: if ownsUser(appId)
         && request.resource.data.keys().hasOnly(['key', 'name'])
         && validUsername(request.resource.data.key)
+        && cleanName(request.resource.data.key, leet(request.resource.data.key))
+        && mayHold(request.resource.data.key, appId)
         && request.resource.data.name is string
         && request.resource.data.name.lower() == request.resource.data.key
         && getAfter(usernamePath(request.resource.data.key)).data.appId == appId;
