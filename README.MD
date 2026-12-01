@@ -4,9 +4,6 @@ An Android app that records walks, runs and rides, written in Kotlin with Jetpac
 osmdroid maps. A foreground location service records the route. **Buddy Link** adds opt-in
 live location sharing between two people, backed by Firebase.
 
-Full documentation, with diagrams: [How Joggin works](https://claude.ai/artifact/A84oShfdLZqqKYgo2z35St)
-and [How Joggin compares routes](https://claude.ai/artifact/9teu2P8z8evWkNXDBosBhf).
-
 ## Features
 
 - **Activity tracking**: walk, run, cycle or a blend, with live map, distance, speed, calories,
