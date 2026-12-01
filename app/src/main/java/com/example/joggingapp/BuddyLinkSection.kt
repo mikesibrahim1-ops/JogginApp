@@ -56,8 +56,9 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
     var showConsent by remember { mutableStateOf(false) }
     // Holds a link pending an "unlink" confirmation dialog.
     var confirmRemove by remember { mutableStateOf<BuddyLink?>(null) }
-    // Holds the buddy appId pending a "block" confirmation dialog.
-    var confirmBlock by remember { mutableStateOf<String?>(null) }
+    // Holds the person pending a "block" confirmation dialog, and the one being reported.
+    var confirmBlock by remember { mutableStateOf<UserRef?>(null) }
+    var reporting by remember { mutableStateOf<UserRef?>(null) }
     // Drives the "delete all my data" confirmation dialog.
     var confirmDelete by remember { mutableStateOf(false) }
     // Drives the consent dialog when switching the share mode PING -> ROUTE (req 5a).
@@ -182,7 +183,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
 
             // ── Username: public or private, and finding others ──────────────
             Spacer(Modifier.height(10.dp))
-            UsernameCards(controller, userName)
+            UsernameCards(controller, userName, onBlock = { confirmBlock = it }, onReport = { reporting = it })
 
             // ── Share-mode switch (Ping / Route) — design §11 ─────────────────
             // Mirrors the master toggle's chrome. Turning ON (PING -> ROUTE) opens a
@@ -380,9 +381,9 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
             }
 
             // ── Invites (incoming/pending; dismissable at any time, Req #4) ───
-            if (controller.pending.isNotEmpty()) {
+            if (controller.incomingRequests.isNotEmpty()) {
                 BuddyGroupHeader(S.buddyInvites)
-                controller.pending.forEach { link ->
+                controller.incomingRequests.forEach { link ->
                     val senderLabel = link.fromName.ifBlank { shortId(link.a) }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -402,6 +403,8 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                             }
                         }
                     }
+                    val sender = UserRef(link.a, senderLabel)
+                    ReportBlockLinks(sender, onBlock = { confirmBlock = sender }, onReport = { reporting = sender })
                     Divider(color = c.onSecondary.copy(alpha = 0.12f))
                 }
             }
@@ -517,9 +520,11 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                             view.link?.let { link ->
                                 DangerPill(S.buddyRemove, S.buddyActionDesc(S.buddyRemove, name)) { confirmRemove = link }
                             }
-                            DangerPill(S.buddyBlock, S.buddyActionDesc(S.buddyBlock, name)) { confirmBlock = view.user.appId }
+                            DangerPill(S.buddyBlock, S.buddyActionDesc(S.buddyBlock, name)) { confirmBlock = UserRef(view.user.appId, name) }
                         }
                     }
+                    ReportBlockLinks(UserRef(view.user.appId, name), onBlock = null,
+                        onReport = { reporting = UserRef(view.user.appId, name) })
                     // The two-way sharing switch for this buddy, with where it stands.
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -611,7 +616,9 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
             if (controller.blockedBuddies.isNotEmpty() || controller.blockedOnlyIds.isNotEmpty()) {
                 BuddyGroupHeader(S.buddyBlocked)
                 controller.blockedBuddies.forEach { view ->
-                    val blockedName = view.user.displayName.ifBlank { shortId(view.user.appId) }
+                    val blockedName = view.user.displayName
+                        .ifBlank { controller.blocked[view.user.appId].orEmpty() }
+                        .ifBlank { shortId(view.user.appId) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -636,7 +643,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                     Divider(color = c.onSecondary.copy(alpha = 0.12f))
                 }
                 controller.blockedOnlyIds.forEach { appId ->
-                    val blockedName = shortId(appId)
+                    val blockedName = controller.blocked[appId].orEmpty().ifBlank { shortId(appId) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -705,19 +712,23 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
     }
 
     // ── Block confirmation ─────────────────────────────────────────────────────
-    confirmBlock?.let { appId ->
-        BuddyDialog(
-            title = S.buddyBlock,
-            body = S.buddyBlockConfirm,
-            confirmLabel = S.buddyBlock,
-            dismissLabel = S.buddyDecline,
-            onConfirm = {
-                AppLogger.log(context, LogCategory.PROFILE, "Buddy Link: blocked a buddy")
-                controller.block(appId); confirmBlock = null
-            },
-            onDismiss = { confirmBlock = null }
-        )
+    confirmBlock?.let { person ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { confirmBlock = null }) {
+            BuddyDialog(
+                title = S.buddyBlock,
+                body = S.buddyBlockConfirm,
+                confirmLabel = S.buddyBlock,
+                dismissLabel = S.usernameCancel,
+                onConfirm = {
+                    AppLogger.log(context, LogCategory.PROFILE, "Buddy Link: blocked a user")
+                    controller.block(person.appId, person.name); confirmBlock = null
+                },
+                onDismiss = { confirmBlock = null }
+            )
+        }
     }
+
+    reporting?.let { person -> ReportDialog(controller, person) { reporting = null } }
 
     // ── Delete-all confirmation (Req 8.4) ──────────────────────────────────────
     if (confirmDelete) {

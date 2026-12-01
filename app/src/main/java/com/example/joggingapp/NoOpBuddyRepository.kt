@@ -39,9 +39,11 @@ object NoOpBuddyRepository : BuddyRepository {
     override fun observeBuddyTrail(buddyAppId: String, sinceMs: Long): Flow<List<BuddyTrailPoint>> = flowOf(emptyList())
     override fun observeWatchers(): Flow<List<BuddyUser>> = flowOf(emptyList())
 
-    override suspend fun blockUser(appId: String): BuddyResult<Unit> = unavailable()
+    override suspend fun blockUser(appId: String, name: String): BuddyResult<Unit> = unavailable()
+    override suspend fun reportUser(appId: String, name: String, reason: ReportReason): BuddyResult<Unit> =
+        unavailable()
     override suspend fun unblockUser(appId: String): BuddyResult<Unit> = unavailable()
-    override fun observeBlocked(): Flow<List<String>> = flowOf(emptyList())
+    override fun observeBlocked(): Flow<Map<String, String>> = flowOf(emptyMap())
 
     override suspend fun writeMyLocation(
         lat: Double, lon: Double, atMs: Long, appendTrail: Boolean

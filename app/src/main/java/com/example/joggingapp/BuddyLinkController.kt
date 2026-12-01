@@ -65,7 +65,7 @@ class BuddyLinkController(private val appContext: Context) {
      */
     var livenessTick by mutableStateOf(System.currentTimeMillis()); private set
     var pending by mutableStateOf<List<BuddyLink>>(emptyList()); private set
-    var blocked by mutableStateOf<List<String>>(emptyList()); private set
+    var blocked by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var watchers by mutableStateOf<List<BuddyUser>>(emptyList()); private set
     /** Sparse breadcrumb trail for the currently displayed buddy (7-day window). */
     var buddyTrail by mutableStateOf<List<BuddyTrailPoint>>(emptyList()); private set
@@ -234,15 +234,19 @@ class BuddyLinkController(private val appContext: Context) {
      * block fires no false "unlinked" notification.
      */
     val activeBuddies: List<BuddyView>
-        get() = BuddyListFilter.activeBuddies(buddies, blocked.toSet())
+        get() = BuddyListFilter.activeBuddies(buddies, blocked.keys)
 
     /** Accepted buddies I HAVE blocked (link preserved), rendered in the Blocked group with their name. */
     val blockedBuddies: List<BuddyView>
-        get() = BuddyListFilter.blockedBuddies(buddies, blocked.toSet())
+        get() = BuddyListFilter.blockedBuddies(buddies, blocked.keys)
 
-    /** Legacy/torn-down blocks with no surviving accepted link (pre-reversible-block data); rendered as short ids. */
+    /** Requests waiting for me, leaving out anyone I have blocked. */
+    val incomingRequests: List<BuddyLink>
+        get() = BuddyListFilter.incomingRequests(pending, blocked.keys)
+
+    /** Blocked people with no accepted link: strangers, or buddies since removed. */
     val blockedOnlyIds: List<String>
-        get() = blocked.filter { id -> buddies.none { it.user.appId == id } }
+        get() = blocked.keys.filter { id -> buddies.none { it.user.appId == id } }
 
     /**
      * The buddy to display on the home map: the first one that is currently live
@@ -729,7 +733,23 @@ class BuddyLinkController(private val appContext: Context) {
     fun accept(linkId: String) = scope.launch { repo.acceptLink(linkId) }
     fun decline(linkId: String) = scope.launch { repo.declineLink(linkId) }
     fun remove(linkId: String) = scope.launch { repo.removeLink(linkId) }
-    fun block(appId: String) = scope.launch { repo.blockUser(appId) }
+    /** Blocks, and removes any request from them that is still waiting. */
+    fun block(appId: String, name: String) = scope.launch {
+        val waiting = pending.filter { it.a == appId }
+        if (repo.blockUser(appId, name) is BuddyResult.Success) waiting.forEach { repo.removeLink(it.linkId) }
+    }
+
+    /** Reports someone and, once the report is in, blocks them. A null result means it timed out. */
+    fun reportAndBlock(
+        appId: String, name: String, reason: ReportReason, onResult: (BuddyResult<Unit>?) -> Unit
+    ) = scope.launch {
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.reportUser(appId, name, reason) }
+        if (result is BuddyResult.Success) {
+            AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link: reported a user")
+            block(appId, name)
+        }
+        onResult(result)
+    }
     fun unblock(appId: String) = scope.launch { repo.unblockUser(appId) }
 
     // Per-buddy timestamp of the last on-demand "request location now" call, so the

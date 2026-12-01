@@ -21,5 +21,8 @@ object Usernames {
 /** My username, if I have claimed one, and whether others can find me by it. */
 data class MyUsername(val name: String?, val isPublic: Boolean)
 
+/** Why someone was reported; the lower-case names are the values the rules accept. */
+enum class ReportReason { NAME, PICTURE, HARASSMENT, OTHER }
+
 /** Everything a search shows about a public user. */
 data class PublicProfile(val appId: String, val username: String, val jpeg: String?)

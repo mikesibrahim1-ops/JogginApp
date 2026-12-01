@@ -23,12 +23,15 @@ import com.example.joggingapp.ui.theme.JogginTheme
 
 /** Buddy Link options: my username with its Public switch, and finding someone else's. */
 @Composable
-fun UsernameCards(controller: BuddyLinkController, userName: String) {
+fun UsernameCards(
+    controller: BuddyLinkController, userName: String,
+    onBlock: (UserRef) -> Unit, onReport: (UserRef) -> Unit
+) {
     // Asked again once the server connection is up, in case the first try was too early.
     LaunchedEffect(controller.backendAvailable) { controller.loadUsername() }
     MyUsernameCard(controller)
     Spacer(Modifier.height(10.dp))
-    FindUserCard(controller, userName)
+    FindUserCard(controller, userName, onBlock, onReport)
 }
 
 @Composable
@@ -109,7 +112,10 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
 }
 
 @Composable
-private fun FindUserCard(controller: BuddyLinkController, userName: String) {
+private fun FindUserCard(
+    controller: BuddyLinkController, userName: String,
+    onBlock: (UserRef) -> Unit, onReport: (UserRef) -> Unit
+) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     var input by remember { mutableStateOf("") }
@@ -136,7 +142,8 @@ private fun FindUserCard(controller: BuddyLinkController, userName: String) {
                 }
             }
         }
-        found?.let { person ->
+        // Once blocked, a result disappears: I can no longer find them.
+        found?.takeIf { it.appId !in controller.blocked }?.let { person ->
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,6 +166,10 @@ private fun FindUserCard(controller: BuddyLinkController, userName: String) {
                         }
                     }
                 }
+            }
+            if (person.appId != controller.appId) {
+                val ref = UserRef(person.appId, "@${person.username}")
+                ReportBlockLinks(ref, onBlock = { onBlock(ref) }, onReport = { onReport(ref) })
             }
         }
         message?.let { Note(it) }

@@ -631,14 +631,14 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
 
     // ── Blocking ────────────────────────────────────────────────────────────────
 
-    override suspend fun blockUser(appId: String): BuddyResult<Unit> = runCatching {
+    override suspend fun blockUser(appId: String, name: String): BuddyResult<Unit> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         // Record the block only; the accepted link is PRESERVED so unblock reinstates the
         // buddy via the existing observeBuddies flow (reversible block). Sensitive paths
         // (locations/trail/locReq/cheers) stay denied server-side via the rules' mutual
         // `!hasBlocked` gate, so a preserved accepted link leaks nothing while blocked.
         db.collection("users").document(me).collection("blocked").document(appId)
-            .set(mapOf("at" to FieldValue.serverTimestamp())).await()
+            .set(mapOf("at" to FieldValue.serverTimestamp(), "name" to name.take(200))).await()
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
 
@@ -648,11 +648,27 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
 
-    override fun observeBlocked(): Flow<List<String>> = callbackFlow {
+    override suspend fun reportUser(appId: String, name: String, reason: ReportReason): BuddyResult<Unit> =
+        runCatching {
+            val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+            // One document per pair, so reporting again replaces rather than piles up.
+            db.collection("reports").document("${me}_$appId").set(
+                mapOf(
+                    "from" to me, "target" to appId, "name" to name.take(200),
+                    "reason" to reason.name.lowercase(java.util.Locale.ROOT),
+                    "at" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            BuddyResult.Success(Unit)
+        }.getOrElse { mapError(it) }
+
+    override fun observeBlocked(): Flow<Map<String, String>> = callbackFlow {
         val me = myAppId
-        if (me == null) { trySend(emptyList()); awaitClose { }; return@callbackFlow }
+        if (me == null) { trySend(emptyMap()); awaitClose { }; return@callbackFlow }
         val reg = db.collection("users").document(me).collection("blocked")
-            .addSnapshotListener { qs, _ -> trySend(qs?.documents?.map { it.id } ?: emptyList()) }
+            .addSnapshotListener { qs, _ ->
+                trySend(qs?.documents?.associate { it.id to it.getString("name").orEmpty() } ?: emptyMap())
+            }
         awaitClose { reg.remove() }
     }
 

@@ -80,6 +80,10 @@ object BuddyLinkDecisions {
  */
 object BuddyListFilter {
 
+    /** Requests to show: those whose sender (side a) I have NOT blocked. */
+    fun incomingRequests(pending: List<BuddyLink>, blocked: Set<String>): List<BuddyLink> =
+        pending.filterNot { it.a in blocked }
+
     /** Buddies to show in the active list: accepted buddies whose appId I have NOT blocked. */
     fun activeBuddies(all: List<BuddyView>, blocked: Set<String>): List<BuddyView> =
         all.filterNot { it.user.appId in blocked }
