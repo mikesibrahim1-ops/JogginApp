@@ -1565,8 +1565,26 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     val spot = scrubAt?.takeIf { !it.lat.isNaN() && !it.lon.isNaN() }
                     if (frame != null && spot != null) {
                         val dotColor = c.highlight
+                        val profile = remember(route.points) { elevationProfile(route.points) }
                         Canvas(Modifier.fillMaxSize()) {
+                            // The route covered so far, so an overlapping route shows which pass.
+                            val done = androidx.compose.ui.graphics.Path()
+                            var started = false
+                            var last: ProfilePoint? = null
+                            for (p in profile) {
+                                if (p.km > spot.km) break
+                                val (x, y) = frame.toPx(p.lat, p.lon)
+                                // Distance stands still across a pause break: don't join it.
+                                val gap = last != null && p.km == last.km && (p.lat != last.lat || p.lon != last.lon)
+                                if (!started || gap) done.moveTo(x, y) else done.lineTo(x, y)
+                                started = true; last = p
+                            }
                             val (px, py) = frame.toPx(spot.lat, spot.lon)
+                            if (started) done.lineTo(px, py)
+                            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            val join = androidx.compose.ui.graphics.StrokeJoin.Round
+                            drawPath(done, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(), cap = cap, join = join))
+                            drawPath(done, dotColor, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = cap, join = join))
                             drawCircle(Color.White, radius = 9.dp.toPx(), center = Offset(px, py))
                             drawCircle(dotColor, radius = 6.dp.toPx(), center = Offset(px, py))
                         }
