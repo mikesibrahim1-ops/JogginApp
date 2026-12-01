@@ -22,9 +22,12 @@ import kotlin.math.roundToInt
 /** The flattest graph spans this much height, so a level route doesn't look mountainous. */
 private const val MIN_SPAN_M = 20.0
 
-/** Height-over-distance card for the summary screen. Draws nothing without height data. */
+/**
+ * Height-over-distance card for the summary screen and history cards. Draws nothing without
+ * height data. [flat] drops the shadow, for use inside another card.
+ */
 @Composable
-fun ElevationGraph(points: List<Point>) {
+fun ElevationGraph(points: List<Point>, flat: Boolean = false) {
     val profile = remember(points) { elevationProfile(points) }
     if (profile.isEmpty()) return
     val c = JogginTheme.colors
@@ -39,7 +42,7 @@ fun ElevationGraph(points: List<Point>) {
     val lineColor = c.highlight
     val gridColor = c.divider
 
-    Card(modifier = Modifier.fillMaxWidth(), elevation = 2.dp, shape = RoundedCornerShape(12.dp), backgroundColor = c.surface) {
+    Card(modifier = Modifier.fillMaxWidth(), elevation = if (flat) 0.dp else 2.dp, shape = RoundedCornerShape(12.dp), backgroundColor = c.surface) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("⛰  ${S.elevationTitle}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.onSurface)
             Text(range, fontSize = 12.sp, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))

@@ -1603,7 +1603,14 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                // Tapping the stats opens the height graph, when the activity has one.
+                val hasGraph = remember(route.id, route.points) {
+                    !route.isManual && route.elevGain != null && elevationProfile(route.points).isNotEmpty()
+                }
+                var showGraph by remember(route.id) { mutableStateOf(false) }
+                Row(modifier = Modifier.fillMaxWidth()
+                        .clickable(enabled = hasGraph) { showGraph = !showGraph },
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
                     MiniStat("⏱", approx + fmtDuration(dur), S.duration)
                     MiniStat("📍", if (hasGpsData) approx + String.format("%.2f", distKm) else S.na, S.km)
                     if (!route.isManual) {
@@ -1618,8 +1625,14 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 if (route.elevGain != null) {
                     Spacer(Modifier.height(6.dp))
-                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres),
-                        fontSize = 11.sp, color = c.textSecondary)
+                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres) +
+                            if (hasGraph) "   ⛰ ${if (showGraph) "▴" else "▾"}" else "",
+                        fontSize = 11.sp, color = c.textSecondary,
+                        modifier = Modifier.clickable(enabled = hasGraph) { showGraph = !showGraph })
+                }
+                if (showGraph) {
+                    Spacer(Modifier.height(10.dp))
+                    ElevationGraph(route.points, flat = true)
                 }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
