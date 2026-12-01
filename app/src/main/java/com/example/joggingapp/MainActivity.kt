@@ -2596,6 +2596,10 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             }
         }
 
+        CollapsibleSection(title = S.aboutMeTitle, leadingEmoji = "👋") {
+            Text(S.aboutMeBody, fontSize = 13.sp, lineHeight = 19.sp, color = c.onSecondary)
+        }
+
         // ── Diagnostics / App Log (SECRET: hidden until version triple-tapped) ─
         if (showDebugConsole) {
         Spacer(Modifier.height(14.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp))
