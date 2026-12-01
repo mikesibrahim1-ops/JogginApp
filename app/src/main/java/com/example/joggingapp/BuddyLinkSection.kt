@@ -1026,7 +1026,7 @@ private fun WarningNote(text: String) {
 private fun BuddyGroupHeader(title: String) {
     val c = JogginTheme.colors
     Spacer(Modifier.height(14.dp))
-    Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.onSecondary.copy(alpha = 0.8f))
+    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSecondary)
     Spacer(Modifier.height(4.dp))
 }
 
