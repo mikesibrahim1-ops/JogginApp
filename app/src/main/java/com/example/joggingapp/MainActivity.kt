@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
         handleBuddyInviteIntent(intent)
         // Capture a "focus buddy on the map" request if launched by a buddy-online notif.
         handleBuddyFocusIntent(intent)
+        handleMedalIntent(intent)
         AppLogger.log(this, LogCategory.UI, "App launched — " +
             "recreated=${savedInstanceState != null} " +
             "device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} " +
@@ -155,6 +156,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleBuddyInviteIntent(intent)
         handleBuddyFocusIntent(intent)
+        handleMedalIntent(intent)
     }
 
     // Track foreground state so FCM push notifications don't double up with the in-app
@@ -195,6 +197,19 @@ class MainActivity : ComponentActivity() {
             BuddyFocusBus.pending = buddyId
         }
     }
+
+    /** A "medal unlocked" notification tap: open that medal (see [BuddyNotifier.notifyAchievementUnlocked]). */
+    private fun handleMedalIntent(intent: Intent?) {
+        val medalId = intent?.getStringExtra(BuddyNotifier.EXTRA_ACHIEVEMENT_ID) ?: return
+        // Only known medals: the extra comes from our own notification, but check anyway.
+        if (ALL_ACHIEVEMENTS.any { it.id == medalId }) MedalOpenBus.pending = medalId
+        intent.removeExtra(BuddyNotifier.EXTRA_ACHIEVEMENT_ID)   // not again on a recreate
+    }
+}
+
+/** Process-wide holder for a medal to open, from a "medal unlocked" notification tap. */
+object MedalOpenBus {
+    @Volatile var pending: String? = null
 }
 
 /**
@@ -328,6 +343,8 @@ fun JogApp(context: Context) {
     var summaryRoute     by remember { mutableStateOf<SavedRoute?>(null) }
     var summarySteps     by remember { mutableStateOf(0) }
     var showAchievements by remember { mutableStateOf(false) }
+    // The medal to open on the achievements screen (from a "medal unlocked" notification).
+    var openMedalId by remember { mutableStateOf<String?>(null) }
     var showExerciseTargets by remember { mutableStateOf(false) }
     // Hand-drawn route editor; editingId is null for a new one. Saveable, so rotating the
     // phone or switching dark mode keeps the drawing.
@@ -584,6 +601,17 @@ fun JogApp(context: Context) {
                 BuddyFocusBus.pending = null
                 buddyFocusId = id
                 buddyFocusNonce = System.currentTimeMillis()
+            }
+            // "Medal unlocked" notification tap -> that medal on the achievements screen.
+            MedalOpenBus.pending?.let { medalId ->
+                MedalOpenBus.pending = null
+                openMedalId = medalId
+                showAchievements = true
+            }
+            // Shared to an app (ShareSentReceiver): reload, so the share medal is noticed.
+            if (ShareSentBus.pending != null) {
+                ShareSentBus.pending = null
+                savedRoutes = RouteStorage.loadRoutes(context)
             }
             delay(500L)
         }
@@ -854,8 +882,10 @@ fun JogApp(context: Context) {
                 }
             } else if (showAchievements) {
                 // BackHandler allows system back gesture/button to dismiss
-                androidx.activity.compose.BackHandler { showAchievements = false }
-                AchievementsScreen(routes = savedRoutes, onBack = { showAchievements = false })
+                androidx.activity.compose.BackHandler { showAchievements = false; openMedalId = null }
+                AchievementsScreen(routes = savedRoutes, openId = openMedalId,
+                    onOpened = { openMedalId = null },
+                    onBack = { showAchievements = false; openMedalId = null })
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
             } else if (showRouteEditor && trackState == TrackState.IDLE) {
@@ -871,7 +901,6 @@ fun JogApp(context: Context) {
                 }, onClose = { showRouteEditor = false })
             } else if (showSummary && summaryRoute != null) {
                 SummaryScreen(route = summaryRoute!!, history = savedRoutes, steps = summarySteps, activityLabel = activityLabel, onShared = {
-                    summaryRoute?.let { RouteStorage.markShared(context, it.id) }
                     savedRoutes = RouteStorage.loadRoutes(context)
                 }, onDone = {
                     showSummary = false
@@ -1124,7 +1153,7 @@ fun JogApp(context: Context) {
                                                     onEdit = if (route.isManual && trackState == TrackState.IDLE) {
                                                         { editingId = route.id; showRouteEditor = true }
                                                     } else null,
-                                                    onShared = { RouteStorage.markShared(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
+                                                    onShared = { savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
                                             }
                                             item { Spacer(Modifier.height(16.dp)) }
                                         }
@@ -1504,13 +1533,18 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
             // decode work on the main thread during scroll (see RouteSnapshotCache).
             // Tapping it opens the one live, free-moving map, full screen.
             var fullMap by androidx.compose.runtime.saveable.rememberSaveable(route.id) { mutableStateOf(false) }
+            // The spot picked on the height graph below, marked on this map.
+            var scrubAt by remember(route.id) { mutableStateOf<ProfilePoint?>(null) }
+            // Pinch to zoom the card's map; a tap still opens it full screen.
+            val zoomState = remember(route.id) { ZoomState() }
             if (fullMap) FullScreenRouteMap(route) { fullMap = false }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(180.dp)
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .then(if (hasGpsData) Modifier.pinchZoom(zoomState) else Modifier)
                 .clickable(enabled = hasGpsData) { fullMap = true }) {
                 if (hasGpsData) {
                     // Instant placeholder — pure Canvas line, no I/O.
-                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize(), buddyPoints = route.buddyPoints)
+                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize().zoomed(zoomState), buddyPoints = route.buddyPoints)
                     // Target bitmap size = this box in pixels (sized to the card: no OOM).
                     val density = LocalDensity.current
                     val widthPx = with(density) { maxWidth.roundToPx() }
@@ -1537,8 +1571,38 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().zoomed(zoomState)
                         )
+                    }
+                    // The spot picked on the height graph, as a dot on the picture. Drawn
+                    // outside the zoom so the line and dot keep their size when zoomed in.
+                    val frame = mapBitmap?.let { RouteSnapshotCache.frame(key) }
+                    val spot = scrubAt?.takeIf { !it.lat.isNaN() && !it.lon.isNaN() }
+                    if (frame != null && spot != null) {
+                        val dotColor = c.highlight
+                        val profile = remember(route.points) { elevationProfile(route.points) }
+                        Canvas(Modifier.fillMaxSize()) {
+                            // The route covered so far, so an overlapping route shows which pass.
+                            val done = androidx.compose.ui.graphics.Path()
+                            var started = false
+                            var last: ProfilePoint? = null
+                            for (p in profile) {
+                                if (p.km > spot.km) break
+                                val (x, y) = frame.toPx(p.lat, p.lon).let { (a, b) -> zoomState.toScreen(a, b, size.width, size.height) }
+                                // Distance stands still across a pause break: don't join it.
+                                val gap = last != null && p.km == last.km && (p.lat != last.lat || p.lon != last.lon)
+                                if (!started || gap) done.moveTo(x, y) else done.lineTo(x, y)
+                                started = true; last = p
+                            }
+                            val (px, py) = frame.toPx(spot.lat, spot.lon).let { (a, b) -> zoomState.toScreen(a, b, size.width, size.height) }
+                            if (started) done.lineTo(px, py)
+                            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            val join = androidx.compose.ui.graphics.StrokeJoin.Round
+                            drawPath(done, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(), cap = cap, join = join))
+                            drawPath(done, dotColor, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = cap, join = join))
+                            drawCircle(Color.White, radius = 9.dp.toPx(), center = Offset(px, py))
+                            drawCircle(dotColor, radius = 6.dp.toPx(), center = Offset(px, py))
+                        }
                     }
                 } else {
                     Box(modifier = Modifier.fillMaxSize().background(c.surface),
@@ -1585,7 +1649,14 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                // Tapping the stats opens the height graph, when the activity has one.
+                val hasGraph = remember(route.id, route.points) {
+                    !route.isManual && route.elevGain != null && elevationProfile(route.points).isNotEmpty()
+                }
+                var showGraph by remember(route.id) { mutableStateOf(false) }
+                Row(modifier = Modifier.fillMaxWidth()
+                        .clickable(enabled = hasGraph) { showGraph = !showGraph; scrubAt = null },
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
                     MiniStat("⏱", approx + fmtDuration(dur), S.duration)
                     MiniStat("📍", if (hasGpsData) approx + String.format("%.2f", distKm) else S.na, S.km)
                     if (!route.isManual) {
@@ -1600,8 +1671,14 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 if (route.elevGain != null) {
                     Spacer(Modifier.height(6.dp))
-                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres),
-                        fontSize = 11.sp, color = c.textSecondary)
+                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres) +
+                            if (hasGraph) "   ⛰ ${if (showGraph) "▴" else "▾"}" else "",
+                        fontSize = 11.sp, color = c.textSecondary,
+                        modifier = Modifier.clickable(enabled = hasGraph) { showGraph = !showGraph; scrubAt = null })
+                }
+                if (showGraph) {
+                    Spacer(Modifier.height(10.dp))
+                    ElevationGraph(route.points, flat = true) { scrubAt = it }
                 }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2108,6 +2185,11 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
                 )
                 Text("✏️", fontSize = 16.sp, modifier = Modifier.clickable { nameInput = userName; editingName = true })
             }
+            val memberSince = BuddyLinkController.get(context).memberSince
+            if (memberSince > 0L) {
+                Spacer(Modifier.height(4.dp))
+                Text(S.buddyMemberSince(formatMemberDate(memberSince)), fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.7f))
+            }
         }
     }
 }
@@ -2578,6 +2660,10 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             }
         }
 
+        CollapsibleSection(title = S.aboutMeTitle, leadingEmoji = "👋") {
+            Text(S.aboutMeBody, fontSize = 13.sp, lineHeight = 19.sp, color = c.onSecondary)
+        }
+
         // ── Diagnostics / App Log (SECRET: hidden until version triple-tapped) ─
         if (showDebugConsole) {
         Spacer(Modifier.height(14.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp))
@@ -2866,7 +2952,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     try {
-                        context.startActivity(Intent.createChooser(intent, "Share run via…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(ShareSentReceiver.chooser(context, intent, "Share run via…", route.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) {}
                 } else {
                     // Fallback: text only if bitmap generation failed
@@ -2875,7 +2961,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
                     try {
-                        context.startActivity(Intent.createChooser(intent, "Share run via…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(ShareSentReceiver.chooser(context, intent, "Share run via…", route.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) {}
                 }
             }
@@ -2889,7 +2975,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
         putExtra(Intent.EXTRA_TEXT, text)
     }
     try {
-        context.startActivity(Intent.createChooser(intent, "Share run via…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(ShareSentReceiver.chooser(context, intent, "Share run via…", route.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {}
 }
 

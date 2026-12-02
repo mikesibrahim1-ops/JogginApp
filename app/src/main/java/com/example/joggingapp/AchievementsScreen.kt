@@ -68,7 +68,7 @@ private fun categoryColorFromTokens(cat: AchievementCategory, c: JogginColorToke
 // ── Main screen ───────────────────────────────────────────────────────────────
 
 @Composable
-fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
+fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit, openId: String? = null, onOpened: () -> Unit = {}) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val lang = LocalLanguage.current
@@ -84,6 +84,12 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit) {
     // The card whose levels are being shown, if any.
     var detail by remember { mutableStateOf<AchievementProgress?>(null) }
     detail?.let { AchievementDetailDialog(it, progressList) { detail = null } }
+    // Opened from a "medal unlocked" notification: show that medal straight away.
+    LaunchedEffect(openId, progressList) {
+        val ap = openId?.let { id -> progressList.firstOrNull { it.achievement.id == id } } ?: return@LaunchedEffect
+        detail = ap
+        onOpened()
+    }
     var sortMode by remember { mutableStateOf(0) } // 0=Default, 1=Almost Complete, 2=Newest Earned, 3=Longest Outstanding
     var sortAscending by remember { mutableStateOf(false) } // false=descending (default), true=ascending
 

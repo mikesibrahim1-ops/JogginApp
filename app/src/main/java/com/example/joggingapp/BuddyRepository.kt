@@ -193,6 +193,9 @@ interface BuddyRepository {
         token: String, lat: Double, lon: Double, atMs: Long, expiresAtMs: Long, label: String?
     ): BuddyResult<Unit>
 
+    /** When my own account was created (epoch ms), 0 while unknown. */
+    suspend fun myMemberSince(): Long
+
     /** Stores the thumbnail accepted buddies see on their map; null removes it. */
     suspend fun setMyPhoto(jpegBase64: String?): BuddyResult<Unit>
 

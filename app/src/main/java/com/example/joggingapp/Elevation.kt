@@ -10,7 +10,20 @@ package com.example.joggingapp
 data class ElevationTotals(val gainM: Float, val lossM: Float)
 
 /** Height at a distance along the route. */
-data class ProfilePoint(val km: Double, val alt: Double)
+data class ProfilePoint(val km: Double, val alt: Double, val lat: Double = Double.NaN, val lon: Double = Double.NaN)
+
+/** The profile at [km], blended between the two nearest points so a scrub moves smoothly. */
+fun profileAt(profile: List<ProfilePoint>, km: Double): ProfilePoint? {
+    if (profile.isEmpty()) return null
+    if (km <= profile.first().km) return profile.first()
+    if (km >= profile.last().km) return profile.last()
+    var hi = profile.indexOfFirst { it.km >= km }
+    if (hi <= 0) hi = 1
+    val a = profile[hi - 1]; val b = profile[hi]
+    val t = if (b.km > a.km) (km - a.km) / (b.km - a.km) else 0.0
+    fun mix(x: Double, y: Double) = x + (y - x) * t
+    return ProfilePoint(km, mix(a.alt, b.alt), mix(a.lat, b.lat), mix(a.lon, b.lon))
+}
 
 /** A change smaller than this is treated as sensor noise. GPS height is far noisier. */
 private const val BARO_STEP_M = 2.0
@@ -74,7 +87,7 @@ fun elevationProfile(points: List<Point>): List<ProfilePoint> {
         for ((p, alt) in seg) {
             prev?.let { km += haversineKm(it, p) }
             prev = p
-            out.add(ProfilePoint(km, alt))
+            out.add(ProfilePoint(km, alt, p.lat, p.lon))
         }
     }
     return if (out.size >= 2 && km > 0.0) out else emptyList()

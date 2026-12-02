@@ -56,7 +56,7 @@ object RouteMapSnapshot {
         widthPx: Int,
         heightPx: Int,
         routeColorArgb: Int
-    ): Bitmap? {
+    ): RouteSnapshot? {
         if (widthPx <= 0 || heightPx <= 0) return null
         val points = route.points.filter { !it.lat.isNaN() && !it.lon.isNaN() }
         if (points.size < 2) return null
@@ -146,7 +146,14 @@ object RouteMapSnapshot {
                     if (!tilesLoaded && !anyTilePresent(mapView)) {
                         return@withContext null
                     }
-                    bitmap
+                    // Where two corners of the route landed, so a point can be marked on the
+                    // image later without a MapView (the history graph scrub dot).
+                    // The framing box's corners: never the same, even for a dead-straight route.
+                    val nLat = maxLat + 0.001; val wLon = minLon - 0.001
+                    val sLat = minLat - 0.001; val eLon = maxLon + 0.001
+                    val a = mapView.projection.toPixels(GeoPoint(nLat, wLon), null)
+                    val b = mapView.projection.toPixels(GeoPoint(sLat, eLon), null)
+                    RouteSnapshot(bitmap, SnapshotFrame.fit(nLat, wLon, a.x, a.y, sLat, eLon, b.x, b.y))
                 } finally {
                     // Tear the MapView down so NO MapView is retained between generations.
                     mapView.overlays.clear()

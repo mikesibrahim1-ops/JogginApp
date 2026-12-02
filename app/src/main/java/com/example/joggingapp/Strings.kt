@@ -183,6 +183,8 @@ class AppStrings {
     var language: String = ""
     // Diagnostics
     var diagnostics: String = ""
+    var aboutMeTitle: String = ""
+    var aboutMeBody: String = ""
     var all: String = ""
     var noLogEntries: String = ""
     var shareLog: String = ""
@@ -671,6 +673,10 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     tapToSetName = "Tap to set your name"
     language = "Language"
     diagnostics = "Diagnostics"
+    aboutMeTitle = "About me"
+    aboutMeBody = "Hi! I'm an independent developer, and my focus is simple: to get everyone exercising and feeling healthier.\n\n" +
+        "I also hope Joggin helps you meet new and wonderful people who share a love of exercise, so we can set goals and motivate one another.\n\n" +
+        "Whether you walk, run or ride, every step counts. Thank you for being here, and enjoy the journey!"
     all = "All"
     noLogEntries = "No log entries yet"
     shareLog = "📤 Share Log"
@@ -1187,6 +1193,10 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     tapToSetName = "Πατήστε για να ορίσετε το όνομά σας"
     language = "Γλώσσα"
     diagnostics = "Διαγνωστικά"
+    aboutMeTitle = "Σχετικά με εμένα"
+    aboutMeBody = "Γεια σας! Είμαι ανεξάρτητος προγραμματιστής και ο στόχος μου είναι απλός: να ασκούνται όλοι και να νιώθουν πιο υγιείς.\n\n" +
+        "Ελπίζω επίσης το Joggin να σας βοηθήσει να γνωρίσετε νέους και υπέροχους ανθρώπους που αγαπούν την άσκηση, ώστε να βάζουμε στόχους και να παρακινούμε ο ένας τον άλλον.\n\n" +
+        "Είτε περπατάτε, είτε τρέχετε, είτε κάνετε ποδήλατο, κάθε βήμα μετράει. Σας ευχαριστώ που είστε εδώ και καλή διαδρομή!"
     all = "Όλα"
     noLogEntries = "Δεν υπάρχουν καταχωρίσεις ακόμη"
     shareLog = "📤 Κοινοποίηση Αρχείου"
