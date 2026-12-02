@@ -542,7 +542,7 @@ class BuddyLinkController(private val appContext: Context) {
         }.launchIn(scope)
         observeJobs += repo.observeBlocked().onEach { blocked = it }.launchIn(scope)
         observeJobs += repo.observeWatchers().onEach { watchers = it }.launchIn(scope)
-        // Live Cheer (S1): surface an incoming cheer in-app while foregrounded.
+        // Live Cheer (S1)
         observeJobs += repo.observeCheers().onEach { handleIncomingCheers(it) }.launchIn(scope)
         observeJobs += repo.observeRunSignals().onEach { handleRunSignals(it) }.launchIn(scope)
         observeJobs += repo.observeLocationRequests().onEach { answerLocationRequests(it) }.launchIn(scope)
@@ -721,7 +721,7 @@ class BuddyLinkController(private val appContext: Context) {
         lastOnDemandRequestAt = emptyMap()
         // Live Cheer (S1) state reset alongside the rest.
         lastCheerSentAt = emptyMap(); cheersSentToday.clear(); cheerDayStart = 0L
-        incomingCheerFromName = null; seenCheerIds = null
+        incomingCheerFromName = null; seenCheerIds = emptySet()
         resetRunTogether()
         showHistory = false
         applySharingState()   // sharing is now false -> stops the broadcast service
@@ -795,41 +795,38 @@ class BuddyLinkController(private val appContext: Context) {
     private val cheersSentToday = mutableMapOf<String, Int>()
     // Epoch-ms start of the current cheer day window; a rollover resets the counts.
     private var cheerDayStart = 0L
-    // Baseline of already-seen cheer inbox ids (null = first emission = silent baseline,
-    // like prevOnlineIds) so only genuinely new cheers raise an in-app alert.
-    private var seenCheerIds: Set<String>? = null
+    // Cheers already handled, so a repeated emission does not show one twice.
+    private var seenCheerIds = emptySet<String>()
 
     // Cheers shown per sender, for the limit on incoming ones.
     private val lastCheerShownAt = HashMap<String, Long>()
     private val cheersShownToday = HashMap<String, Int>()
 
     /**
-     * Handle an [observeCheers] emission. On the first emission just set the baseline
-     * (silent — a batch already present on attach must not alert). On later emissions,
-     * for each genuinely new id, surface the sender name in-app ONLY while foregrounded
-     * (the FCM push path presents it when backgrounded/killed, matching the
-     * [BuddyFirebaseMessagingService] de-dupe contract).
+     * Show each new cheer as a notification, plus the line in the buddy list. There is no push
+     * function, so this is the only place a cheer is shown, whether or not the app is on screen.
+     * Cheers sent while the app was closed arrive in the first emission and are shown too.
      */
     private fun handleIncomingCheers(list: List<BuddyCheer>) {
-        val ids = list.map { it.id }.toSet()
-        val baseline = seenCheerIds
-        if (baseline == null) { seenCheerIds = ids; return }
-        if (AppForeground.isForeground) {
+        val now = System.currentTimeMillis()
+        rollCheerDayIfNeeded(now)
+        list.filter { it.id !in seenCheerIds }.forEach { cheer ->
+            seenCheerIds = seenCheerIds + cheer.id
             // The sender's app limits cheers, but a modified one may not, so the same limit applies
             // here. The slack is for two cheers arriving closer together than they were sent.
-            val now = System.currentTimeMillis()
-            rollCheerDayIfNeeded(now)
-            list.lastOrNull {
-                it.id !in baseline && CheerRateLimit.decide(
-                    lastCheerShownAt, cheersShownToday, it.fromAppId, now + CHEER_ARRIVAL_SLACK_MS
-                ).allowed
-            }?.let { cheer ->
-                lastCheerShownAt[cheer.fromAppId] = now
-                cheersShownToday[cheer.fromAppId] = (cheersShownToday[cheer.fromAppId] ?: 0) + 1
-                incomingCheerFromName = cheer.fromName.ifBlank { cheer.fromAppId }
-            }
+            val decision = CheerRateLimit.decide(
+                lastCheerShownAt, cheersShownToday, cheer.fromAppId, now + CHEER_ARRIVAL_SLACK_MS
+            )
+            AppLogger.log(appContext, LogCategory.NOTIF, "Cheer received from ${buddyShortId(cheer.fromAppId)}: ${decision.reason}")
+            if (!decision.allowed) return@forEach
+            lastCheerShownAt[cheer.fromAppId] = now
+            cheersShownToday[cheer.fromAppId] = (cheersShownToday[cheer.fromAppId] ?: 0) + 1
+            // My own buddy list's name first; the sender-written one only before that list loads.
+            val name = buddies.firstOrNull { it.user.appId == cheer.fromAppId }?.user?.displayName?.ifBlank { null }
+                ?: cheer.fromName.ifBlank { buddyShortId(cheer.fromAppId) }
+            incomingCheerFromName = name
+            BuddyNotifier.notifyCheerReceived(appContext, name)
         }
-        seenCheerIds = baseline + ids
     }
 
     /** Reset the per-day cheer counts when the rolling day window has advanced. */
@@ -854,7 +851,13 @@ class BuddyLinkController(private val appContext: Context) {
         if (decision.allowed) {
             lastCheerSentAt = lastCheerSentAt + (buddyAppId to now)
             cheersSentToday[buddyAppId] = (cheersSentToday[buddyAppId] ?: 0) + 1
-            scope.launch { repo.sendCheer(buddyAppId, fromName) }
+            scope.launch {
+                val result = repo.sendCheer(buddyAppId, fromName)
+                AppLogger.log(
+                    appContext, if (result is BuddyResult.Failure) LogCategory.ERROR else LogCategory.NOTIF,
+                    "Cheer to ${buddyShortId(buddyAppId)}: " + if (result is BuddyResult.Failure) "failed, ${result.reason}" else "sent"
+                )
+            }
         }
         return decision
     }

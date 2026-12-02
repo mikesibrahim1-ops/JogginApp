@@ -751,19 +751,35 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         // Listen to my inbox (mirrors observeLocationRequests). Delete each consumed
         // cheer after emitting so markers don't accumulate; TTL/expireAt is the backstop.
         // Best-effort delete — a failure just re-emits on the next snapshot, which the
-        // controller's seenCheerIds baseline dedupes.
-        val reg = db.collection("cheers").document(me).collection("inbox")
-            .orderBy("at", Query.Direction.ASCENDING)
-            .addSnapshotListener { qs, _ ->
-                val cheers = qs?.documents?.mapNotNull { d ->
-                    val from = d.getString("from") ?: return@mapNotNull null
-                    val at = d.getTimestamp("at")?.toDate()?.time ?: return@mapNotNull null
-                    BuddyCheer(d.id, from, d.getString("fromName").orEmpty(), at)
-                } ?: emptyList()
-                trySend(cheers)
-                qs?.documents?.forEach { it.reference.delete() }
-            }
-        awaitClose { reg.remove() }
+        // controller's seenCheerIds dedupes.
+        var reg: ListenerRegistration? = null
+        var outage = false
+        fun attach() {
+            reg = db.collection("cheers").document(me).collection("inbox")
+                .orderBy("at", Query.Direction.ASCENDING)
+                .addSnapshotListener { qs, e ->
+                    if (e != null) {
+                        // A denied listener is dead for good, so re-attach (see observeBuddies).
+                        if (!outage) {
+                            outage = true
+                            AppLogger.log(appContext, LogCategory.ERROR, "Cheer listener stopped: ${e.code} — will retry")
+                        }
+                        reg?.remove(); reg = null
+                        launch(Dispatchers.Main) { delay(BuddyConstants.LISTENER_RETRY_MS); attach() }
+                        return@addSnapshotListener
+                    }
+                    if (qs?.metadata?.isFromCache == false) outage = false
+                    val cheers = qs?.documents?.mapNotNull { d ->
+                        val from = d.getString("from") ?: return@mapNotNull null
+                        val at = d.getTimestamp("at")?.toDate()?.time ?: return@mapNotNull null
+                        BuddyCheer(d.id, from, d.getString("fromName").orEmpty(), at)
+                    } ?: emptyList()
+                    trySend(cheers)
+                    qs?.documents?.forEach { it.reference.delete() }
+                }
+        }
+        attach()
+        awaitClose { reg?.remove() }
     }
 
     // ── Run together ──────────────────────────────────────────────────────────
