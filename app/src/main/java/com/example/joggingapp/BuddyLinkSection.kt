@@ -21,6 +21,7 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -1036,6 +1039,10 @@ private fun WarningNote(text: String) {
 
 private const val CHEER_SHOWN_MS = 10_000L
 
+private object NormalSpeed : MotionDurationScale {
+    override val scaleFactor = 1f
+}
+
 /** Falls faster and faster, then bounces three times, each lower than the last. */
 private val GravityBounce = Easing { t ->
     val k = 7.5625f
@@ -1061,15 +1068,22 @@ private fun CheerBubble(cheerAt: Long?, onScreenChanged: (Boolean) -> Unit) {
     val size = remember { Animatable(0f) }      // 1 = the large bubble
     val emoji = remember { Animatable(0f) }
     val fade = remember { Animatable(0f) }      // the bubble's opacity
+    val float = remember { Animatable(0f) }     // 0..1, the gentle bobbing
     LaunchedEffect(cheerAt) {
-        if (cheerAt != null) {
-            drop.snapTo(0f); size.snapTo(0.35f); emoji.snapTo(0f); fade.snapTo(1f)
-            drop.animateTo(1f, tween(1100, easing = GravityBounce))
-            size.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow, visibilityThreshold = 0.02f))
-            emoji.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
-        } else if (fade.value > 0f) {
-            launch { size.animateTo(1.35f, tween(220)) }
-            fade.animateTo(0f, tween(220))
+        // Runs at the same speed whatever the phone's animation scale. Off (0) stays off: that is
+        // the accessibility setting, and the finished bubble then simply appears.
+        val off = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+        withContext(if (off) EmptyCoroutineContext else NormalSpeed) {
+            if (cheerAt != null) {
+                drop.snapTo(0f); size.snapTo(0.35f); emoji.snapTo(0f); float.snapTo(0f); fade.snapTo(1f)
+                drop.animateTo(1f, tween(1100, easing = GravityBounce))
+                size.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow, visibilityThreshold = 0.02f))
+                emoji.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
+                if (!off) float.animateTo(1f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse))
+            } else if (fade.value > 0f) {
+                launch { size.animateTo(1.35f, tween(220)) }
+                fade.animateTo(0f, tween(220))
+            }
         }
     }
     Box(
@@ -1080,15 +1094,10 @@ private fun CheerBubble(cheerAt: Long?, onScreenChanged: (Boolean) -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         if (fade.value > 0f) {
-            val float by rememberInfiniteTransition().animateFloat(
-                initialValue = -1f, targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse)
-            )
             Box(
                 modifier = Modifier.size(48.dp)
                     .graphicsLayer {
-                        // Floats only once the emoji is up, so the landing stays crisp.
-                        translationY = (drop.value - 1f) * 70.dp.toPx() + float * emoji.value * 2.dp.toPx()
+                        translationY = (drop.value - 1f) * 70.dp.toPx() - float.value * 4.dp.toPx()
                         scaleX = size.value
                         scaleY = size.value
                         alpha = fade.value
