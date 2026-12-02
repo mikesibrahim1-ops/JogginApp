@@ -626,6 +626,11 @@ fun JogApp(context: Context) {
                 openMedalId = medalId
                 showAchievements = true
             }
+            // Shared to an app (ShareSentReceiver): reload, so the share medal is noticed.
+            if (ShareSentBus.pending != null) {
+                ShareSentBus.pending = null
+                savedRoutes = RouteStorage.loadRoutes(context)
+            }
             delay(500L)
         }
     }
@@ -914,7 +919,6 @@ fun JogApp(context: Context) {
                 }, onClose = { showRouteEditor = false })
             } else if (showSummary && summaryRoute != null) {
                 SummaryScreen(route = summaryRoute!!, history = savedRoutes, steps = summarySteps, activityLabel = activityLabel, onShared = {
-                    summaryRoute?.let { RouteStorage.markShared(context, it.id) }
                     savedRoutes = RouteStorage.loadRoutes(context)
                 }, onDone = {
                     showSummary = false
@@ -1167,7 +1171,7 @@ fun JogApp(context: Context) {
                                                     onEdit = if (route.isManual && trackState == TrackState.IDLE) {
                                                         { editingId = route.id; showRouteEditor = true }
                                                     } else null,
-                                                    onShared = { RouteStorage.markShared(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
+                                                    onShared = { savedRoutes = RouteStorage.loadRoutes(context) }, onDelete = { RouteStorage.deleteRoute(context, route.id); savedRoutes = RouteStorage.loadRoutes(context) }, onTitleChanged = { newTitle -> RouteStorage.updateRouteTitle(context, route.id, newTitle); savedRoutes = RouteStorage.loadRoutes(context) })
                                             }
                                             item { Spacer(Modifier.height(16.dp)) }
                                         }
@@ -2961,7 +2965,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     try {
-                        context.startActivity(Intent.createChooser(intent, "Share run via…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(ShareSentReceiver.chooser(context, intent, "Share run via…", route.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) {}
                 } else {
                     // Fallback: text only if bitmap generation failed
@@ -2970,7 +2974,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
                     try {
-                        context.startActivity(Intent.createChooser(intent, "Share run via…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(ShareSentReceiver.chooser(context, intent, "Share run via…", route.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) {}
                 }
             }
@@ -2984,7 +2988,7 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
         putExtra(Intent.EXTRA_TEXT, text)
     }
     try {
-        context.startActivity(Intent.createChooser(intent, "Share run via…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(ShareSentReceiver.chooser(context, intent, "Share run via…", route.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {}
 }
 

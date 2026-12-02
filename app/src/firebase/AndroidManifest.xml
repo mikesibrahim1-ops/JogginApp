@@ -68,6 +68,10 @@
         <receiver
             android:name=".BuddyInviteActionReceiver"
             android:exported="false" />
+        <!-- Share sheet reports the chosen app: only then is an activity counted as shared. -->
+        <receiver
+            android:name=".ShareSentReceiver"
+            android:exported="false" />
         <!-- Buddy Link push receiver (FCM). Only present in the Firebase-enabled build. -->
         <service
             android:name=".BuddyFirebaseMessagingService"

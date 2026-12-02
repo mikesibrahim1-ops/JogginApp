@@ -64,5 +64,9 @@
         <receiver
             android:name=".BuddyInviteActionReceiver"
             android:exported="false" />
+        <!-- Share sheet reports the chosen app: only then is an activity counted as shared. -->
+        <receiver
+            android:name=".ShareSentReceiver"
+            android:exported="false" />
     </application>
 </manifest>
