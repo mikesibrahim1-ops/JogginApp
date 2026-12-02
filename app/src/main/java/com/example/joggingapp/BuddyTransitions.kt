@@ -18,7 +18,7 @@ object BuddyTransitions {
          *  the triggering link so the controller can pass linkId/fromName to the notifier. */
         data class RequestReceived(val link: BuddyLink) : Event()
         /** A buddy became accepted (appeared in the accepted set). name may be a short id. */
-        data class Accepted(val name: String) : Event()
+        data class Accepted(val appId: String, val name: String) : Event()
         /** A buddy unlinked / vanished from the accepted set. name may be a short id. */
         data class Unlinked(val name: String) : Event()
         /** A buddy transitioned offline->online (started sharing a live fix).
@@ -73,7 +73,7 @@ object BuddyTransitions {
         val events = ArrayList<Event>()
         (newIds - prev).forEach { id ->
             val name = newById[id]?.user?.displayName?.ifBlank { null } ?: shortAppId(id)
-            events.add(Event.Accepted(name))
+            events.add(Event.Accepted(id, name))
         }
         (prev - newIds).forEach { id ->
             val name = prevById[id]?.user?.displayName?.ifBlank { null } ?: shortAppId(id)
