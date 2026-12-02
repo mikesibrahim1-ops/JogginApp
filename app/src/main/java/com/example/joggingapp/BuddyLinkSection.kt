@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -496,7 +497,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                 }
                                 Text(status, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.6f))
                             }
-                            CheerCircle(showCheer) { cheerSpotOnScreen = it }
+                            CheerBubble(cheerAt.takeIf { showCheer }) { cheerSpotOnScreen = it }
                             // Live Cheer (S1): one-tap 💪 encouragement. A separate ≥48dp
                             // target with its own contentDescription, kept distinct from the
                             // name column (tap-to-locate) so neither action steals the other's
@@ -1035,44 +1036,78 @@ private fun WarningNote(text: String) {
 
 private const val CHEER_SHOWN_MS = 10_000L
 
+/** Falls faster and faster, then bounces three times, each lower than the last. */
+private val GravityBounce = Easing { t ->
+    val k = 7.5625f
+    when {
+        t < 1f / 2.75f -> k * t * t
+        t < 2f / 2.75f -> { val u = t - 1.5f / 2.75f; k * u * u + 0.75f }
+        t < 2.5f / 2.75f -> { val u = t - 2.25f / 2.75f; k * u * u + 0.9375f }
+        else -> { val u = t - 2.625f / 2.75f; k * u * u + 0.984375f }
+    }
+}
+
 /**
- * A cheer received from this buddy: a circle that pops in, with a ring pulsing out of it. The spot
- * is always laid out, so nothing jumps and it can report when all of it is on screen: the options
- * pane stays composed while it is closed, so being composed does not mean being seen.
+ * A cheer received from this buddy ([cheerAt], null when there is none to show): a small bubble
+ * drops in and bounces, swells into a larger one, then the emoji pops up inside it. It floats
+ * until the cheer is over, then bursts. The spot is always laid out, so nothing jumps and it can
+ * report when all of it is on screen: the options pane stays composed while it is closed, so
+ * being composed does not mean being seen.
  */
-@OptIn(ExperimentalAnimationApi::class)
 @Composable
-private fun CheerCircle(show: Boolean, onScreenChanged: (Boolean) -> Unit) {
+private fun CheerBubble(cheerAt: Long?, onScreenChanged: (Boolean) -> Unit) {
     val c = JogginTheme.colors
+    val drop = remember { Animatable(0f) }      // 0 = above the card, 1 = landed
+    val size = remember { Animatable(0f) }      // 1 = the large bubble
+    val emoji = remember { Animatable(0f) }
+    val fade = remember { Animatable(0f) }      // the bubble's opacity
+    LaunchedEffect(cheerAt) {
+        if (cheerAt != null) {
+            drop.snapTo(0f); size.snapTo(0.35f); emoji.snapTo(0f); fade.snapTo(1f)
+            drop.animateTo(1f, tween(1100, easing = GravityBounce))
+            size.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow, visibilityThreshold = 0.02f))
+            emoji.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
+        } else if (fade.value > 0f) {
+            launch { size.animateTo(1.35f, tween(220)) }
+            fade.animateTo(0f, tween(220))
+        }
+    }
     Box(
-        modifier = Modifier.size(48.dp).onGloballyPositioned {
+        modifier = Modifier.size(52.dp).onGloballyPositioned {
             val seen = it.boundsInWindow()
             onScreenChanged(seen.width >= it.size.width - 1 && seen.height >= it.size.height - 1)
         },
         contentAlignment = Alignment.Center
     ) {
-        AnimatedVisibility(
-            visible = show,
-            enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) + fadeIn(),
-            exit = scaleOut() + fadeOut()
-        ) {
-            val pulse by rememberInfiniteTransition().animateFloat(
-                initialValue = 0f, targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart)
+        if (fade.value > 0f) {
+            val float by rememberInfiniteTransition().animateFloat(
+                initialValue = -1f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse)
             )
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.size(48.dp)
+                    .graphicsLayer {
+                        // Floats only once the emoji is up, so the landing stays crisp.
+                        translationY = (drop.value - 1f) * 70.dp.toPx() + float * emoji.value * 2.dp.toPx()
+                        scaleX = size.value
+                        scaleY = size.value
+                        alpha = fade.value
+                    }
+                    .clip(CircleShape)
+                    .background(c.onSecondary.copy(alpha = 0.30f))
+                    .border(BorderStroke(2.dp, c.onSecondary.copy(alpha = 0.9f)), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                // The shine that makes it read as a bubble.
                 Box(
-                    Modifier.size(48.dp)
-                        .graphicsLayer {
-                            scaleX = 0.7f + 0.3f * pulse
-                            scaleY = scaleX
-                            alpha = 1f - pulse
-                        }
-                        .border(BorderStroke(3.dp, c.onSecondary), CircleShape)
+                    Modifier.align(Alignment.TopStart).padding(start = 11.dp, top = 8.dp).size(9.dp, 6.dp)
+                        .clip(CircleShape).background(c.onSecondary.copy(alpha = 0.9f))
                 )
-                Box(Modifier.size(36.dp).clip(CircleShape).background(c.onSecondary), contentAlignment = Alignment.Center) {
-                    Text("👏", fontSize = 18.sp)
-                }
+                Text("👏", fontSize = 22.sp, modifier = Modifier.graphicsLayer {
+                    scaleX = emoji.value
+                    scaleY = emoji.value
+                    alpha = emoji.value.coerceIn(0f, 1f)
+                })
             }
         }
     }
