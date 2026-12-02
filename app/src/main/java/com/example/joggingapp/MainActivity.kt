@@ -2203,6 +2203,11 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
                 )
                 Text("✏️", fontSize = 16.sp, modifier = Modifier.clickable { nameInput = userName; editingName = true })
             }
+            val memberSince = BuddyLinkController.get(context).memberSince
+            if (memberSince > 0L) {
+                Spacer(Modifier.height(4.dp))
+                Text(S.buddyMemberSince(formatMemberDate(memberSince)), fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.7f))
+            }
         }
     }
 }

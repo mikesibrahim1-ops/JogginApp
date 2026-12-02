@@ -491,10 +491,6 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                     .padding(vertical = 8.dp)
                             ) {
                                 Text(name, fontSize = 15.sp, color = c.onSecondary, fontWeight = FontWeight.Bold)
-                                if (view.user.createdAt > 0L) {
-                                    Text(S.buddyMemberSince(formatMemberDate(view.user.createdAt)),
-                                        fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.6f))
-                                }
                                 val status = when {
                                     isLive -> S.buddyStatusSharing
                                     view.link?.state == BuddyLinkState.PENDING -> S.buddyStatusPending
@@ -523,10 +519,16 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                     .semantics { contentDescription = S.buddyCheerDesc(name) },
                                 contentAlignment = Alignment.Center
                             ) { Text("💪", fontSize = 20.sp) }
-                            // Primary actions: Remove (unlink) + Block, both confirmed. Solid
-                            // c.error pills (like the share Stop pill) — red TEXT on the pane
-                            // colour was hard to read.
-                            Spacer(Modifier.width(6.dp))
+                        }
+                        // Report, Remove (unlink) and Block share a line, so the name has room above. The
+                        // solid c.error pills are there because red TEXT on the pane colour was hard to read.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            ReportBlockLinks(UserRef(view.user.appId, name), onBlock = null,
+                                onReport = { reporting = UserRef(view.user.appId, name) })
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 view.link?.let { link ->
                                     DangerPill(S.buddyRemove, S.buddyActionDesc(S.buddyRemove, name)) { confirmRemove = link }
@@ -534,8 +536,6 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                 DangerPill(S.buddyBlock, S.buddyActionDesc(S.buddyBlock, name)) { confirmBlock = UserRef(view.user.appId, name) }
                             }
                         }
-                        ReportBlockLinks(UserRef(view.user.appId, name), onBlock = null,
-                            onReport = { reporting = UserRef(view.user.appId, name) })
                         // The two-way sharing switch for this buddy, with where it stands.
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
