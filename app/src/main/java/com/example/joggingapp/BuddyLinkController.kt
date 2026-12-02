@@ -521,9 +521,13 @@ class BuddyLinkController(private val appContext: Context) {
     // start a second ticker.
     private var livenessTickJob: Job? = null
 
+    /** When my account was created, for "Member since" in my profile. 0 while unknown or off. */
+    var memberSince by mutableStateOf(0L); private set
+
     private fun beginObserving() {
         if (observing) return   // already attached — avoid duplicate listeners/diffs
         observing = true
+        observeJobs += scope.launch { memberSince = repo.myMemberSince() }
         observeJobs += repo.observeAvailability().onEach { backendAvailable = it }.launchIn(scope)
         observeJobs += repo.observeBuddies().onEach {
             detectBuddyTransitions(it)
@@ -701,6 +705,7 @@ class BuddyLinkController(private val appContext: Context) {
         observeJobs.forEach { it.cancel() }; observeJobs.clear(); observing = false
         livenessTickJob?.cancel(); livenessTickJob = null
         gpsPollJob?.cancel(); gpsPollJob = null; gpsOffStreak = 0
+        memberSince = 0L
         // Clear observed lists so the UI doesn't show stale buddies while off.
         buddies = emptyList(); pending = emptyList(); watchers = emptyList()
         trailJob?.cancel(); trailJob = null; trailBuddyId = null; buddyTrail = emptyList()

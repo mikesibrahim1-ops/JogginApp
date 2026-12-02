@@ -822,6 +822,11 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
 
     // ── Live-tracking share link for non-app users (S2) ──────────────────────────
 
+    override suspend fun myMemberSince(): Long = runCatching {
+        val me = myAppId ?: return 0L
+        db.collection("users").document(me).get().await().getTimestamp("createdAt")?.toDate()?.time
+    }.getOrNull() ?: 0L
+
     override suspend fun setMyPhoto(jpegBase64: String?): BuddyResult<Unit> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val ref = db.collection("users").document(me).collection("shared").document("photo")
