@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -423,31 +428,24 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                 // at most one accepted buddy). If v1 ever becomes multi-buddy, move this
                 // into the row keyed by view.user.appId.
                 var locateMsg by remember { mutableStateOf<String?>(null) }
-                // Transient line for the Live Cheer (S1) send result, same single-line
-                // treatment as `locateMsg` (valid under the v1 1:1 invariant noted above).
-                var cheerMsg by remember { mutableStateOf<String?>(null) }
-                // Incoming cheer, shown in-app while foregrounded and auto-cleared. The
-                // controller holds only the sender NAME; the string is formatted here so
-                // all localized text stays in the UI layer (like `locateMsg`).
-                controller.incomingCheerFromName?.let { fromName ->
-                    Text(
-                        S.buddyCheerReceived(fromName),
-                        fontSize = 12.sp, color = c.onSecondary, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                }
-                LaunchedEffect(controller.incomingCheerFromName) {
-                    if (controller.incomingCheerFromName != null) {
-                        kotlinx.coroutines.delay(4000)
-                        controller.consumeCheer()
-                    }
-                }
+                // The result of the last cheer I sent, shown in that buddy's card (App ID → text).
+                var cheerMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
                 controller.activeBuddies.forEach { view ->
                     // Reads the controller's 3s livenessTick (inside isBuddyLive) so this
                     // row re-evaluates time-based liveness reactively — the list now
                     // refreshes within ~3s of a buddy going live, no swipe/restart.
                     val isLive = controller.isBuddyLive(view)
                     val name = view.user.displayName.ifBlank { shortId(view.user.appId) }
+                    // A cheer from this buddy stays for 10 seconds, counted from when the card is on screen.
+                    val cheerAt = controller.cheersToShow[view.user.appId]
+                    var cheerSpotOnScreen by remember(view.user.appId) { mutableStateOf(false) }
+                    val showCheer = cheerAt != null && cheerSpotOnScreen
+                    LaunchedEffect(view.user.appId, cheerAt, cheerSpotOnScreen) {
+                        if (cheerAt != null && cheerSpotOnScreen) {
+                            delay(CHEER_SHOWN_MS)
+                            controller.cheerShown(view.user.appId, cheerAt)
+                        }
+                    }
                     // Each buddy is its own bordered card, so it is clear whose buttons are whose.
                     val cardShape = RoundedCornerShape(12.dp)
                     Column(
@@ -498,6 +496,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                 }
                                 Text(status, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.6f))
                             }
+                            CheerCircle(showCheer) { cheerSpotOnScreen = it }
                             // Live Cheer (S1): one-tap 💪 encouragement. A separate ≥48dp
                             // target with its own contentDescription, kept distinct from the
                             // name column (tap-to-locate) so neither action steals the other's
@@ -508,7 +507,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                     .background(c.primary.copy(alpha = 0.15f))
                                     .clickable {
                                         val decision = controller.sendCheer(view.user.appId, name)
-                                        cheerMsg = when (decision.reason) {
+                                        cheerMsg = view.user.appId to when (decision.reason) {
                                             CheerRateLimit.Reason.OK -> S.buddyCheerSent(name)
                                             CheerRateLimit.Reason.COOLDOWN -> S.buddyCheerCooldown
                                             CheerRateLimit.Reason.DAILY_CAP -> S.buddyCheerDailyCap
@@ -519,6 +518,13 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                     .semantics { contentDescription = S.buddyCheerDesc(name) },
                                 contentAlignment = Alignment.Center
                             ) { Text("💪", fontSize = 20.sp) }
+                        }
+                        AnimatedVisibility(showCheer) {
+                            Text(S.buddyCheerReceived(name), fontSize = 13.sp, color = c.onSecondary,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                        cheerMsg?.takeIf { it.first == view.user.appId }?.let { (_, msg) ->
+                            Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
                         }
                         // Report, Remove (unlink) and Block share a line, so the name has room above. The
                         // solid c.error pills are there because red TEXT on the pane colour was hard to read.
@@ -607,11 +613,6 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                 // treatment as `codeMsg`). Valid as a single line only under the v1 1:1
                 // invariant noted where `locateMsg` is declared above.
                 locateMsg?.let { msg ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
-                }
-                // Live Cheer (S1) send-result line, same small treatment as `locateMsg`.
-                cheerMsg?.let { msg ->
                     Spacer(Modifier.height(8.dp))
                     Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
                 }
@@ -1029,6 +1030,51 @@ private fun WarningNote(text: String) {
     ) {
         Text("⚠️", fontSize = 13.sp)
         Text(text, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+    }
+}
+
+private const val CHEER_SHOWN_MS = 10_000L
+
+/**
+ * A cheer received from this buddy: a circle that pops in, with a ring pulsing out of it. The spot
+ * is always laid out, so nothing jumps and it can report when all of it is on screen: the options
+ * pane stays composed while it is closed, so being composed does not mean being seen.
+ */
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+private fun CheerCircle(show: Boolean, onScreenChanged: (Boolean) -> Unit) {
+    val c = JogginTheme.colors
+    Box(
+        modifier = Modifier.size(48.dp).onGloballyPositioned {
+            val seen = it.boundsInWindow()
+            onScreenChanged(seen.width >= it.size.width - 1 && seen.height >= it.size.height - 1)
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedVisibility(
+            visible = show,
+            enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) + fadeIn(),
+            exit = scaleOut() + fadeOut()
+        ) {
+            val pulse by rememberInfiniteTransition().animateFloat(
+                initialValue = 0f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart)
+            )
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(48.dp)
+                        .graphicsLayer {
+                            scaleX = 0.7f + 0.3f * pulse
+                            scaleY = scaleX
+                            alpha = 1f - pulse
+                        }
+                        .border(BorderStroke(3.dp, c.onSecondary), CircleShape)
+                )
+                Box(Modifier.size(36.dp).clip(CircleShape).background(c.onSecondary), contentAlignment = Alignment.Center) {
+                    Text("👏", fontSize = 18.sp)
+                }
+            }
+        }
     }
 }
 

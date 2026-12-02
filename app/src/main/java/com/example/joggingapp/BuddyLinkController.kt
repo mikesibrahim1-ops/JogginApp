@@ -726,7 +726,7 @@ class BuddyLinkController(private val appContext: Context) {
         lastOnDemandRequestAt = emptyMap()
         // Live Cheer (S1) state reset alongside the rest.
         lastCheerSentAt = emptyMap(); cheersSentToday.clear(); cheerDayStart = 0L
-        incomingCheerFromName = null; seenCheerIds = emptySet()
+        saveCheersToShow(emptyMap()); seenCheerIds = emptySet()
         resetRunTogether()
         showHistory = false
         applySharingState()   // sharing is now false -> stops the broadcast service
@@ -784,14 +784,27 @@ class BuddyLinkController(private val appContext: Context) {
     // ── Live Cheer (S1) ─────────────────────────────────────────────────────────
 
     /**
-     * The sender name of the most recent incoming cheer to surface in-app (transient),
-     * or null when there's nothing to show. Holds a NAME (no localized text) — the UI
-     * formats `S.buddyCheerReceived(name)`, keeping string lookup in the UI layer like
-     * `locateMsg`. Set only while foregrounded; the FCM push path covers background.
+     * Cheers not yet seen in the buddy list: sender's App ID → when it arrived. Kept in prefs, as
+     * the app may be closed between the notification and the user opening the list.
      */
-    var incomingCheerFromName by mutableStateOf<String?>(null); private set
-    /** Clears the transient incoming-cheer line after the UI has shown it. */
-    fun consumeCheer() { incomingCheerFromName = null }
+    var cheersToShow by mutableStateOf(loadCheersToShow()); private set
+
+    /** The buddy card has shown this cheer. A newer one from the same buddy stays. */
+    fun cheerShown(appId: String, at: Long) {
+        if (cheersToShow[appId] == at) saveCheersToShow(cheersToShow - appId)
+    }
+
+    private fun saveCheersToShow(cheers: Map<String, Long>) {
+        cheersToShow = cheers
+        prefs.edit().putStringSet(KEY_CHEERS_TO_SHOW, cheers.map { "${it.key}@${it.value}" }.toSet()).apply()
+    }
+
+    private fun loadCheersToShow(): Map<String, Long> =
+        prefs.getStringSet(KEY_CHEERS_TO_SHOW, null).orEmpty().mapNotNull { entry ->
+            val at = entry.substringAfterLast('@').toLongOrNull() ?: return@mapNotNull null
+            if (System.currentTimeMillis() - at > BuddyConstants.CHEER_RETENTION_MS) null
+            else entry.substringBeforeLast('@') to at
+        }.toMap()
 
     // Per-buddy timestamp of the last cheer SENT, feeding the pure CheerRateLimit
     // cooldown. Compose state so the UI can reflect a rate-limited hint.
@@ -808,7 +821,7 @@ class BuddyLinkController(private val appContext: Context) {
     private val cheersShownToday = HashMap<String, Int>()
 
     /**
-     * Show each new cheer as a notification, plus the line in the buddy list. There is no push
+     * Show each new cheer as a notification, plus a circle in their buddy card. There is no push
      * function, so this is the only place a cheer is shown, whether or not the app is on screen.
      * Cheers sent while the app was closed arrive in the first emission and are shown too.
      */
@@ -829,7 +842,7 @@ class BuddyLinkController(private val appContext: Context) {
             // My own buddy list's name first; the sender-written one only before that list loads.
             val name = buddies.firstOrNull { it.user.appId == cheer.fromAppId }?.user?.displayName?.ifBlank { null }
                 ?: cheer.fromName.ifBlank { buddyShortId(cheer.fromAppId) }
-            incomingCheerFromName = name
+            saveCheersToShow(cheersToShow + (cheer.fromAppId to now))
             BuddyNotifier.notifyCheerReceived(appContext, name)
         }
     }
@@ -1284,6 +1297,7 @@ class BuddyLinkController(private val appContext: Context) {
         private const val KEY_SHOW_PHOTO = "buddy_show_photo"
         /** When each requester last raised an alert (see BuddyTransitions.recordRequestAlert). */
         private const val KEY_REQUEST_ALERTS = "buddy_request_alerts"
+        private const val KEY_CHEERS_TO_SHOW = "buddy_cheers_to_show"
         private const val CHEER_ARRIVAL_SLACK_MS = 5_000L
         // Interval for the Compose-observable liveness tick. 3s keeps the perceived
         // latency for a buddy appearing low while costing only in-memory re-reads.
