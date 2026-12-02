@@ -799,6 +799,10 @@ class BuddyLinkController(private val appContext: Context) {
     // like prevOnlineIds) so only genuinely new cheers raise an in-app alert.
     private var seenCheerIds: Set<String>? = null
 
+    // Cheers shown per sender, for the limit on incoming ones.
+    private val lastCheerShownAt = HashMap<String, Long>()
+    private val cheersShownToday = HashMap<String, Int>()
+
     /**
      * Handle an [observeCheers] emission. On the first emission just set the baseline
      * (silent — a batch already present on attach must not alert). On later emissions,
@@ -811,7 +815,17 @@ class BuddyLinkController(private val appContext: Context) {
         val baseline = seenCheerIds
         if (baseline == null) { seenCheerIds = ids; return }
         if (AppForeground.isForeground) {
-            list.lastOrNull { it.id !in baseline }?.let { cheer ->
+            // The sender's app limits cheers, but a modified one may not, so the same limit applies
+            // here. The slack is for two cheers arriving closer together than they were sent.
+            val now = System.currentTimeMillis()
+            rollCheerDayIfNeeded(now)
+            list.lastOrNull {
+                it.id !in baseline && CheerRateLimit.decide(
+                    lastCheerShownAt, cheersShownToday, it.fromAppId, now + CHEER_ARRIVAL_SLACK_MS
+                ).allowed
+            }?.let { cheer ->
+                lastCheerShownAt[cheer.fromAppId] = now
+                cheersShownToday[cheer.fromAppId] = (cheersShownToday[cheer.fromAppId] ?: 0) + 1
                 incomingCheerFromName = cheer.fromName.ifBlank { cheer.fromAppId }
             }
         }
@@ -823,6 +837,7 @@ class BuddyLinkController(private val appContext: Context) {
         if (now - cheerDayStart >= BuddyConstants.CHEER_RETENTION_MS) {
             cheerDayStart = now
             cheersSentToday.clear()
+            cheersShownToday.clear()
         }
     }
 
@@ -1261,6 +1276,7 @@ class BuddyLinkController(private val appContext: Context) {
         private const val KEY_SHOW_PHOTO = "buddy_show_photo"
         /** When each requester last raised an alert (see BuddyTransitions.recordRequestAlert). */
         private const val KEY_REQUEST_ALERTS = "buddy_request_alerts"
+        private const val CHEER_ARRIVAL_SLACK_MS = 5_000L
         // Interval for the Compose-observable liveness tick. 3s keeps the perceived
         // latency for a buddy appearing low while costing only in-memory re-reads.
         private const val LIVENESS_TICK_MS = 3000L
