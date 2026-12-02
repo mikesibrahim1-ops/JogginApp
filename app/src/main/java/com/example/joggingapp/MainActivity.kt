@@ -1524,13 +1524,16 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
             var fullMap by androidx.compose.runtime.saveable.rememberSaveable(route.id) { mutableStateOf(false) }
             // The spot picked on the height graph below, marked on this map.
             var scrubAt by remember(route.id) { mutableStateOf<ProfilePoint?>(null) }
+            // Pinch to zoom the card's map; a tap still opens it full screen.
+            val zoomState = remember(route.id) { ZoomState() }
             if (fullMap) FullScreenRouteMap(route) { fullMap = false }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(180.dp)
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .then(if (hasGpsData) Modifier.pinchZoom(zoomState) else Modifier)
                 .clickable(enabled = hasGpsData) { fullMap = true }) {
                 if (hasGpsData) {
                     // Instant placeholder — pure Canvas line, no I/O.
-                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize(), buddyPoints = route.buddyPoints)
+                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize().zoomed(zoomState), buddyPoints = route.buddyPoints)
                     // Target bitmap size = this box in pixels (sized to the card: no OOM).
                     val density = LocalDensity.current
                     val widthPx = with(density) { maxWidth.roundToPx() }
@@ -1557,10 +1560,11 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().zoomed(zoomState)
                         )
                     }
-                    // The spot picked on the height graph, as a dot on the picture.
+                    // The spot picked on the height graph, as a dot on the picture. Drawn
+                    // outside the zoom so the line and dot keep their size when zoomed in.
                     val frame = mapBitmap?.let { RouteSnapshotCache.frame(key) }
                     val spot = scrubAt?.takeIf { !it.lat.isNaN() && !it.lon.isNaN() }
                     if (frame != null && spot != null) {
@@ -1573,13 +1577,13 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                             var last: ProfilePoint? = null
                             for (p in profile) {
                                 if (p.km > spot.km) break
-                                val (x, y) = frame.toPx(p.lat, p.lon)
+                                val (x, y) = frame.toPx(p.lat, p.lon).let { (a, b) -> zoomState.toScreen(a, b, size.width, size.height) }
                                 // Distance stands still across a pause break: don't join it.
                                 val gap = last != null && p.km == last.km && (p.lat != last.lat || p.lon != last.lon)
                                 if (!started || gap) done.moveTo(x, y) else done.lineTo(x, y)
                                 started = true; last = p
                             }
-                            val (px, py) = frame.toPx(spot.lat, spot.lon)
+                            val (px, py) = frame.toPx(spot.lat, spot.lon).let { (a, b) -> zoomState.toScreen(a, b, size.width, size.height) }
                             if (started) done.lineTo(px, py)
                             val cap = androidx.compose.ui.graphics.StrokeCap.Round
                             val join = androidx.compose.ui.graphics.StrokeJoin.Round
