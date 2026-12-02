@@ -50,6 +50,8 @@ object BuddyNotifier {
     /** Intent extra carrying the appId of the buddy to focus on the map when a
      *  "buddy online" notification is tapped. Read by MainActivity.handleIntent. */
     const val EXTRA_FOCUS_BUDDY_ID = "com.example.joggingapp.extra.FOCUS_BUDDY_ID"
+    /** The medal a "medal unlocked" notification opens (handled in MainActivity). */
+    const val EXTRA_ACHIEVEMENT_ID = "com.example.joggingapp.extra.ACHIEVEMENT_ID"
     const val EXTRA_ACCEPT_LINK_ID = "com.example.joggingapp.extra.ACCEPT_LINK_ID"
 
     /**
@@ -187,7 +189,8 @@ object BuddyNotifier {
         post(
             context, id,
             s.achievementNotifTitle, s.achievementNotifBody(achievementName),
-            channelId = createAchievementChannel(context)
+            channelId = createAchievementChannel(context),
+            achievementId = achievementId
         )
     }
 
@@ -197,12 +200,14 @@ object BuddyNotifier {
         context: Context, id: Int, title: String, body: String,
         channelId: String = createChannel(context), lowKey: Boolean = false,
         actions: List<NotificationCompat.Action> = emptyList(),
-        focusBuddyId: String? = null
+        focusBuddyId: String? = null,
+        achievementId: String? = null
     ) {
         if (!hasNotificationPermission(context)) return
         val openApp = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (focusBuddyId != null) putExtra(EXTRA_FOCUS_BUDDY_ID, focusBuddyId)
+            if (achievementId != null) putExtra(EXTRA_ACHIEVEMENT_ID, achievementId)
         }
         val pending = PendingIntent.getActivity(
             context, id, openApp,
