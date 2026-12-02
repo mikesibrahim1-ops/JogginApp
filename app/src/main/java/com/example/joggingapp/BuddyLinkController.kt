@@ -575,13 +575,21 @@ class BuddyLinkController(private val appContext: Context) {
      */
     private fun detectPendingTransitions(newPending: List<BuddyLink>) {
         BuddyTransitions.pendingEvents(prevPendingCounts, newPending).forEach { ev ->
-            if (ev is BuddyTransitions.Event.RequestReceived) {
+            if (ev is BuddyTransitions.Event.RequestReceived && mayAlertRequest(ev.link.linkId)) {
                 BuddyNotifier.notifyRequestReceived(
                     appContext, linkId = ev.link.linkId, fromName = ev.link.fromName
                 )
             }
         }
         prevPendingCounts = BuddyTransitions.pendingSnapshot(newPending)
+    }
+
+    private fun mayAlertRequest(linkId: String): Boolean {
+        val log = prefs.getStringSet(KEY_REQUEST_ALERTS, null).orEmpty()
+        val updated = BuddyTransitions.recordRequestAlert(log, linkId, System.currentTimeMillis())
+            ?: return false
+        prefs.edit().putStringSet(KEY_REQUEST_ALERTS, updated).apply()
+        return true
     }
 
     /**
@@ -1232,7 +1240,7 @@ class BuddyLinkController(private val appContext: Context) {
         BuddyIdentity.reset(appContext)
         // Fresh identity -> fresh account state: reset the share mode to the default
         // (design §3). This is the ONE place the mode resets; disable() must not.
-        prefs.edit().remove(BuddyConstants.PREFS_SHARE_MODE_KEY).apply()
+        prefs.edit().remove(BuddyConstants.PREFS_SHARE_MODE_KEY).remove(KEY_REQUEST_ALERTS).apply()
         shareMode = BuddyShareMode.DEFAULT
         appId = null
     }
@@ -1251,6 +1259,8 @@ class BuddyLinkController(private val appContext: Context) {
     companion object {
         private const val KEY_ENABLED = "buddy_enabled"
         private const val KEY_SHOW_PHOTO = "buddy_show_photo"
+        /** When each requester last raised an alert (see BuddyTransitions.recordRequestAlert). */
+        private const val KEY_REQUEST_ALERTS = "buddy_request_alerts"
         // Interval for the Compose-observable liveness tick. 3s keeps the perceived
         // latency for a buddy appearing low while costing only in-memory re-reads.
         private const val LIVENESS_TICK_MS = 3000L
