@@ -588,7 +588,12 @@ class BuddyLinkController(private val appContext: Context) {
     private fun detectBuddyTransitions(newBuddies: List<BuddyView>) {
         BuddyTransitions.buddyEvents(prevBuddyIds, newBuddies, prevBuddies = buddies).forEach { ev ->
             when (ev) {
-                is BuddyTransitions.Event.Accepted -> BuddyNotifier.notifyRequestAccepted(appContext, ev.name)
+                is BuddyTransitions.Event.Accepted -> scope.launch {
+                    // Their name loads just after the link does, so give it a moment.
+                    delay(NEW_BUDDY_NAME_WAIT_MS)
+                    val view = buddies.firstOrNull { it.user.appId == ev.appId } ?: return@launch
+                    BuddyNotifier.notifyRequestAccepted(appContext, view.user.displayName.ifBlank { ev.name })
+                }
                 is BuddyTransitions.Event.Unlinked -> BuddyNotifier.notifyUnlinked(appContext, ev.name)
                 else -> {}
             }
@@ -1231,6 +1236,7 @@ class BuddyLinkController(private val appContext: Context) {
     companion object {
         private const val KEY_ENABLED = "buddy_enabled"
         private const val KEY_SHOW_PHOTO = "buddy_show_photo"
+        private const val NEW_BUDDY_NAME_WAIT_MS = 3_000L
         // Interval for the Compose-observable liveness tick. 3s keeps the perceived
         // latency for a buddy appearing low while costing only in-memory re-reads.
         private const val LIVENESS_TICK_MS = 3000L

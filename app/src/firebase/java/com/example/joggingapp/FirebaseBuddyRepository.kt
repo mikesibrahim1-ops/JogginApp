@@ -425,8 +425,13 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         val locRegs = HashMap<String, ListenerRegistration>()
         // Buddies with both switches on, confirmed by the server.
         val visible = HashSet<String>()
+        // Links arrive through two listeners. Nothing is emitted until both have reported, or the
+        // second one's buddies would look newly added (and be announced) on every start.
+        var aReported = false
+        var bReported = false
 
         fun emit() {
+            if (!aReported || !bReported) return
             val views = links.values.map { link ->
                 val other = if (link.a == me) link.b else link.a
                 val mine = if (link.a == me) link.shareA else link.shareB
@@ -521,8 +526,8 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
             }
             emit()
         }
-        val la = regA.addSnapshotListener(MetadataChanges.INCLUDE) { qs, _ -> onLinks(qs) }
-        val lb = regB.addSnapshotListener(MetadataChanges.INCLUDE) { qs, _ -> onLinks(qs) }
+        val la = regA.addSnapshotListener(MetadataChanges.INCLUDE) { qs, _ -> aReported = true; onLinks(qs) }
+        val lb = regB.addSnapshotListener(MetadataChanges.INCLUDE) { qs, _ -> bReported = true; onLinks(qs) }
 
         awaitClose {
             la.remove(); lb.remove()

@@ -93,7 +93,7 @@ class BuddyTransitionsTest {
             newBuddies = listOf(buddy("id1", name = "Alice"))
         )
         assertEquals(1, events.size)
-        assertEquals(BuddyTransitions.Event.Accepted("Alice"), events[0])
+        assertEquals(BuddyTransitions.Event.Accepted("id1", "Alice"), events[0])
     }
 
     @Test
