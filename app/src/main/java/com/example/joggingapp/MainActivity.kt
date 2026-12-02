@@ -1522,13 +1522,18 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
             // decode work on the main thread during scroll (see RouteSnapshotCache).
             // Tapping it opens the one live, free-moving map, full screen.
             var fullMap by androidx.compose.runtime.saveable.rememberSaveable(route.id) { mutableStateOf(false) }
+            // The spot picked on the height graph below, marked on this map.
+            var scrubAt by remember(route.id) { mutableStateOf<ProfilePoint?>(null) }
+            // Pinch to zoom the card's map; a tap still opens it full screen.
+            val zoomState = remember(route.id) { ZoomState() }
             if (fullMap) FullScreenRouteMap(route) { fullMap = false }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(180.dp)
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .then(if (hasGpsData) Modifier.pinchZoom(zoomState) else Modifier)
                 .clickable(enabled = hasGpsData) { fullMap = true }) {
                 if (hasGpsData) {
                     // Instant placeholder — pure Canvas line, no I/O.
-                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize(), buddyPoints = route.buddyPoints)
+                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize().zoomed(zoomState), buddyPoints = route.buddyPoints)
                     // Target bitmap size = this box in pixels (sized to the card: no OOM).
                     val density = LocalDensity.current
                     val widthPx = with(density) { maxWidth.roundToPx() }
@@ -1555,8 +1560,38 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().zoomed(zoomState)
                         )
+                    }
+                    // The spot picked on the height graph, as a dot on the picture. Drawn
+                    // outside the zoom so the line and dot keep their size when zoomed in.
+                    val frame = mapBitmap?.let { RouteSnapshotCache.frame(key) }
+                    val spot = scrubAt?.takeIf { !it.lat.isNaN() && !it.lon.isNaN() }
+                    if (frame != null && spot != null) {
+                        val dotColor = c.highlight
+                        val profile = remember(route.points) { elevationProfile(route.points) }
+                        Canvas(Modifier.fillMaxSize()) {
+                            // The route covered so far, so an overlapping route shows which pass.
+                            val done = androidx.compose.ui.graphics.Path()
+                            var started = false
+                            var last: ProfilePoint? = null
+                            for (p in profile) {
+                                if (p.km > spot.km) break
+                                val (x, y) = frame.toPx(p.lat, p.lon).let { (a, b) -> zoomState.toScreen(a, b, size.width, size.height) }
+                                // Distance stands still across a pause break: don't join it.
+                                val gap = last != null && p.km == last.km && (p.lat != last.lat || p.lon != last.lon)
+                                if (!started || gap) done.moveTo(x, y) else done.lineTo(x, y)
+                                started = true; last = p
+                            }
+                            val (px, py) = frame.toPx(spot.lat, spot.lon).let { (a, b) -> zoomState.toScreen(a, b, size.width, size.height) }
+                            if (started) done.lineTo(px, py)
+                            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            val join = androidx.compose.ui.graphics.StrokeJoin.Round
+                            drawPath(done, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(), cap = cap, join = join))
+                            drawPath(done, dotColor, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = cap, join = join))
+                            drawCircle(Color.White, radius = 9.dp.toPx(), center = Offset(px, py))
+                            drawCircle(dotColor, radius = 6.dp.toPx(), center = Offset(px, py))
+                        }
                     }
                 } else {
                     Box(modifier = Modifier.fillMaxSize().background(c.surface),
@@ -1603,7 +1638,14 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                // Tapping the stats opens the height graph, when the activity has one.
+                val hasGraph = remember(route.id, route.points) {
+                    !route.isManual && route.elevGain != null && elevationProfile(route.points).isNotEmpty()
+                }
+                var showGraph by remember(route.id) { mutableStateOf(false) }
+                Row(modifier = Modifier.fillMaxWidth()
+                        .clickable(enabled = hasGraph) { showGraph = !showGraph; scrubAt = null },
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
                     MiniStat("⏱", approx + fmtDuration(dur), S.duration)
                     MiniStat("📍", if (hasGpsData) approx + String.format("%.2f", distKm) else S.na, S.km)
                     if (!route.isManual) {
@@ -1618,8 +1660,14 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 }
                 if (route.elevGain != null) {
                     Spacer(Modifier.height(6.dp))
-                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres),
-                        fontSize = 11.sp, color = c.textSecondary)
+                    Text(String.format("↘ %s %.0f %s", S.descent, route.elevLoss ?: 0f, S.unitMetres) +
+                            if (hasGraph) "   ⛰ ${if (showGraph) "▴" else "▾"}" else "",
+                        fontSize = 11.sp, color = c.textSecondary,
+                        modifier = Modifier.clickable(enabled = hasGraph) { showGraph = !showGraph; scrubAt = null })
+                }
+                if (showGraph) {
+                    Spacer(Modifier.height(10.dp))
+                    ElevationGraph(route.points, flat = true) { scrubAt = it }
                 }
                 Spacer(Modifier.height(12.dp)); Divider(color = c.divider); Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

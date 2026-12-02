@@ -28,9 +28,13 @@ object RouteSnapshotCache {
     private const val LRU_MAX_ENTRIES = 64
     private const val DISK_CACHE_DIR = "route_snapshots"
     private const val JPEG_QUALITY = 85
-    private const val VERSION = "v2"   // v2: no line across a pause
+    private const val VERSION = "v3"   // v2: no line across a pause; v3: frame file for the scrub dot
 
     private val memCache = LruCache<String, Bitmap>(LRU_MAX_ENTRIES)
+    private val frames = LruCache<String, SnapshotFrame>(LRU_MAX_ENTRIES)
+
+    /** Where places fall on the image for [key], once it has been loaded or made. */
+    fun frame(key: String): SnapshotFrame? = frames.get(key)
 
     /**
      * Stable cache key: route id + target pixel size + route-line colour + schema version.
@@ -73,6 +77,7 @@ object RouteSnapshotCache {
             if (file.exists()) {
                 val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
                 if (decoded != null) {
+                    readFrame(file)?.let { frames.put(key, it) }
                     memCache.put(key, decoded)
                     return@withContext decoded
                 }
@@ -84,9 +89,11 @@ object RouteSnapshotCache {
             val generated = RouteMapSnapshot.generate(context, route, widthPx, heightPx, routeColorArgb)
                 ?: return@withContext null
 
-            writeDisk(file, generated)
-            memCache.put(key, generated)
-            generated
+            writeDisk(file, generated.bitmap)
+            runCatching { frameFile(file).writeText(generated.frame.encode()) }
+            frames.put(key, generated.frame)
+            memCache.put(key, generated.bitmap)
+            generated.bitmap
         }
     }
 
@@ -95,6 +102,11 @@ object RouteSnapshotCache {
         if (!dir.exists()) dir.mkdirs()
         return File(dir, "$key.jpg")
     }
+
+    private fun frameFile(image: File) = File(image.parentFile, image.nameWithoutExtension + ".frame")
+
+    private fun readFrame(image: File): SnapshotFrame? =
+        runCatching { SnapshotFrame.decode(frameFile(image).readText()) }.getOrNull()
 
     private fun writeDisk(file: File, bitmap: Bitmap) {
         runCatching {
