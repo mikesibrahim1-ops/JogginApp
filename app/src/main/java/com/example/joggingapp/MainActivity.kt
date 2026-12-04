@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.VerticalPager
@@ -502,7 +503,8 @@ fun JogApp(context: Context) {
             val blend = if (usedActivityModes.isNotEmpty()) usedActivityModes.distinct() else listOf(activityMode)
             val now = System.currentTimeMillis()
             // Run together: keep the buddy's route with this activity (V1.71).
-            val partner = BuddyLinkController.get(context).runPartnerRouteForSave()
+            val partnerCtrl = BuddyLinkController.get(context)
+            val partner = partnerCtrl.runPartnerRouteForSave()
             // From `path`, which still has the pause breaks that realPoints drops.
             val elevation = elevationTotals(path)
             val route = SavedRoute(id = now.toString(), points = realPoints,
@@ -510,6 +512,7 @@ fun JogApp(context: Context) {
                 maxSpeed = maxSpeedMs, calories = met * 70f * dh, timestamp = now,
                 activityType = activityMode, steps = stepCount, activityTypes = blend,
                 buddyPoints = partner?.second, buddyName = partner?.first,
+                partnerAppId = partner?.let { partnerCtrl.runPartnerId },
                 elevGain = elevation?.gainM, elevLoss = elevation?.lossM)
             RouteStorage.saveRoute(context, route)
             savedRoutes = RouteStorage.loadRoutes(context)
@@ -601,6 +604,7 @@ fun JogApp(context: Context) {
                 BuddyFocusBus.pending = null
                 buddyFocusId = id
                 buddyFocusNonce = System.currentTimeMillis()
+                optionsPaneOpen = false   // V1.76: "Show on map" on a buddy's page
             }
             // "Medal unlocked" notification tap -> that medal on the achievements screen.
             MedalOpenBus.pending?.let { medalId ->
@@ -832,6 +836,19 @@ fun JogApp(context: Context) {
         // Held up here so the page survives a visit to another screen.
         val pagerState = rememberPagerState(initialPage = 0)
         var openPage by remember { mutableStateOf<Int?>(null) }
+        // V1.76: an activity picked on a buddy's page -> the history page, scrolled to its card.
+        var historyFocusId by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                HistoryFocusBus.pendingRouteId?.let { id ->
+                    HistoryFocusBus.pendingRouteId = null
+                    optionsPaneOpen = false
+                    historyFocusId = id
+                    openPage = 1
+                }
+                delay(300L)
+            }
+        }
         Box(modifier = Modifier.fillMaxSize().background(c.background)
             // Watches every touch, without taking it, to hold off the dimmed screen.
             .pointerInput(Unit) {
@@ -1146,7 +1163,15 @@ fun JogApp(context: Context) {
                                         // builds a full osmdroid MapView, so eagerly composing all 40+ (the old
                                         // Column+verticalScroll+forEach) stalled the page for ~1s+ on first show.
                                         // Stable keys (route.id) keep card state across sort toggles / list edits.
+                                        val historyListState = rememberLazyListState()
+                                        LaunchedEffect(historyFocusId, sortedRoutes) {
+                                            val id = historyFocusId ?: return@LaunchedEffect
+                                            val index = sortedRoutes.indexOfFirst { it.id == id }
+                                            if (index >= 0) historyListState.animateScrollToItem(index)
+                                            historyFocusId = null
+                                        }
                                         LazyColumn(
+                                            state = historyListState,
                                             modifier = Modifier.fillMaxSize().padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
@@ -1196,7 +1221,8 @@ fun JogApp(context: Context) {
                         buddyController = buddyController,
                         buddyInviteMessage = buddyInviteMessage,
                         onBuddyInviteMessageShown = { buddyInviteMessage = null },
-                        onOpenExerciseTargets = { optionsPaneOpen = false; showExerciseTargets = true })
+                        onOpenExerciseTargets = { optionsPaneOpen = false; showExerciseTargets = true },
+                        activityMode = activityMode)
                 }
             }
 
@@ -1289,8 +1315,8 @@ fun JogApp(context: Context) {
                 RunTogetherSendDialog(
                     buddy = buddy,
                     activityType = activityMode,
-                    onSend = {
-                        buddyController.inviteToRun(buddy, activityMode, userName)
+                    onSend = { type ->
+                        buddyController.inviteToRun(buddy, type, userName)
                         buddyController.clearRunInviteTarget()
                     },
                     onCancel = { buddyController.clearRunInviteTarget() }
@@ -2197,7 +2223,7 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
 }
 
 @Composable
-fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSelected: (Int) -> Unit, onClose: () -> Unit, onRoutesChanged: () -> Unit = {}, userName: String = "", onUserNameChanged: (String) -> Unit = {}, currentTheme: com.example.joggingapp.ui.theme.AppTheme = com.example.joggingapp.ui.theme.AppTheme.FOREST, onThemeChanged: (com.example.joggingapp.ui.theme.AppTheme) -> Unit = {}, currentLanguage: Language = Language.ENGLISH, onLanguageChanged: (Language) -> Unit = {}, buddyController: BuddyLinkController? = null, buddyInviteMessage: String? = null, onBuddyInviteMessageShown: () -> Unit = {}, onOpenExerciseTargets: () -> Unit = {}, darkMode: Boolean = false, onDarkModeChanged: (Boolean) -> Unit = {}) {
+fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSelected: (Int) -> Unit, onClose: () -> Unit, onRoutesChanged: () -> Unit = {}, userName: String = "", onUserNameChanged: (String) -> Unit = {}, currentTheme: com.example.joggingapp.ui.theme.AppTheme = com.example.joggingapp.ui.theme.AppTheme.FOREST, onThemeChanged: (com.example.joggingapp.ui.theme.AppTheme) -> Unit = {}, currentLanguage: Language = Language.ENGLISH, onLanguageChanged: (Language) -> Unit = {}, buddyController: BuddyLinkController? = null, buddyInviteMessage: String? = null, onBuddyInviteMessageShown: () -> Unit = {}, onOpenExerciseTargets: () -> Unit = {}, darkMode: Boolean = false, onDarkModeChanged: (Boolean) -> Unit = {}, activityMode: Int = 0) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -2537,7 +2563,8 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
 
         // ── Buddy Link (LAST regular section) ─────────────────────────────────
         if (buddyController != null) {
-            BuddyLinkSection(controller = buddyController, userName = userName)
+            BuddyLinkSection(controller = buddyController, userName = userName,
+                activityType = activityMode, savedRoutes = savedRoutes)
             // Surface a transient invite-handling result (expired / invalid / pending).
             buddyInviteMessage?.let { msg ->
                 Spacer(Modifier.height(8.dp))

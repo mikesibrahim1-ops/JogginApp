@@ -401,7 +401,33 @@ class AppStrings {
     var runTogetherChoose: (Int) -> String = { _ -> "" }                  // home button, several buddies online
     var runTogetherPickTitle: (Int) -> String = { _ -> "" }               // picker title
     var runTogetherNobodyOnline: String = ""                              // picker, nobody left online
-    var runTogetherRowAction: String = ""                                 // Buddy Link row action
+    // V1.76 buddy rows + buddy page
+    var runTogetherInvite: (Int) -> String = { _ -> "" }                  // row button: "Invite to a walk"
+    var inviteBlockOther: String = ""                                     // another invite is out
+    var inviteBlockBusy: String = ""                                      // already on an activity
+    var inviteBlockIDontShare: (String) -> String = { _ -> "" }           // my switch for them is off
+    var inviteBlockTheyDontShare: (String) -> String = { _ -> "" }        // their switch for me is off
+    var inviteBlockOffline: (String) -> String = { _ -> "" }              // both on, but no recent fix
+    var buddyStatusOnline: String = ""                                    // row status, live
+    var buddyStatusIDontShare: String = ""                                // row status, my switch off
+    var buddyStatusTheyDontShare: String = ""                             // row status, their switch off
+    var buddyStatusOffline: String = ""                                   // row status, both on, not live
+    var buddyOpenPageDesc: (String) -> String = { _ -> "" }               // a11y: the row opens the page
+    var buddyPageBack: String = ""
+    var buddyPageStats: String = ""
+    var buddyStatMemberSince: String = ""
+    var buddyStatBuddiesSince: String = ""
+    var buddyStatLastSeen: String = ""
+    var buddyStatRunsTogether: String = ""
+    var buddyAgoJustNow: String = ""
+    var buddyAgoMinutes: (Int) -> String = { _ -> "" }
+    var buddyAgoHours: (Int) -> String = { _ -> "" }
+    var buddyAgoDays: (Int) -> String = { _ -> "" }
+    var buddyPageSharing: String = ""                                     // "Sharing & location"
+    var buddyShowOnMap: String = ""
+    var buddyPageRecentRuns: String = ""
+    var buddyPageNoRuns: String = ""
+    var buddyPageManage: String = ""                                      // report / remove / block heading
     var buddyRouteLegend: (String) -> String = { _ -> "" }                // "••• Ana's route" under a map
     var targetRingsHomeTitle: String = ""                                 // options: rings on home card
     var targetRingsHomeOn: String = ""
@@ -903,7 +929,36 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
         else -> "Who do you want to walk with?"
     } }
     runTogetherNobodyOnline = "None of your buddies is online right now."
-    runTogetherRowAction = "Invite to join"
+    runTogetherInvite = { type -> when (type) {
+        1 -> "Invite to a run"
+        2 -> "Invite to a ride"
+        else -> "Invite to a walk"
+    } }
+    inviteBlockOther = "You already have an invite out. Wait for the answer, or cancel it first."
+    inviteBlockBusy = "Finish your current activity first."
+    inviteBlockIDontShare = { name -> "Switch on sharing with $name first: tap their name to open their page." }
+    inviteBlockTheyDontShare = { name -> "Waiting for $name to switch on sharing with you." }
+    inviteBlockOffline = { name -> "$name isn't online right now. Ask them to open Joggin." }
+    buddyStatusOnline = "Online · sharing"
+    buddyStatusIDontShare = "You're not sharing with them"
+    buddyStatusTheyDontShare = "Not sharing with you yet"
+    buddyStatusOffline = "Offline"
+    buddyOpenPageDesc = { name -> "Open $name's page" }
+    buddyPageBack = "Back"
+    buddyPageStats = "Stats"
+    buddyStatMemberSince = "Member since"
+    buddyStatBuddiesSince = "Buddies since"
+    buddyStatLastSeen = "Last seen"
+    buddyStatRunsTogether = "Together"
+    buddyAgoJustNow = "Just now"
+    buddyAgoMinutes = { n -> "$n min ago" }
+    buddyAgoHours = { n -> if (n == 1) "1 hour ago" else "$n hours ago" }
+    buddyAgoDays = { n -> if (n == 1) "Yesterday" else "$n days ago" }
+    buddyPageSharing = "Sharing & location"
+    buddyShowOnMap = "Show on map"
+    buddyPageRecentRuns = "Recent activities together"
+    buddyPageNoRuns = "No activities together yet. Send an invite!"
+    buddyPageManage = "Report, remove or block"
     buddyRouteLegend = { name -> "$name's route" }
     targetRingsHomeTitle = "Rings on the home screen"
     targetRingsHomeOn = "Show"
@@ -1417,7 +1472,36 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
         else -> "Με ποιον θέλετε να περπατήσετε;"
     } }
     runTogetherNobodyOnline = "Κανένας φίλος σας δεν είναι συνδεδεμένος αυτή τη στιγμή."
-    runTogetherRowAction = "Πρόσκληση για κοινή δραστηριότητα"
+    runTogetherInvite = { type -> when (type) {
+        1 -> "Πρόσκληση για τρέξιμο"
+        2 -> "Πρόσκληση για ποδήλατο"
+        else -> "Πρόσκληση για περπάτημα"
+    } }
+    inviteBlockOther = "Έχετε ήδη στείλει πρόσκληση. Περιμένετε την απάντηση ή ακυρώστε την πρώτα."
+    inviteBlockBusy = "Ολοκληρώστε πρώτα την τρέχουσα δραστηριότητα."
+    inviteBlockIDontShare = { name -> "Ενεργοποιήστε πρώτα την κοινή χρήση με τον/την $name: πατήστε το όνομα για να ανοίξει η σελίδα του/της." }
+    inviteBlockTheyDontShare = { name -> "Αναμονή να ενεργοποιήσει ο/η $name την κοινή χρήση με εσάς." }
+    inviteBlockOffline = { name -> "Ο/Η $name δεν είναι συνδεδεμένος/η τώρα. Ζητήστε του/της να ανοίξει το Joggin." }
+    buddyStatusOnline = "Συνδεδεμένος · κοινή χρήση"
+    buddyStatusIDontShare = "Δεν μοιράζεστε τοποθεσία μαζί του/της"
+    buddyStatusTheyDontShare = "Δεν μοιράζεται ακόμη μαζί σας"
+    buddyStatusOffline = "Εκτός σύνδεσης"
+    buddyOpenPageDesc = { name -> "Άνοιγμα σελίδας: $name" }
+    buddyPageBack = "Πίσω"
+    buddyPageStats = "Στατιστικά"
+    buddyStatMemberSince = "Μέλος από"
+    buddyStatBuddiesSince = "Φίλοι από"
+    buddyStatLastSeen = "Τελευταία φορά"
+    buddyStatRunsTogether = "Μαζί"
+    buddyAgoJustNow = "Μόλις τώρα"
+    buddyAgoMinutes = { n -> "πριν από $n λεπτά" }
+    buddyAgoHours = { n -> if (n == 1) "πριν από 1 ώρα" else "πριν από $n ώρες" }
+    buddyAgoDays = { n -> if (n == 1) "Χθες" else "πριν από $n ημέρες" }
+    buddyPageSharing = "Κοινή χρήση και τοποθεσία"
+    buddyShowOnMap = "Εμφάνιση στον χάρτη"
+    buddyPageRecentRuns = "Πρόσφατες κοινές δραστηριότητες"
+    buddyPageNoRuns = "Καμία κοινή δραστηριότητα ακόμη. Στείλτε πρόσκληση!"
+    buddyPageManage = "Αναφορά, αφαίρεση ή αποκλεισμός"
     buddyRouteLegend = { name -> "Διαδρομή: $name" }
     targetRingsHomeTitle = "Δακτύλιοι στην αρχική οθόνη"
     targetRingsHomeOn = "Εμφάνιση"

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.map
@@ -199,6 +200,27 @@ class BuddyLinkController(private val appContext: Context) {
                 .onEach { buddyPhoto = it?.let(ProfilePhoto::decode) }
                 .launchIn(scope)
         }
+    }
+
+    /** Every listed buddy's picture by App ID, for the buddy rows and pages (V1.76). */
+    val buddyPhotos = mutableStateMapOf<String, Bitmap?>()
+    private val buddyPhotoJobs = mutableMapOf<String, Job>()
+
+    /** One picture listener per listed buddy: new buddies get one, gone ones are dropped. */
+    private fun refreshBuddyPhotos() {
+        val ids = buddies.map { it.user.appId }.toSet()
+        (buddyPhotoJobs.keys - ids).forEach { id ->
+            buddyPhotoJobs.remove(id)?.cancel(); buddyPhotos.remove(id)
+        }
+        (ids - buddyPhotoJobs.keys).forEach { id ->
+            buddyPhotoJobs[id] = repo.observeBuddyPhoto(id)
+                .onEach { buddyPhotos[id] = it?.let(ProfilePhoto::decode) }
+                .launchIn(scope)
+        }
+    }
+
+    private fun clearBuddyPhotos() {
+        buddyPhotoJobs.values.forEach { it.cancel() }; buddyPhotoJobs.clear(); buddyPhotos.clear()
     }
 
     /** True while [view]'s position is recent enough to count as live GPS. */
@@ -539,6 +561,7 @@ class BuddyLinkController(private val appContext: Context) {
             if (it.any { b -> b.user.appId == runPartnerId && !b.bothShare }) endRunTogether()
             refreshTrailSubscription()
             refreshPhotoSubscription()
+            refreshBuddyPhotos()
         }.launchIn(scope)
         observeJobs += repo.observePendingRequests().onEach {
             detectPendingTransitions(it)
@@ -727,6 +750,7 @@ class BuddyLinkController(private val appContext: Context) {
         buddies = emptyList(); pending = emptyList(); watchers = emptyList()
         trailJob?.cancel(); trailJob = null; trailBuddyId = null; buddyTrail = emptyList()
         photoJob?.cancel(); photoJob = null; photoBuddyId = null; buddyPhoto = null
+        clearBuddyPhotos()
         prevPendingCounts = null; prevBuddyIds = null; prevOnlineIds = null
         lastOnDemandRequestAt = emptyMap()
         // Live Cheer (S1) state reset alongside the rest.

@@ -62,3 +62,41 @@ object RunTogether {
             if (incoming?.inviteId == signal.inviteId) Action.INCOMING_CANCELLED else Action.IGNORE
     }
 }
+
+/**
+ * Why a buddy can't be invited right now, for the Buddy Link invite button (V1.76). Pure, so
+ * JVM-testable; the button stays visible and a tap explains instead of opening the send box.
+ */
+enum class InviteBlock { WAITING_ON_THIS, OTHER_INVITE_OUT, BUSY, I_DONT_SHARE, THEY_DONT_SHARE, OFFLINE }
+
+object InviteRules {
+    /** Null when [buddyAppId] can be invited now. Checked in the order a user can fix them. */
+    fun blockReason(
+        buddyAppId: String,
+        iShare: Boolean,
+        theyShare: Boolean,
+        isLive: Boolean,
+        outgoingBuddyId: String?,
+        activityIdle: Boolean
+    ): InviteBlock? = when {
+        outgoingBuddyId == buddyAppId -> InviteBlock.WAITING_ON_THIS
+        outgoingBuddyId != null -> InviteBlock.OTHER_INVITE_OUT
+        !activityIdle -> InviteBlock.BUSY
+        !iShare -> InviteBlock.I_DONT_SHARE
+        !theyShare -> InviteBlock.THEY_DONT_SHARE
+        !isLive -> InviteBlock.OFFLINE
+        else -> null
+    }
+
+    /**
+     * My saved activities done together with this buddy, newest first. Saves from V1.76 on carry
+     * the buddy's App ID; older ones only their name, so those match by name (case ignored).
+     */
+    fun runsWith(routes: List<SavedRoute>, buddyAppId: String, buddyName: String): List<SavedRoute> =
+        routes.filter { r ->
+            r.buddyPoints != null && when {
+                r.partnerAppId != null -> r.partnerAppId == buddyAppId
+                else -> buddyName.isNotBlank() && r.buddyName?.trim().equals(buddyName.trim(), ignoreCase = true)
+            }
+        }.sortedByDescending { it.timestamp }
+}
