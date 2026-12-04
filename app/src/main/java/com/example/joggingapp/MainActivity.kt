@@ -1730,7 +1730,7 @@ fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(c.surface)) {
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(),
+                RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(), heightToggle = true,
                     partners = partnerRoutesOf(route), oldPoints = result?.best?.points?.takeIf { showOld })
                 Text("✕", fontSize = 22.sp, color = Color.White,
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
@@ -1804,7 +1804,7 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
             }
             Card(modifier = Modifier.fillMaxWidth().height(220.dp), elevation = 4.dp, shape = RoundedCornerShape(12.dp)) {
                 Box {
-                    RouteMap(points = route.points, interactive = false, modifier = Modifier.fillMaxSize(),
+                    RouteMap(points = route.points, interactive = false, modifier = Modifier.fillMaxSize(), heightToggle = true,
                         partners = partnerRoutesOf(route),
                         oldPoints = result?.best?.points?.takeIf { showOld })
                     CornerMedal(result?.rank, Modifier.align(Alignment.TopEnd))
@@ -1968,8 +1968,11 @@ fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, partners:
  */
 @Composable
 fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Modifier, partners: List<PartnerRoute> = emptyList(),
-             oldPoints: List<Point>? = null) {
+             oldPoints: List<Point>? = null, heightToggle: Boolean = false) {
     val context = LocalContext.current
+    // Height colours (V1.78): off by default; the chip only shows when the route has heights.
+    val heights = remember(points, heightToggle) { if (heightToggle) heightColouring(points) else null }
+    var byHeight by remember(points) { mutableStateOf(false) }
     // Route line tracks the active theme's activity hue; keyed so it rebuilds on theme change.
     val routeLineArgb = JogginTheme.colors.running.toArgb()
     val mapView = remember(points, interactive, routeLineArgb, partners) {
@@ -1995,6 +1998,7 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
                 }
                 val lines = routeSegments(points).map { segment ->
                     org.osmdroid.views.overlay.Polyline(this).apply {
+                        id = ROUTE_LINE_ID
                         outlinePaint.color = routeLineArgb
                         outlinePaint.strokeWidth = 10f
                         outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
@@ -2033,7 +2037,72 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
         mapView.invalidate()
         onDispose { overlay?.let { mapView.overlays.remove(it) }; mapView.invalidate() }
     }
-    androidx.compose.ui.viewinterop.AndroidView(factory = { mapView }, modifier = modifier)
+    // Height colours replace my plain line while on, and put it back when off.
+    DisposableEffect(mapView, byHeight, heights) {
+        val on = byHeight && heights != null
+        val plain = mapView.overlays.filterIsInstance<org.osmdroid.views.overlay.Polyline>().filter { it.id == ROUTE_LINE_ID }
+        plain.forEach { it.isEnabled = !on }
+        val coloured = if (!on) emptyList() else heights!!.pieces.map { piece ->
+            org.osmdroid.views.overlay.Polyline(mapView).apply {
+                outlinePaint.color = heightArgb(piece.level)
+                outlinePaint.strokeWidth = 10f
+                outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                setPoints(piece.points.map { (lat, lon) -> org.osmdroid.util.GeoPoint(lat, lon) })
+            }
+        }
+        // Under the start arrow and finish flag, above everything else.
+        val at = mapView.overlays.indexOfFirst { it is org.osmdroid.views.overlay.Marker }.let { if (it < 0) mapView.overlays.size else it }
+        mapView.overlays.addAll(at, coloured)
+        mapView.invalidate()
+        onDispose { mapView.overlays.removeAll(coloured); plain.forEach { it.isEnabled = true }; mapView.invalidate() }
+    }
+    Box(modifier) {
+        androidx.compose.ui.viewinterop.AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        if (heights != null) {
+            HeightChip(on = byHeight, heights = heights, onToggle = { byHeight = !byHeight },
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
+        }
+    }
+}
+
+private const val ROUTE_LINE_ID = "joggin-route"
+
+/** Green (lowest) through yellow to red (highest), for [HEIGHT_LEVELS] steps. */
+fun heightArgb(level: Int): Int {
+    val t = level.toFloat() / (HEIGHT_LEVELS - 1).coerceAtLeast(1)
+    val low = Color(0xFF2E7D32); val mid = Color(0xFFFBC02D); val high = Color(0xFFC62828)
+    val c = if (t < 0.5f) androidx.compose.ui.graphics.lerp(low, mid, t * 2f)
+            else androidx.compose.ui.graphics.lerp(mid, high, (t - 0.5f) * 2f)
+    return c.toArgb()
+}
+
+/** The "⛰ Height" switch on a map, with the low-to-high key when it's on. */
+@Composable
+private fun HeightChip(on: Boolean, heights: HeightColouring, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val S = LocalStrings.current
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f))
+        .clickable(onClick = onToggle).semantics { contentDescription = S.heightColours }
+        .padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("⛰", fontSize = 13.sp)
+            Text(S.heightColours, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Box(Modifier.size(width = 26.dp, height = 14.dp).clip(RoundedCornerShape(7.dp))
+                .background(if (on) Color(0xFF66BB6A) else Color.White.copy(alpha = 0.35f))) {
+                Box(Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(2.dp)
+                    .size(10.dp).clip(RoundedCornerShape(50)).background(Color.White))
+            }
+        }
+        if (on) {
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(String.format("%.0f m", heights.lowM), fontSize = 10.sp, color = Color.White)
+                Box(Modifier.size(width = 60.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient((0 until HEIGHT_LEVELS).map { Color(heightArgb(it)) })))
+                Text(String.format("%.0f m", heights.highM), fontSize = 10.sp, color = Color.White)
+            }
+        }
+    }
 }
 
 /**

@@ -98,3 +98,55 @@ fun elevationProfile(points: List<Point>): List<ProfilePoint> {
     }
     return if (out.size >= 2 && km > 0.0) out else emptyList()
 }
+
+/** How many colour steps a height-coloured route uses, low (0) to high (HEIGHT_LEVELS - 1). */
+const val HEIGHT_LEVELS = 10
+
+/** One stretch of route drawn in one colour step. */
+data class HeightPiece(val points: List<Pair<Double, Double>>, val level: Int)
+
+/** The route split into colour steps by height, with the lowest and highest height used. */
+data class HeightColouring(val pieces: List<HeightPiece>, val lowM: Double, val highM: Double)
+
+/**
+ * The route cut into pieces coloured by height (V1.78). Heights are lined up across a change of
+ * source the same way as the graph; nothing joins across a pause. Null when there are too few
+ * heights. Neighbouring pieces share their end point so the line has no gaps.
+ */
+fun heightColouring(points: List<Point>): HeightColouring? {
+    val segs = ArrayList<List<Triple<Double, Double, Double>>>()
+    var offset = 0.0
+    var wasBaro: Boolean? = null
+    var lastAlt: Double? = null
+    for (seg in segments(points)) {
+        val baro = seg.first().first.baro == true
+        if (wasBaro != null && baro != wasBaro && lastAlt != null) offset = lastAlt - seg.first().second
+        wasBaro = baro
+        val line = seg.map { (p, alt) -> Triple(p.lat, p.lon, alt + offset) }
+        lastAlt = line.last().third
+        if (line.size >= 2) segs.add(line)
+    }
+    if (segs.isEmpty()) return null
+    val all = segs.flatten().map { it.third }
+    val low = all.min(); val high = all.max()
+    val span = high - low
+    fun level(alt: Double): Int =
+        if (span < 1.0) HEIGHT_LEVELS / 2
+        else Math.round((alt - low) / span * (HEIGHT_LEVELS - 1)).toInt().coerceIn(0, HEIGHT_LEVELS - 1)
+    val pieces = ArrayList<HeightPiece>()
+    for (line in segs) {
+        var cur = arrayListOf(line[0].first to line[0].second)
+        var curLevel = level((line[0].third + line[1].third) / 2)
+        for (i in 1 until line.size) {
+            val lv = level((line[i - 1].third + line[i].third) / 2)
+            if (lv != curLevel) {
+                if (cur.size >= 2) pieces.add(HeightPiece(cur, curLevel))
+                cur = arrayListOf(line[i - 1].first to line[i - 1].second)
+                curLevel = lv
+            }
+            cur.add(line[i].first to line[i].second)
+        }
+        if (cur.size >= 2) pieces.add(HeightPiece(cur, curLevel))
+    }
+    return HeightColouring(pieces, low, high)
+}
