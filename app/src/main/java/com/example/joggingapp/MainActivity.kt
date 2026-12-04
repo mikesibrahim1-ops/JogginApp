@@ -1728,7 +1728,8 @@ fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
     var showOld by remember { mutableStateOf(prefs.getBoolean("show_old_route", true)) }
     Dialog(onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(c.surface)) {
+        // Measured: this window can reach under the phone's buttons (and past the screen's edge).
+        Column(Modifier.fillMaxSize().background(c.surface).clearOfNavBar()) {
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(), heightToggle = true,
                     partners = partnerRoutesOf(route), oldPoints = result?.best?.points?.takeIf { showOld })
