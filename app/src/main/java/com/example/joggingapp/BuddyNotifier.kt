@@ -34,6 +34,9 @@ object BuddyNotifier {
     private const val CHANNEL_ID = "joggin_buddy_events"
     private const val CHANNEL_ID_LOW = "joggin_buddy_events_low"
     private const val CHANNEL_ID_ACHIEVEMENTS = "joggin_achievements"
+    // High importance, so a cheer pops up at the top of the screen, even with the app open.
+    // A new id: Android never raises the importance of a channel that already exists.
+    private const val CHANNEL_ID_CHEERS = "joggin_cheers"
     // Distinct id space from the broadcast service (NOTIF_ID = 2) and workout notifs.
     // `internal` so BuddyInviteActionReceiver can cancel the request notification.
     internal const val NOTIF_ID_REQUEST = 3001
@@ -158,7 +161,8 @@ object BuddyNotifier {
      */
     fun notifyCheerReceived(context: Context, buddyName: String) {
         val s = stringsFor(loadLanguage(context))
-        post(context, NOTIF_ID_CHEER, s.buddyNotifCheerTitle(buddyName), s.buddyNotifCheerBody)
+        post(context, NOTIF_ID_CHEER, s.buddyNotifCheerTitle(buddyName), s.buddyNotifCheerBody,
+            channelId = createCheerChannel(context), popUp = true)
     }
 
     /** A buddy invited me to run together while the app wasn't on screen. */
@@ -199,7 +203,8 @@ object BuddyNotifier {
         channelId: String = createChannel(context), lowKey: Boolean = false,
         actions: List<NotificationCompat.Action> = emptyList(),
         focusBuddyId: String? = null,
-        achievementId: String? = null
+        achievementId: String? = null,
+        popUp: Boolean = false
     ) {
         if (!hasNotificationPermission(context)) return
         val openApp = Intent(context, MainActivity::class.java).apply {
@@ -220,7 +225,11 @@ object BuddyNotifier {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(if (lowKey) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(when {
+                lowKey -> NotificationCompat.PRIORITY_LOW
+                popUp -> NotificationCompat.PRIORITY_HIGH   // pop-up on Android 7 and older
+                else -> NotificationCompat.PRIORITY_DEFAULT
+            })
             .setOnlyAlertOnce(lowKey)
         actions.forEach { builder.addAction(it) }
         val notif = builder.build()
@@ -261,6 +270,22 @@ object BuddyNotifier {
             nm.createNotificationChannel(channel)
         }
         return CHANNEL_ID_ACHIEVEMENTS
+    }
+
+    /** High-importance channel for cheers: shown as a pop-up at the top of the screen. */
+    private fun createCheerChannel(context: Context): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val s = stringsFor(loadLanguage(context))
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_ID_CHEERS, s.cheerChannelName, NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setShowBadge(true)
+            }
+            nm.createNotificationChannel(channel)
+        }
+        return CHANNEL_ID_CHEERS
     }
 
     /** Low-importance channel for transparent, non-nuisance alerts (on-demand share). */
