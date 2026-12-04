@@ -154,8 +154,7 @@ object BuddyNotifier {
     /**
      * A buddy sent a Live Cheer (S1). Reuses the default-importance [CHANNEL_ID] (same
      * social-alert class as request/accepted/unlinked/online), so no new channel is
-     * introduced. Only fires via the FCM push path when the recipient is
-     * backgrounded/killed; the foreground case is handled in-app by [BuddyLinkController].
+     * introduced. Posted by [BuddyLinkController] for every cheer it receives.
      */
     fun notifyCheerReceived(context: Context, buddyName: String) {
         val s = stringsFor(loadLanguage(context))
