@@ -1043,7 +1043,7 @@ fun JogApp(context: Context) {
                                             if (TargetRingsPref.shown(context)) {
                                                 TargetRings(savedRoutes, refreshKey = showExerciseTargets) { showExerciseTargets = true }
                                             }
-                                            RunTogetherRow(buddyController, activityMode) { showRunPicker = true }
+                                            RunTogetherTab(buddyController, activityMode) { showRunPicker = true }
                                         }
                                         Spacer(Modifier.height(20.dp))
 

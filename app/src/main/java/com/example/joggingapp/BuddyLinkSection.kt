@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1084,59 +1085,94 @@ fun RouteConsentDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
 }
 
 /**
- * The home-card entry point for running together. Its own composable because
- * [BuddyLinkController.primaryBuddyView] reads the 3s tick, which must not recompose JogApp.
+ * The home-card entry point for walking together: a half-circle tab with two people, glued to
+ * the screen's left edge. A tap slides it open to show the action; tapping that text invites.
+ * It stays open while an invite is out, and shows a declined / no-answer note the same way.
+ * Its own composable because the controller's buddy state must not recompose JogApp.
  */
 @Composable
-fun RunTogetherRow(controller: BuddyLinkController, activityType: Int, onPickBuddy: () -> Unit) {
+fun RunTogetherTab(controller: BuddyLinkController, activityType: Int, onPickBuddy: () -> Unit) {
     val S = LocalStrings.current
     val c = JogginTheme.colors
     val waiting = controller.outgoingRun
-    val live = controller.invitableBuddies
-    val buddy = live.singleOrNull()
-    val label = when {
-        waiting != null -> S.runTogetherWaiting(waiting.buddyName)
-        buddy != null -> S.runTogetherJoin(activityType, buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) })
-        live.size > 1 -> S.runTogetherChoose(activityType)
-        else -> null
+    val notice = controller.runNotice
+    val buddies = controller.invitableBuddies
+    if (waiting == null && notice == null && buddies.isEmpty()) return
+    val buddy = buddies.singleOrNull()
+    val action = if (buddy != null) S.runTogetherJoin(activityType, buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) })
+        else S.runTogetherChoose(activityType)
+    var open by remember { mutableStateOf(false) }
+    val text = when {
+        waiting != null -> "⏳ " + S.runTogetherWaiting(waiting.buddyName)
+        notice != null -> when (notice.kind) {
+            RunNotice.Kind.DECLINED -> S.runTogetherDeclined(notice.buddyName)
+            RunNotice.Kind.NO_ANSWER -> S.runTogetherNoAnswer(notice.buddyName)
+            RunNotice.Kind.SEND_FAILED -> S.runTogetherSendFailed
+        }
+        else -> action
     }
-    if (label != null) {
-        Spacer(Modifier.height(12.dp))
+    val shown = open || waiting != null || notice != null
+    // Folds itself away again if left alone.
+    LaunchedEffect(open) { if (open) { delay(6000L); open = false } }
+    if (notice != null) LaunchedEffect(notice) { delay(6000L); controller.consumeRunNotice() }
+
+    val half = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+    val anim = tween<androidx.compose.ui.unit.IntSize>(250)
+    Box(Modifier.fillMaxWidth().height(48.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // The card's 24 dp side padding is undone, so the flat side sits on the screen edge.
+            Modifier.align(Alignment.CenterStart).offset(x = (-24).dp).height(48.dp)
+                .shadow(4.dp, half).clip(half).background(c.primary)
+                .semantics { contentDescription = action },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.primary)
-                    .clickable(enabled = waiting == null && live.isNotEmpty()) {
-                        if (buddy != null) controller.askToRun(buddy) else onPickBuddy()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.onPrimary, textAlign = TextAlign.Center)
+            Box(Modifier.fillMaxHeight().clickable { open = !open }.padding(start = 6.dp, end = 8.dp),
+                contentAlignment = Alignment.Center) {
+                TwoPeopleIcon(c.onPrimary, Modifier.size(24.dp))
             }
-            if (waiting != null) {
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.divider.copy(alpha = 0.3f))
-                        .clickable { controller.cancelRunInvite() }.padding(horizontal = 12.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(S.buddyRouteConsentDecline, fontSize = 13.sp, color = c.onSurface) }
+            AnimatedVisibility(
+                visible = shown,
+                enter = expandHorizontally(anim, expandFrom = Alignment.Start) + fadeIn(),
+                exit = shrinkHorizontally(anim, shrinkTowards = Alignment.Start) + fadeOut()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.onPrimary,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 250.dp)
+                            .clickable(enabled = waiting == null && notice == null) {
+                                open = false
+                                if (buddy != null) controller.askToRun(buddy) else onPickBuddy()
+                            }
+                            .padding(vertical = 14.dp).padding(end = if (waiting != null) 2.dp else 20.dp))
+                    if (waiting != null) {
+                        Box(Modifier.fillMaxHeight().clickable { controller.cancelRunInvite() }
+                            .padding(start = 8.dp, end = 18.dp), contentAlignment = Alignment.Center) {
+                            Text("✕", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onPrimary)
+                        }
+                    }
+                }
             }
         }
     }
-    controller.runNotice?.let { notice ->
-        Spacer(Modifier.height(8.dp))
-        Text(
-            when (notice.kind) {
-                RunNotice.Kind.DECLINED -> S.runTogetherDeclined(notice.buddyName)
-                RunNotice.Kind.NO_ANSWER -> S.runTogetherNoAnswer(notice.buddyName)
-                RunNotice.Kind.SEND_FAILED -> S.runTogetherSendFailed
-            },
-            fontSize = 12.sp, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-        )
-        LaunchedEffect(notice) { delay(6000L); controller.consumeRunNotice() }
+}
+
+/** Two people, one in front of the other: drawn, as the app has no icon library. */
+@Composable
+private fun TwoPeopleIcon(color: Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        fun person(cx: Float, scale: Float, tint: Color) {
+            val r = w * 0.15f * scale
+            val headY = h * (0.62f - 0.34f * scale)
+            drawCircle(tint, r, androidx.compose.ui.geometry.Offset(cx, headY))
+            val bw = w * 0.52f * scale
+            val top = headY + r * 1.25f
+            drawArc(tint, 180f, 180f, useCenter = true,
+                topLeft = androidx.compose.ui.geometry.Offset(cx - bw / 2f, top),
+                size = androidx.compose.ui.geometry.Size(bw, (h - top) * 2f))
+        }
+        person(w * 0.64f, 0.85f, color.copy(alpha = 0.7f))   // behind
+        person(w * 0.38f, 1f, color)                          // in front
     }
 }
 
