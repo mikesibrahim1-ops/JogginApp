@@ -198,10 +198,14 @@ internal fun BuddyPage(
     var confirmBlock by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     val runs = remember(savedRoutes, appId, name) { InviteRules.runsWith(savedRoutes, appId, name) }
+    // The page is its own window, which the app's safe-area padding doesn't reach and which
+    // reports no insets of its own here. So the status bar and the phone's back/home buttons
+    // are measured on the main screen, read before the Dialog takes over LocalView.
+    val bars = rememberSystemBarsDp()
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(c.secondary)) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            Column(Modifier.fillMaxSize().padding(top = bars.first, bottom = bars.second).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                 // ── Top bar ──
                 Text("‹  ${S.buddyPageBack}", fontSize = 15.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(8.dp))
@@ -408,4 +412,16 @@ private fun PageDanger(label: String, description: String, onClick: () -> Unit) 
         Modifier.clip(CircleShape).background(c.error).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp).semantics { contentDescription = description }
     ) { Text(label, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
+/** Heights of the status bar (first) and the navigation bar (second) on the main screen. */
+@Composable
+private fun rememberSystemBarsDp(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(view, density) {
+        val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+            ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        with(density) { (insets?.top ?: 0).toDp() to (insets?.bottom ?: 0).toDp() }
+    }
 }
