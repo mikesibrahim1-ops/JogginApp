@@ -71,24 +71,30 @@ object FocusTapDecision {
 /** My ring turns grey when no live fix has arrived for this long. */
 private const val MY_GPS_ACTIVE_MS = 15_000L
 
+/** One buddy on the live map: who, their visible trail, picture and GPS-live ring. */
+data class MapBuddy(
+    val view: BuddyView,
+    val trail: List<BuddyTrailPoint>,
+    val photo: android.graphics.Bitmap?,
+    val gpsActive: Boolean
+)
+
 @Composable
 fun JogMap(
     path: List<Point>,
     routeColor: Color = Color(0xFF4CAF50),
     hasGpsSignal: Boolean = false,
-    buddyView: BuddyView? = null,
-    buddyTrail: List<BuddyTrailPoint> = emptyList(),
+    /** Every live buddy to draw, the people I'm walking with first (V1.77: several). */
+    buddies: List<MapBuddy> = emptyList(),
     buddyUpdatedLabel: (Long) -> String = { "" },
     /** Changes to a new non-zero value when the user taps a "buddy online" notification,
-     *  requesting the map center on the buddy's current fix. 0 = no pending focus. */
+     *  requesting the map center on [focusBuddyId]'s current fix. 0 = no pending focus. */
     focusBuddyNonce: Long = 0L,
+    focusBuddyId: String? = null,
     /** True while an activity is tracking: only then does the map follow the GPS live. */
     liveLocation: Boolean = false,
     /** My name, used for initials when I have no profile picture. */
     myName: String = "",
-    buddyPhoto: android.graphics.Bitmap? = null,
-    /** True while the buddy's position is live from GPS (blue ring). */
-    buddyGpsActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -341,9 +347,11 @@ fun JogMap(
     // distinct from the user's own route by being the only dashed polyline — colour alone
     // is insufficient since the user's route colour is user-selectable and may also be blue
     // (Req 5.2, 5b).
-    val buddyLat = buddyView?.location?.lat
-    val buddyLon = buddyView?.location?.lon
-    LaunchedEffect(buddyLat, buddyLon, buddyTrail.size, buddyView?.user?.appId, buddyPhoto, buddyGpsActive) {
+    // One key for the whole layer: who, where, how long each trail is, picture and GPS ring.
+    val buddyKey = buddies.map { b ->
+        listOf(b.view.user.appId, b.view.location?.lat, b.view.location?.lon, b.trail.size, b.photo, b.gpsActive)
+    }
+    LaunchedEffect(buddyKey) {
         // Defensively re-ensure the my-location overlay is attached (effect order isn't
         // guaranteed) so the buddy layer never ends up drawn without the user's blue dot.
         if (!mapView.overlays.contains(locationOverlay)) mapView.overlays.add(locationOverlay)
@@ -353,39 +361,39 @@ fun JogMap(
         mapView.overlays.removeAll { it is Polyline && it.relatedObject == BUDDY_TAG }
         mapView.overlays.removeAll { it is BuddyRouteOverlay }
 
-        val live = buddyView?.isLiveNow() == true
-        val loc = buddyView?.location
-        if (live && loc != null) {
-            // Trail first (drawn under the marker)
-            if (buddyTrail.size >= 2) {
-                // Dotted blue, beside my route where they overlap (V1.71). Dots, not colour,
-                // tell it apart: my route colour is user-selectable and may also be blue.
-                val trail = BuddyRouteOverlay(buddyTrail.sortedBy { it.at }.map { GeoPoint(it.lat, it.lon) })
-                mapView.overlays.add(0, trail)
+        buddies.forEachIndexed { i, b ->
+            val loc = b.view.location
+            if (!b.view.isLiveNow() || loc == null) return@forEachIndexed
+            // Trail first (drawn under the pins): dotted, beside my route where they overlap
+            // (V1.71), each buddy in their own colour and lane (V1.77). Dots, not colour, tell
+            // it apart from mine: my route colour is user-selectable and may also be blue.
+            if (b.trail.size >= 2) {
+                mapView.overlays.add(0, BuddyRouteOverlay(
+                    b.trail.sortedBy { it.at }.map { GeoPoint(it.lat, it.lon) },
+                    colour = BuddyRouteOverlay.partnerColour(i), side = BuddyRouteOverlay.partnerSide(i)
+                ))
             }
-
-            // Buddy pin
-            val marker = Marker(mapView).apply {
+            mapView.overlays.add(Marker(mapView).apply {
                 relatedObject = BUDDY_TAG
                 position = GeoPoint(loc.lat, loc.lon)
                 setAnchor(Marker.ANCHOR_CENTER, 0.95f)
-                icon = makeAvatarPinDrawable(context, buddyView.user.displayName, buddyPhoto, buddyGpsActive,
+                icon = makeAvatarPinDrawable(context, b.view.user.displayName, b.photo, b.gpsActive,
                     android.graphics.Color.parseColor("#FB8C00"))
-                title = buddyView.user.displayName.ifBlank { "Buddy" }
+                title = b.view.user.displayName.ifBlank { "Buddy" }
                 snippet = buddyUpdatedLabel(loc.at)
-            }
-            mapView.overlays.add(marker)
+            })
         }
         mapView.post { mapView.invalidate() }
     }
 
-    // Focus the map on the buddy when a "buddy online" notification tap requests it.
+    // Focus the map on a buddy when a "buddy online" notification tap requests it.
     // Keyed on the nonce (bumped per tap) so repeated taps re-center; disables user
     // follow-mode so the buddy stays centered instead of snapping back to the user.
-    LaunchedEffect(focusBuddyNonce, buddyLat, buddyLon) {
+    val focusView = buddies.firstOrNull { it.view.user.appId == focusBuddyId }?.view
+    LaunchedEffect(focusBuddyNonce, focusView?.location?.lat, focusView?.location?.lon) {
         if (focusBuddyNonce > 0L) {
-            val loc = buddyView?.location
-            if (loc != null && buddyView.isLiveNow()) {
+            val loc = focusView?.location
+            if (loc != null && focusView.isLiveNow()) {
                 followLocation = false
                 mapView.post {
                     mapView.controller.animateTo(GeoPoint(loc.lat, loc.lon))

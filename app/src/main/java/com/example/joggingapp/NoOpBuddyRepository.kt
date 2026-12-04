@@ -55,7 +55,8 @@ object NoOpBuddyRepository : BuddyRepository {
     override fun observeCheers(): Flow<List<BuddyCheer>> = flowOf(emptyList())
 
     override suspend fun sendRunSignal(
-        buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?
+        buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?,
+        group: List<String> 
     ): BuddyResult<Unit> = unavailable()
     override fun observeRunSignals(): Flow<List<RunSignal>> = flowOf(emptyList())
 

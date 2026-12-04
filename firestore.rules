@@ -549,6 +549,13 @@ service cloud.firestore {
     // runSignals/{recipientAppId}/inbox/{signalId}: the "run together" handshake. Same
     // accepted + mutually-unblocked gate as cheers; append-only, read and deleted by the
     // recipient. Carries no location.
+    // A multiwalk invite's list of who was invited: a short list of App IDs, nothing else.
+    function groupOk(g) {
+      return g is list && g.size() <= 5
+        && (g.size() < 1 || validId(g[0])) && (g.size() < 2 || validId(g[1]))
+        && (g.size() < 3 || validId(g[2])) && (g.size() < 4 || validId(g[3]))
+        && (g.size() < 5 || validId(g[4]));
+    }
     match /runSignals/{recipientAppId}/inbox/{signalId} {
       allow read, delete: if ownsUser(recipientAppId);
       allow create: if signedIn()
@@ -557,7 +564,9 @@ service cloud.firestore {
         && !hasBlocked(myAppId(), recipientAppId)
         && request.resource.data.from == myAppId()
         && validId(request.resource.data.from)
-        && request.resource.data.keys().hasOnly(['from', 'fromName', 'kind', 'inviteId', 'activityType', 'at', 'expireAt'])
+        && request.resource.data.keys().hasOnly(['from', 'fromName', 'kind', 'inviteId', 'activityType', 'at', 'expireAt', 'group'])
+        // Multiwalk (V1.77): optionally, everyone invited, at most 5 App IDs.
+        && (!('group' in request.resource.data) || groupOk(request.resource.data.group))
         && (!('fromName' in request.resource.data)
             || (request.resource.data.fromName is string && request.resource.data.fromName.size() <= 200))
         && request.resource.data.kind in ['invite', 'accept', 'decline', 'cancel']

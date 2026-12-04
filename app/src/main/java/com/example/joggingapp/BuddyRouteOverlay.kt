@@ -71,5 +71,13 @@ class BuddyRouteOverlay(
         const val BUDDY_ROUTE_ARGB: Int = 0xFF2196F3.toInt()
         /** My earlier best on the same route. */
         const val OLD_ROUTE_ARGB: Int = 0xFF8E24AA.toInt()
+
+        /** Multiwalk (V1.77): one colour per partner, the first is the usual buddy blue. */
+        val PARTNER_ARGB: List<Int> = listOf(
+            BUDDY_ROUTE_ARGB, 0xFFE91E63.toInt(), 0xFF009688.toInt(), 0xFFFFB300.toInt(), 0xFF3F51B5.toInt()
+        )
+        fun partnerColour(i: Int): Int = PARTNER_ARGB[i % PARTNER_ARGB.size]
+        /** Partner [i]'s lane beside my route, so several dotted lines don't sit on each other. */
+        fun partnerSide(i: Int): Int = listOf(1, -1, 2, -2, 3)[i % 5]
     }
 }

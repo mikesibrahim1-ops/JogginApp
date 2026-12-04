@@ -164,9 +164,13 @@ interface BuddyRepository {
 
     // ── Run together ──────────────────────────────────────────────────────────
 
-    /** Sends one handshake message to `runSignals/{buddyAppId}/inbox`. Accepted, unblocked buddies only. */
+    /**
+     * Sends one handshake message to `runSignals/{buddyAppId}/inbox`. Accepted, unblocked buddies
+     * only. [group] (multiwalk invites only): everyone invited, so members can find each other.
+     */
     suspend fun sendRunSignal(
-        buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?
+        buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?,
+        group: List<String> = emptyList()
     ): BuddyResult<Unit>
 
     /** Emits handshake messages addressed to me, deleting each one after emitting it. */

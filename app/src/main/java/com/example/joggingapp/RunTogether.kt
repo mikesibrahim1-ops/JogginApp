@@ -17,16 +17,35 @@ data class RunSignal(
     val kind: RunSignalKind,
     val inviteId: String,
     val activityType: Int,
-    val at: Long
+    val at: Long,
+    /** Multiwalk (V1.77): everyone the host invited, so members can find each other. */
+    val group: List<String> = emptyList()
 )
 
-/** The invite I sent and am waiting on. */
+enum class InviteAnswer { PENDING, ACCEPTED, DECLINED }
+
+/** One buddy I invited, and their answer so far. */
+data class Invitee(val appId: String, val name: String, val answer: InviteAnswer = InviteAnswer.PENDING)
+
+/** The invite I sent (to one buddy, or several for a multiwalk) and am waiting on. */
 data class OutgoingRunInvite(
     val inviteId: String,
-    val buddyAppId: String,
-    val buddyName: String,
+    val invitees: List<Invitee>,
     val activityType: Int
-)
+) {
+    val pending: List<Invitee> get() = invitees.filter { it.answer == InviteAnswer.PENDING }
+    val joined: List<Invitee> get() = invitees.filter { it.answer == InviteAnswer.ACCEPTED }
+    /** Everyone has answered: nothing left to wait for. */
+    val finished: Boolean get() = pending.isEmpty()
+    fun isPending(appId: String): Boolean = pending.any { it.appId == appId }
+
+    /** [appId]'s answer recorded; a later answer from them, or a stranger's, changes nothing. */
+    fun answered(appId: String, answer: InviteAnswer): OutgoingRunInvite =
+        copy(invitees = invitees.map { if (it.appId == appId && it.answer == InviteAnswer.PENDING) it.copy(answer = answer) else it })
+}
+
+/** Most buddies one multiwalk invite can go to (5 people with me). */
+const val MULTIWALK_MAX_INVITEES = 4
 
 /** A one-shot request for the UI to start tracking. */
 data class RunStart(val activityType: Int, val at: Long)
@@ -51,15 +70,17 @@ object RunTogether {
             // Sent while one of us was offline: nobody is still waiting on it.
             nowMs - signal.at > BuddyConstants.RUN_INVITE_TTL_MS -> Action.IGNORE
             // We both tapped: each has already agreed, so go straight to the run.
-            outgoing?.buddyAppId == signal.fromAppId -> Action.ACCEPT_CROSSED_INVITE
+            outgoing?.isPending(signal.fromAppId) == true -> Action.ACCEPT_CROSSED_INVITE
             else -> Action.SHOW_INVITE
         }
+        // Only someone I invited, and only once.
         RunSignalKind.ACCEPT ->
-            if (outgoing?.inviteId == signal.inviteId) Action.OUTGOING_ACCEPTED else Action.IGNORE
+            if (outgoing?.inviteId == signal.inviteId && outgoing.isPending(signal.fromAppId)) Action.OUTGOING_ACCEPTED else Action.IGNORE
         RunSignalKind.DECLINE ->
-            if (outgoing?.inviteId == signal.inviteId) Action.OUTGOING_DECLINED else Action.IGNORE
+            if (outgoing?.inviteId == signal.inviteId && outgoing.isPending(signal.fromAppId)) Action.OUTGOING_DECLINED else Action.IGNORE
+        // Only the buddy who sent the invite can withdraw it.
         RunSignalKind.CANCEL ->
-            if (incoming?.inviteId == signal.inviteId) Action.INCOMING_CANCELLED else Action.IGNORE
+            if (incoming?.inviteId == signal.inviteId && incoming.fromAppId == signal.fromAppId) Action.INCOMING_CANCELLED else Action.IGNORE
     }
 }
 
@@ -74,9 +95,9 @@ object InviteRules {
      * Null when [buddyAppId] can be invited now. The share switches don't matter: agreeing to
      * walk together switches sharing on for that walk only (BuddyLinkController.beginRunTogether).
      */
-    fun blockReason(buddyAppId: String, outgoingBuddyId: String?, activityIdle: Boolean): InviteBlock? = when {
-        outgoingBuddyId == buddyAppId -> InviteBlock.WAITING_ON_THIS
-        outgoingBuddyId != null -> InviteBlock.OTHER_INVITE_OUT
+    fun blockReason(buddyAppId: String, outgoing: OutgoingRunInvite?, activityIdle: Boolean): InviteBlock? = when {
+        outgoing?.isPending(buddyAppId) == true -> InviteBlock.WAITING_ON_THIS
+        outgoing != null -> InviteBlock.OTHER_INVITE_OUT
         !activityIdle -> InviteBlock.BUSY
         else -> null
     }
@@ -87,6 +108,7 @@ object InviteRules {
      */
     fun runsWith(routes: List<SavedRoute>, buddyAppId: String, buddyName: String): List<SavedRoute> =
         routes.filter { r ->
+            r.groupRoutes?.any { it.appId == buddyAppId } == true ||
             r.buddyPoints != null && when {
                 r.partnerAppId != null -> r.partnerAppId == buddyAppId
                 else -> buddyName.isNotBlank() && r.buddyName?.trim().equals(buddyName.trim(), ignoreCase = true)

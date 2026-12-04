@@ -68,8 +68,8 @@ class BuddyLinkController(private val appContext: Context) {
     var pending by mutableStateOf<List<BuddyLink>>(emptyList()); private set
     var blocked by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var watchers by mutableStateOf<List<BuddyUser>>(emptyList()); private set
-    /** Sparse breadcrumb trail for the currently displayed buddy (7-day window). */
-    var buddyTrail by mutableStateOf<List<BuddyTrailPoint>>(emptyList()); private set
+    /** Sparse breadcrumb trails of the live buddies in Route mode, by App ID (7-day window). */
+    val buddyTrails = mutableStateMapOf<String, List<BuddyTrailPoint>>()
     /** Whether the user has opted to show the buddy's history trail on the map (Req 5b). */
     var showHistory by mutableStateOf(false); private set
 
@@ -87,21 +87,19 @@ class BuddyLinkController(private val appContext: Context) {
     fun consumeRouteActiveAlert() { routeActiveAlertPending = false }
 
     /**
-     * The trail to draw on the map while a buddy is live: their current route by default
-     * (so a shared activity needs no extra tap), or everything loaded when the user has
-     * opted into "History". Empty when no buddy is live, hiding the overlay.
+     * The trail to draw on the map for a live buddy: their current route by default (so a shared
+     * activity needs no extra tap), or everything loaded when the user has opted into "History".
      */
-    val visibleBuddyTrail: List<BuddyTrailPoint>
-        get() {
-            val primary = primaryBuddyView ?: return emptyList()
-            val since = runTogetherStartedAt
-            return when {
-                showHistory -> buddyTrail
-                // Running together: just the part walked together, as the run promised.
-                primary.user.appId == runPartnerId && since > 0L -> runPartnerPointsSince(since)
-                else -> BuddyLiveRoute.currentSegment(buddyTrail, livenessTick)
-            }
+    fun visibleTrailFor(appId: String): List<BuddyTrailPoint> {
+        val trail = buddyTrails[appId].orEmpty()
+        val since = runTogetherStartedAt
+        return when {
+            showHistory -> trail
+            // Walking together: just the part walked together, as the invite promised.
+            appId in runPartners && since > 0L -> runPartnerPointsSince(appId, since)
+            else -> BuddyLiveRoute.currentSegment(trail, livenessTick)
         }
+    }
 
     /** Toggle the buddy history trail overlay (task 6.4). */
     fun toggleHistory() { showHistory = !showHistory }
@@ -184,24 +182,6 @@ class BuddyLinkController(private val appContext: Context) {
     private suspend fun pictureToShow(): String? =
         if (showPhoto) withContext(Dispatchers.IO) { ProfilePhoto.thumbnail(appContext) } else null
 
-    /** The picture of the buddy shown on the map, or null. */
-    var buddyPhoto by mutableStateOf<Bitmap?>(null); private set
-    private var photoBuddyId: String? = null
-    private var photoJob: Job? = null
-
-    private fun refreshPhotoSubscription() {
-        val id = primaryBuddyView?.user?.appId
-        if (id == photoBuddyId) return
-        photoBuddyId = id
-        photoJob?.cancel(); photoJob = null
-        buddyPhoto = null
-        if (id != null) {
-            photoJob = repo.observeBuddyPhoto(id)
-                .onEach { buddyPhoto = it?.let(ProfilePhoto::decode) }
-                .launchIn(scope)
-        }
-    }
-
     /** Every listed buddy's picture by App ID, for the buddy rows and pages (V1.76). */
     val buddyPhotos = mutableStateMapOf<String, Bitmap?>()
     private val buddyPhotoJobs = mutableMapOf<String, Job>()
@@ -244,11 +224,9 @@ class BuddyLinkController(private val appContext: Context) {
         AppLogger.log(appContext, LogCategory.PROFILE,
             "Buddy Link: sharing with ${buddyShortId(view.user.appId)} switched ${if (on) "on" else "off"}")
         // The user's own choice: no longer undone when a walk together ends.
-        if (prefs.getString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, null) == link.linkId) {
-            prefs.edit().remove(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY).apply()
-        }
-        // Ending a run together first stops the partner's route being kept once I opt out.
-        if (!on && view.user.appId == runPartnerId) endRunTogether()
+        forgetRunShare(link.linkId)
+        // Opting out of a partner first stops their live route being kept from now on.
+        if (!on) dropRunPartner(view.user.appId)
         scope.launch { repo.setShareWith(link.linkId, on) }
     }
 
@@ -275,15 +253,14 @@ class BuddyLinkController(private val appContext: Context) {
         get() = blocked.keys.filter { id -> buddies.none { it.user.appId == id } }
 
     /**
-     * The buddy to display on the home map: the first one that is currently live
-     * (mutually sharing + a fix newer than 15 min). Null when no buddy is live, so
-     * the map simply draws no buddy overlay. (v1 is 1:1, so at most one.)
+     * The buddies to show on the home map: every one currently live (mutually sharing + a fix
+     * newer than 15 min), the people I'm walking with first. Empty draws no buddy at all.
      */
-    val primaryBuddyView: BuddyView? get() {
-        val live = buddies.filter { it.isLiveNow(livenessTick) }
-        // The buddy I'm running with wins over whoever happens to be listed first.
-        return live.firstOrNull { it.user.appId == runPartnerId } ?: live.firstOrNull()
-    }
+    val liveBuddyViews: List<BuddyView> get() =
+        buddies.filter { it.isLiveNow(livenessTick) }.sortedBy { if (it.user.appId in runPartners) 0 else 1 }
+
+    /** The first of [liveBuddyViews], for the places that show a single buddy. */
+    val primaryBuddyView: BuddyView? get() = liveBuddyViews.firstOrNull()
 
     /** Buddies I could invite to walk together: any I haven't blocked. Sharing isn't needed. */
     val invitableBuddies: List<BuddyView>
@@ -523,11 +500,9 @@ class BuddyLinkController(private val appContext: Context) {
         }
     }
 
-    // Tracks the appId whose trail we're currently observing, so we only re-subscribe
-    // when the observable buddy actually changes.
-    private var trailBuddyId: String? = null
-    private var trailSince = 0L
-    private var trailJob: Job? = null
+    // One trail listener per live Route-mode buddy, with the "since" it was opened for, so a
+    // buddy is only re-subscribed when that changes.
+    private val trailJobs = mutableMapOf<String, Pair<Long, Job>>()
 
     // Previous-snapshot baselines used to detect *transitions* between Firestore
     // emissions so we notify once per event (Req 7). Null until the first emission,
@@ -562,13 +537,15 @@ class BuddyLinkController(private val appContext: Context) {
         observeJobs += repo.observeBuddies().onEach {
             detectBuddyTransitions(it)
             buddies = it
-            // Sharing switches on just after both agree, so only a switch-off after that ends it.
-            it.firstOrNull { b -> b.user.appId == runPartnerId }?.let { p ->
-                if (p.bothShare) runPartnerShareSeen = true
-                else if (runPartnerShareSeen) endRunTogether()
+            // Sharing switches on just after both agree, so only a switch-off after that drops
+            // a partner (the others carry on).
+            runPartners.keys.forEach { id ->
+                it.firstOrNull { b -> b.user.appId == id }?.let { p ->
+                    if (p.bothShare) runPartnerShareSeen = runPartnerShareSeen + id
+                    else if (id in runPartnerShareSeen) dropRunPartner(id)
+                }
             }
             refreshTrailSubscription()
-            refreshPhotoSubscription()
             refreshBuddyPhotos()
         }.launchIn(scope)
         observeJobs += repo.observePendingRequests().onEach {
@@ -657,34 +634,37 @@ class BuddyLinkController(private val appContext: Context) {
     }
 
     /**
-     * (Re)subscribes to the primary live buddy's trail. The rules only allow that read in
-     * ROUTE mode, so a buddy switching to ROUTE subscribes here and switching back clears
-     * the trail. Cancels the previous subscription when there is no such buddy.
+     * (Re)subscribes to the trail of every live buddy in Route mode. The rules only allow that
+     * read in ROUTE mode, so a buddy switching to ROUTE subscribes here and switching back
+     * clears their trail.
      */
     private fun refreshTrailSubscription() {
-        val view = primaryBuddyView?.takeIf { it.user.shareMode == BuddyShareMode.ROUTE }
-        val id = view?.user?.appId
         // Only what was recorded since both switched on. Resubscribes if that time changes.
-        val since = maxOf(view?.link?.shareA ?: 0L, view?.link?.shareB ?: 0L)
-        if (id == trailBuddyId && since == trailSince) return
-        trailSince = since
-        val partner = runPartnerId
-        if (partner != null && (id == partner || trailBuddyId == partner)) {
-            runLog(if (id == partner) "reading partner trail" else "stopped reading partner trail")
+        val wanted = liveBuddyViews.filter { it.user.shareMode == BuddyShareMode.ROUTE }
+            .associate { v -> v.user.appId to maxOf(v.link?.shareA ?: 0L, v.link?.shareB ?: 0L) }
+        trailJobs.keys.toList().forEach { id ->
+            if (wanted[id] != trailJobs[id]?.first) {
+                trailJobs.remove(id)?.second?.cancel(); buddyTrails.remove(id)
+                if (id in runPartners) runLog("stopped reading ${buddyShortId(id)}'s trail")
+            }
         }
-        trailBuddyId = id
-        trailJob?.cancel(); trailJob = null
-        buddyTrail = emptyList()
-        if (id != null) {
-            trailJob = repo.observeBuddyTrail(id, since).onEach { pts ->
-                buddyTrail = pts
-                // Kept apart from buddyTrail, which empties when the partner ends first and
-                // switches Route back off: their part of the run must survive until I save.
-                if (id == runPartnerId) {
-                    runPartnerTrail = (runPartnerTrail + pts).distinctBy { it.at }.sortedBy { it.at }
+        wanted.forEach { (id, since) ->
+            if (id in trailJobs) return@forEach
+            if (id in runPartners) runLog("reading ${buddyShortId(id)}'s trail")
+            trailJobs[id] = since to repo.observeBuddyTrail(id, since).onEach { pts ->
+                buddyTrails[id] = pts
+                // Kept apart from buddyTrails, which empties when a partner ends first and
+                // switches Route back off: their part of the walk must survive until I save.
+                if (id in runGroup) {
+                    runPartnerTrails = runPartnerTrails +
+                        (id to (runPartnerTrails[id].orEmpty() + pts).distinctBy { it.at }.sortedBy { it.at })
                 }
             }.launchIn(scope)
         }
+    }
+
+    private fun clearTrails() {
+        trailJobs.values.forEach { it.second.cancel() }; trailJobs.clear(); buddyTrails.clear()
     }
 
     /** Report the current device GPS/location-enabled state (drives CONDITION-1). */
@@ -756,8 +736,7 @@ class BuddyLinkController(private val appContext: Context) {
         memberSince = 0L
         // Clear observed lists so the UI doesn't show stale buddies while off.
         buddies = emptyList(); pending = emptyList(); watchers = emptyList()
-        trailJob?.cancel(); trailJob = null; trailBuddyId = null; buddyTrail = emptyList()
-        photoJob?.cancel(); photoJob = null; photoBuddyId = null; buddyPhoto = null
+        clearTrails()
         clearBuddyPhotos()
         prevPendingCounts = null; prevBuddyIds = null; prevOnlineIds = null
         lastOnDemandRequestAt = emptyMap()
@@ -932,45 +911,70 @@ class BuddyLinkController(private val appContext: Context) {
     private var outgoingTimeout: Job? = null
     private var incomingTimeout: Job? = null
     private var seenRunSignalIds = emptySet<String>()
-    /** The buddy I agreed to run with, from "both agreed" until that run ends. */
-    var runPartnerId by mutableStateOf<String?>(null); private set
-    var runPartnerName by mutableStateOf<String?>(null); private set
+    /**
+     * The people I'm walking with now, App ID → name, from "agreed" until the activity ends.
+     * One for a walk together, several for a multiwalk (V1.77). One who stops sharing leaves.
+     */
+    var runPartners by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    /** Everyone who walked with me in this activity, including any who have left: for saving. */
+    private var runGroup = emptyMap<String, String>()
+    /** Bumped for each new walk together, so late work from an earlier one can tell it's stale. */
+    private var runSession = 0L
+    fun isRunPartner(appId: String): Boolean = appId in runPartners
     /** When the joint run started tracking here; 0 before it starts. */
     var runTogetherStartedAt by mutableStateOf(0L); private set
-    /** A buddy picked to invite (home card or Buddy Link); the UI shows the send dialog. */
-    var runInviteTarget by mutableStateOf<BuddyView?>(null); private set
-    fun askToRun(view: BuddyView) { if (outgoingRun == null) runInviteTarget = view }
-    fun clearRunInviteTarget() { runInviteTarget = null }
+    /**
+     * Buddies picked to invite (row, buddy page, home tab or "Start a multiwalk"); the UI shows
+     * the send box while this is non-null. Empty means "let me pick".
+     */
+    var runInviteSelection by mutableStateOf<List<String>?>(null); private set
+    fun askToRun(view: BuddyView) = askToRunWith(listOf(view.user.appId))
+    fun askToRunWith(appIds: List<String>) { if (outgoingRun == null) runInviteSelection = appIds }
+    fun clearRunInviteTarget() { runInviteSelection = null }
 
-    /** The partner's trail points from [sinceMs] on, oldest first. */
-    fun runPartnerPointsSince(sinceMs: Long): List<BuddyTrailPoint> =
-        if (runPartnerId != null) runPartnerTrail.filter { it.at >= sinceMs } else emptyList()
+    /** A partner's trail points from [sinceMs] on, oldest first. */
+    fun runPartnerPointsSince(appId: String, sinceMs: Long): List<BuddyTrailPoint> =
+        runPartnerTrails[appId].orEmpty().filter { it.at >= sinceMs }
 
-    /** Every trail point of the partner seen during this pairing, oldest first. */
-    private var runPartnerTrail by mutableStateOf<List<BuddyTrailPoint>>(emptyList())
+    /** Every trail point of each partner seen during this walk, oldest first. */
+    private var runPartnerTrails by mutableStateOf<Map<String, List<BuddyTrailPoint>>>(emptyMap())
 
     /**
-     * The partner's route for the activity being saved, with their name, or null when
-     * this wasn't a run together or nothing of theirs arrived (V1.71: kept in history).
+     * Each partner's route for the activity being saved, empty when this wasn't a walk together
+     * or nothing of theirs arrived (V1.71: kept in history; V1.77: every partner).
      */
-    fun runPartnerRouteForSave(): Pair<String, List<Point>>? {
+    fun runPartnerRoutesForSave(): List<PartnerRoute> {
         val since = runTogetherStartedAt
-        if (runPartnerId == null || since <= 0L) return null
-        val pts = runPartnerPointsSince(since - RUN_PARTNER_SAVE_SLACK_MS)
-        runLog("saving partner route — ${pts.size} points")
-        if (pts.size < 2) return null
-        return (runPartnerName ?: "") to pts.map { Point(it.lat, it.lon, it.at, 0f) }
+        if (runGroup.isEmpty() || since <= 0L) return emptyList()
+        return runGroup.mapNotNull { (id, name) ->
+            val pts = runPartnerPointsSince(id, since - RUN_PARTNER_SAVE_SLACK_MS)
+            runLog("saving ${buddyShortId(id)}'s route — ${pts.size} points")
+            if (pts.size < 2) null else PartnerRoute(id, name, pts.map { Point(it.lat, it.lon, it.at, 0f) })
+        }
     }
 
-    /** Ends the run-together pairing (run over, or the run never started). */
+    /** Ends the walk together (activity over, or it never started). */
     fun endRunTogether() {
-        if (runPartnerId == null) return
+        if (runGroup.isEmpty() && runPartners.isEmpty()) return
         runLog("run together over")
-        runPartnerId = null; runPartnerName = null; runTogetherStartedAt = 0L
-        runPartnerShareSeen = false
+        runPartners = emptyMap(); runGroup = emptyMap(); runTogetherStartedAt = 0L
+        runPartnerShareSeen = emptySet()
+        runSession++
         restoreRunShare()
-        runPartnerTrail = emptyList()
+        runPartnerTrails = emptyMap()
         refreshTrailSubscription()
+    }
+
+    /**
+     * One partner leaves (they, or I, switched sharing off). The others carry on, and what they
+     * walked with me so far is still saved with the activity.
+     */
+    private fun dropRunPartner(appId: String) {
+        if (appId !in runPartners) return
+        runLog("${buddyShortId(appId)} left the walk together")
+        runPartners = runPartners - appId
+        runPartnerShareSeen = runPartnerShareSeen - appId
+        buddies.firstOrNull { it.user.appId == appId }?.link?.linkId?.let { restoreRunShare(it) }
     }
 
     // The run hasn't started yet: its first tracking state turns Route on, until this time.
@@ -979,42 +983,53 @@ class BuddyLinkController(private val appContext: Context) {
     /** True while a joint run is starting, so the UI doesn't also ask for Route consent. */
     val runRoutePending: Boolean get() = System.currentTimeMillis() < runRouteDeadline
 
-    fun inviteToRun(buddy: BuddyView, activityType: Int, fromName: String) {
-        if (outgoingRun != null) return
-        val invite = OutgoingRunInvite(
-            java.util.UUID.randomUUID().toString(), buddy.user.appId,
-            buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) }, activityType
-        )
+    /** Invites [buddies] (one, or up to [MULTIWALK_MAX_INVITEES] for a multiwalk) in one go. */
+    fun inviteToRun(buddies: List<BuddyView>, activityType: Int, fromName: String) {
+        if (outgoingRun != null || buddies.isEmpty()) return
+        val invitees = buddies.distinctBy { it.user.appId }.take(MULTIWALK_MAX_INVITEES).map {
+            Invitee(it.user.appId, it.user.displayName.ifBlank { buddyShortId(it.user.appId) })
+        }
+        val invite = OutgoingRunInvite(java.util.UUID.randomUUID().toString(), invitees, activityType)
+        // Members learn who else is invited; a single invite carries no list (older rules/apps).
+        val group = if (invitees.size > 1) invitees.map { it.appId } + listOfNotNull(appId) else emptyList()
         outgoingRun = invite
         runNotice = null
-        runLog("invite created for ${buddyShortId(invite.buddyAppId)} — type=$activityType invite=${invite.inviteId.take(8)}")
+        runLog("invite created for ${invitees.joinToString { buddyShortId(it.appId) }} — type=$activityType invite=${invite.inviteId.take(8)}")
         outgoingTimeout = scope.launch {
             delay(BuddyConstants.RUN_INVITE_TTL_MS)
-            runLog("invite ${invite.inviteId.take(8)} got no answer — cancelling")
-            outgoingRun = null
-            runNotice = RunNotice(RunNotice.Kind.NO_ANSWER, invite.buddyName)
-            sendRunSignal(invite.buddyAppId, RunSignalKind.CANCEL, invite.inviteId, activityType)
+            val still = outgoingRun?.takeIf { it.inviteId == invite.inviteId } ?: return@launch
+            runLog("invite ${invite.inviteId.take(8)} — no answer from ${still.pending.size}, cancelling for them")
+            closeOutgoing()
+            runNotice = RunNotice(RunNotice.Kind.NO_ANSWER, still.pending.joinToString { it.name })
+            still.pending.forEach { sendRunSignal(it.appId, RunSignalKind.CANCEL, invite.inviteId, activityType) }
         }
-        scope.launch {
-            // Offline the write only queues, and arrives too late to be shown: report it now.
-            val result = withTimeoutOrNull(BuddyConstants.RUN_SIGNAL_SEND_TIMEOUT_MS) {
-                repo.sendRunSignal(invite.buddyAppId, RunSignalKind.INVITE, invite.inviteId, activityType, fromName)
-            }
-            if (result is BuddyResult.Success) runLog("invite ${invite.inviteId.take(8)} sent")
-            if (result !is BuddyResult.Success && outgoingRun?.inviteId == invite.inviteId) {
-                val why = (result as? BuddyResult.Failure)?.reason ?: "timed out"
-                AppLogger.log(appContext, LogCategory.ERROR, "Run-together invite not sent: $why")
-                closeOutgoing()
-                runNotice = RunNotice(RunNotice.Kind.SEND_FAILED, invite.buddyName)
+        invitees.forEach { invitee ->
+            scope.launch {
+                // Offline the write only queues, and arrives too late to be shown: report it now.
+                val result = withTimeoutOrNull(BuddyConstants.RUN_SIGNAL_SEND_TIMEOUT_MS) {
+                    repo.sendRunSignal(invitee.appId, RunSignalKind.INVITE, invite.inviteId, activityType, fromName, group)
+                }
+                if (result is BuddyResult.Success) runLog("invite ${invite.inviteId.take(8)} sent to ${buddyShortId(invitee.appId)}")
+                else if (outgoingRun?.inviteId == invite.inviteId) {
+                    val why = (result as? BuddyResult.Failure)?.reason ?: "timed out"
+                    AppLogger.log(appContext, LogCategory.ERROR, "Run-together invite to ${buddyShortId(invitee.appId)} not sent: $why")
+                    outgoingRun?.let { updateOutgoing(it.answered(invitee.appId, InviteAnswer.DECLINED)) }
+                    runNotice = RunNotice(RunNotice.Kind.SEND_FAILED, invitee.name)
+                }
             }
         }
+    }
+
+    /** Keeps the invite open while anyone hasn't answered; closes it once all have. */
+    private fun updateOutgoing(updated: OutgoingRunInvite) {
+        if (updated.finished) closeOutgoing() else outgoingRun = updated
     }
 
     fun cancelRunInvite() {
         val invite = outgoingRun ?: return
         runLog("invite ${invite.inviteId.take(8)} cancelled by me")
         closeOutgoing()
-        sendRunSignal(invite.buddyAppId, RunSignalKind.CANCEL, invite.inviteId, invite.activityType)
+        invite.pending.forEach { sendRunSignal(it.appId, RunSignalKind.CANCEL, invite.inviteId, invite.activityType) }
     }
 
     /** [inviteId]: the invite the user was shown, so a newer one can't be accepted by mistake. */
@@ -1027,8 +1042,25 @@ class BuddyLinkController(private val appContext: Context) {
         runLog("invite ${invite.inviteId.take(8)} accepted by me")
         closeIncoming()
         sendRunSignal(invite.fromAppId, RunSignalKind.ACCEPT, invite.inviteId, invite.activityType)
-        beginRunTogether(invite.activityType, invite.fromAppId, invite.fromName)
+        beginRunTogether(invite.activityType, mapOf(invite.fromAppId to invite.fromName) + groupBuddies(invite))
     }
+
+    /**
+     * The other people in a multiwalk invite who are also my buddies: I walk with them too.
+     * The rest stay invisible to me (the server only shows buddies to each other).
+     */
+    private fun groupBuddies(invite: RunSignal): Map<String, String> =
+        invite.group.asSequence()
+            .filter { it != appId && it != invite.fromAppId }
+            .filter { id -> activeBuddies.any { it.user.appId == id } }
+            .associateWith { trustedBuddyName(it) }
+
+    /** The others in [invite] I'm not buddies with, counted for the invite text. */
+    fun strangersIn(invite: RunSignal): Int =
+        invite.group.count { it != appId && it != invite.fromAppId } - groupBuddies(invite).size
+
+    /** Names of the others in [invite] who are my buddies. */
+    fun buddyNamesIn(invite: RunSignal): List<String> = groupBuddies(invite).values.toList()
 
     fun declineRunInvite() {
         val invite = incomingRun ?: return
@@ -1045,23 +1077,24 @@ class BuddyLinkController(private val appContext: Context) {
             val action = RunTogether.decide(signal, outgoing, incomingRun, now)
             runLog("received ${signal.kind.wire} from ${buddyShortId(signal.fromAppId)} invite=${signal.inviteId.take(8)} " +
                 "age=${(now - signal.at) / 1000}s waitingOnMine=${outgoing != null} → $action")
+            val inviteeName = outgoing?.invitees?.firstOrNull { it.appId == signal.fromAppId }?.name
+                ?: trustedBuddyName(signal.fromAppId)
             when (action) {
                 RunTogether.Action.SHOW_INVITE -> showIncomingInvite(signal)
                 RunTogether.Action.ACCEPT_CROSSED_INVITE -> {
-                    closeOutgoing()
+                    // They invited me while I was inviting them: both have agreed.
+                    outgoing?.let { updateOutgoing(it.answered(signal.fromAppId, InviteAnswer.ACCEPTED)) }
                     sendRunSignal(signal.fromAppId, RunSignalKind.ACCEPT, signal.inviteId, signal.activityType)
-                    beginRunTogether(outgoing?.activityType ?: signal.activityType, signal.fromAppId, trustedBuddyName(signal.fromAppId))
+                    beginRunTogether(outgoing?.activityType ?: signal.activityType, mapOf(signal.fromAppId to inviteeName))
                 }
-                RunTogether.Action.OUTGOING_ACCEPTED -> {
-                    closeOutgoing()
-                    if (outgoing != null) {
-                        if (!AppForeground.isForeground) BuddyNotifier.notifyRunAccepted(appContext, outgoing.buddyName)
-                        beginRunTogether(outgoing.activityType, outgoing.buddyAppId, outgoing.buddyName)
-                    }
+                RunTogether.Action.OUTGOING_ACCEPTED -> if (outgoing != null) {
+                    updateOutgoing(outgoing.answered(signal.fromAppId, InviteAnswer.ACCEPTED))
+                    if (!AppForeground.isForeground) BuddyNotifier.notifyRunAccepted(appContext, inviteeName)
+                    beginRunTogether(outgoing.activityType, mapOf(signal.fromAppId to inviteeName))
                 }
-                RunTogether.Action.OUTGOING_DECLINED -> {
-                    closeOutgoing()
-                    if (outgoing != null) runNotice = RunNotice(RunNotice.Kind.DECLINED, outgoing.buddyName)
+                RunTogether.Action.OUTGOING_DECLINED -> if (outgoing != null) {
+                    updateOutgoing(outgoing.answered(signal.fromAppId, InviteAnswer.DECLINED))
+                    runNotice = RunNotice(RunNotice.Kind.DECLINED, inviteeName)
                 }
                 RunTogether.Action.INCOMING_CANCELLED -> closeIncoming()
                 RunTogether.Action.IGNORE -> Unit
@@ -1090,7 +1123,8 @@ class BuddyLinkController(private val appContext: Context) {
         incomingRun = signal.copy(fromName = name)
         val background = !AppForeground.isForeground
         if (background) BuddyNotifier.notifyRunInvite(appContext, name, signal.activityType)
-        runLog("invite ${signal.inviteId.take(8)} shown " + if (background) "as a notification" else "in the app")
+        runLog("invite ${signal.inviteId.take(8)} shown " + (if (background) "as a notification" else "in the app") +
+            if (signal.group.isNotEmpty()) " (multiwalk of ${signal.group.size})" else "")
         incomingTimeout = scope.launch {
             delay(BuddyConstants.RUN_INVITE_TTL_MS)
             if (incomingRun?.id == signal.id) {
@@ -1120,31 +1154,63 @@ class BuddyLinkController(private val appContext: Context) {
         }
     }
 
-    private fun beginRunTogether(activityType: Int, partnerId: String, partnerName: String) {
+    /**
+     * Agreement reached with [partners]. The first agreement starts the walk together (and the
+     * tracking); a later one, in a multiwalk, adds people to the walk already under way.
+     */
+    private fun beginRunTogether(activityType: Int, partners: Map<String, String>) {
         val now = System.currentTimeMillis()
-        runPartnerId = partnerId
-        runPartnerName = partnerName.ifBlank { buddyShortId(partnerId) }
-        runTogetherStartedAt = 0L
-        runPartnerShareSeen = false
-        runPartnerTrail = emptyList()
-        turnOnRunShare(partnerId)
+        val joining = runPartners.isNotEmpty() || runRoutePending
+        if (!joining) {
+            runSession++
+            runTogetherStartedAt = 0L
+            runGroup = emptyMap()
+            runPartnerTrails = emptyMap()
+            runPartnerShareSeen = emptySet()
+        }
+        partners.forEach { (id, name) ->
+            val shown = name.ifBlank { buddyShortId(id) }
+            runPartners = runPartners + (id to shown)
+            runGroup = runGroup + (id to shown)
+            turnOnRunShare(id)
+        }
         refreshTrailSubscription()
+        if (joining) {
+            runLog("${partners.keys.joinToString { buddyShortId(it) }} joined the walk together")
+            return
+        }
         if (LiveActivityBus.state.value == LiveActivityState.IDLE) {
-            runLog("both agreed — asking the app to start tracking (type=$activityType)")
+            runLog("agreed — asking the app to start tracking (type=$activityType)")
             runRouteDeadline = now + 2 * BuddyConstants.RUN_INVITE_TTL_MS
             runStart = RunStart(activityType, now)
         } else {
-            runLog("both agreed — already tracking, sharing Route for this run")
+            runLog("agreed — already tracking, sharing Route for this run")
             runTogetherStartedAt = now
             turnOnRunRoute()   // already tracking: nothing to start, just share the route
         }
     }
 
-    /** True once both share switches were seen on during this walk together. */
-    private var runPartnerShareSeen = false
+    /** Partners whose two share switches were both seen on during this walk together. */
+    private var runPartnerShareSeen = emptySet<String>()
+
+    /** Link IDs whose share switch is on only for the current walk together (also the old key). */
+    private fun tempShares(): Set<String> =
+        prefs.getStringSet(BuddyConstants.PREFS_RUN_SHARES_TEMPORARY, null).orEmpty() +
+            listOfNotNull(prefs.getString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, null))
+
+    private fun saveTempShares(ids: Set<String>) {
+        prefs.edit().putStringSet(BuddyConstants.PREFS_RUN_SHARES_TEMPORARY, ids)
+            .remove(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY).apply()
+    }
+
+    /** The user set this switch themselves: a walk ending no longer undoes it. */
+    private fun forgetRunShare(linkId: String) {
+        val ids = tempShares()
+        if (linkId in ids) saveTempShares(ids - linkId)
+    }
 
     /**
-     * Sharing with the partner for this walk only, when my switch for them is off: sending or
+     * Sharing with a partner for this walk only, when my switch for them is off: sending or
      * accepting the invite is the agreement. The server still needs both switches on, so the
      * partner's app does the same on its side. Undone by [restoreRunShare].
      */
@@ -1152,15 +1218,19 @@ class BuddyLinkController(private val appContext: Context) {
         val view = buddies.firstOrNull { it.user.appId == partnerId } ?: return
         val link = view.link ?: return
         if (view.iShare) return
-        prefs.edit().putString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, link.linkId).apply()
-        scope.launch { runLog("sharing switched on for this walk only: ${repo.setShareWith(link.linkId, true)}") }
+        saveTempShares(tempShares() + link.linkId)
+        scope.launch { runLog("sharing with ${buddyShortId(partnerId)} on for this walk only: ${repo.setShareWith(link.linkId, true)}") }
     }
 
-    /** Switches back off a share turned on only for the walk together (also after a crash). */
-    private fun restoreRunShare() {
-        val linkId = prefs.getString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, null) ?: return
-        prefs.edit().remove(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY).apply()
-        scope.launch { runLog("walk over — sharing switched back off: ${repo.setShareWith(linkId, false)}") }
+    /** Switches back off the shares turned on only for the walk (just [onlyLinkId] if given). */
+    private fun restoreRunShare(onlyLinkId: String? = null) {
+        val all = tempShares()
+        val targets = if (onlyLinkId == null) all else all.filter { it == onlyLinkId }.toSet()
+        if (targets.isEmpty()) return
+        saveTempShares(all - targets)
+        targets.forEach { linkId ->
+            scope.launch { runLog("walk over — sharing switched back off: ${repo.setShareWith(linkId, false)}") }
+        }
     }
 
     /** Route for this run only: the person's agreement to the invite covers just this run. */
@@ -1172,7 +1242,7 @@ class BuddyLinkController(private val appContext: Context) {
         }
         // SECURITY (2026-11-25): delete my earlier trail points first, so turning Route on for
         // this run shows buddies this run only, not up to 7 days of older routes.
-        val partner = runPartnerId
+        val session = runSession
         scope.launch {
             val cleared = repo.pruneMyTrail(System.currentTimeMillis())
             runLog("old trail cleared before this run: $cleared")
@@ -1180,7 +1250,7 @@ class BuddyLinkController(private val appContext: Context) {
             if (!BuddyLinkDecisions.mayShareRunRoute(
                     cleared = cleared is BuddyResult.Success, enabled = enabled,
                     tracking = LiveActivityBus.state.value != LiveActivityState.IDLE,
-                    samePartner = partner != null && partner == runPartnerId
+                    samePartner = session == runSession && runGroup.isNotEmpty()
                 )
             ) {
                 runLog("Route not turned on for this run")
@@ -1213,16 +1283,16 @@ class BuddyLinkController(private val appContext: Context) {
             if (state == LiveActivityState.IDLE) {
                 restoreRunRoute()
                 // Not while a walk together is about to start: its sharing has only just gone on.
-                if (runPartnerId == null) restoreRunShare()
+                if (runGroup.isEmpty()) restoreRunShare()
                 // Only a run that actually ran ends the pairing; IDLE also shows before it starts.
                 if (wasActive) endRunTogether()
                 wasActive = false
             } else {
                 wasActive = true
                 if (runRoutePending) turnOnRunRoute()
-                if (runPartnerId != null && runTogetherStartedAt == 0L) {
+                if (runGroup.isNotEmpty() && runTogetherStartedAt == 0L) {
                     runTogetherStartedAt = System.currentTimeMillis()
-                    runLog("run started with ${buddyShortId(runPartnerId!!)}")
+                    runLog("run started with ${runGroup.keys.joinToString { buddyShortId(it) }}")
                 }
             }
         }.launchIn(scope)
@@ -1232,9 +1302,9 @@ class BuddyLinkController(private val appContext: Context) {
         closeOutgoing(); closeIncoming()
         runStart = null; runNotice = null
         runRouteDeadline = 0L
-        runPartnerId = null; runPartnerName = null; runTogetherStartedAt = 0L; runInviteTarget = null
-        runPartnerShareSeen = false
-        runPartnerTrail = emptyList()
+        runPartners = emptyMap(); runGroup = emptyMap(); runTogetherStartedAt = 0L; runInviteSelection = null
+        runPartnerShareSeen = emptySet()
+        runPartnerTrails = emptyMap()
         seenRunSignalIds = emptySet()
     }
 

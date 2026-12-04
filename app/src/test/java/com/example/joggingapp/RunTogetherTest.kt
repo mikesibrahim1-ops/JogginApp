@@ -7,7 +7,7 @@ import org.junit.Test
 class RunTogetherTest {
 
     private val now = 1_000_000_000L
-    private val outgoing = OutgoingRunInvite("mine", "buddy", "Buddy", 1)
+    private val outgoing = OutgoingRunInvite("mine", listOf(Invitee("buddy", "Buddy")), 1)
 
     private fun signal(kind: RunSignalKind, inviteId: String = "mine", at: Long = now, from: String = "buddy") =
         RunSignal("doc", from, "Buddy", kind, inviteId, 1, at)
@@ -55,4 +55,47 @@ class RunTogetherTest {
         assertNull(RunSignalKind.fromWire("nope"))
         assertNull(RunSignalKind.fromWire(null))
     }
+
+    // ── Multiwalk (V1.77) ──
+
+    private val group = OutgoingRunInvite("mine", listOf(Invitee("a", "Ana"), Invitee("b", "Bo"), Invitee("c", "Cy")), 0)
+
+    @Test fun `each invitee's answer counts once`() {
+        assertEquals(RunTogether.Action.OUTGOING_ACCEPTED, decide(signal(RunSignalKind.ACCEPT, from = "a"), group))
+        val afterA = group.answered("a", InviteAnswer.ACCEPTED)
+        assertEquals(RunTogether.Action.IGNORE, decide(signal(RunSignalKind.ACCEPT, from = "a"), afterA))
+        assertEquals(RunTogether.Action.OUTGOING_DECLINED, decide(signal(RunSignalKind.DECLINE, from = "b"), afterA))
+    }
+
+    @Test fun `an answer from someone not invited is ignored`() {
+        assertEquals(RunTogether.Action.IGNORE, decide(signal(RunSignalKind.ACCEPT, from = "stranger"), group))
+        assertEquals(RunTogether.Action.IGNORE, decide(signal(RunSignalKind.DECLINE, from = "stranger"), group))
+    }
+
+    @Test fun `the invite stays open until everyone has answered`() {
+        val step1 = group.answered("a", InviteAnswer.ACCEPTED)
+        val step2 = step1.answered("b", InviteAnswer.DECLINED)
+        assertEquals(false, step2.finished)
+        assertEquals(listOf("c"), step2.pending.map { it.appId })
+        val done = step2.answered("c", InviteAnswer.ACCEPTED)
+        assertEquals(true, done.finished)
+        assertEquals(listOf("a", "c"), done.joined.map { it.appId })
+    }
+
+    @Test fun `a later answer does not overwrite the first`() {
+        val accepted = group.answered("a", InviteAnswer.ACCEPTED)
+        assertEquals(InviteAnswer.ACCEPTED, accepted.answered("a", InviteAnswer.DECLINED).invitees.first().answer)
+    }
+
+    @Test fun `an invite crossing from any pending invitee is accepted`() =
+        assertEquals(RunTogether.Action.ACCEPT_CROSSED_INVITE, decide(signal(RunSignalKind.INVITE, "theirs", from = "b"), group))
+
+    @Test fun `only the inviter can cancel the invite I was shown`() {
+        val incoming = signal(RunSignalKind.INVITE, "theirs", from = "host")
+        assertEquals(RunTogether.Action.IGNORE, decide(signal(RunSignalKind.CANCEL, "theirs", from = "other"), inc = incoming))
+        assertEquals(RunTogether.Action.INCOMING_CANCELLED, decide(signal(RunSignalKind.CANCEL, "theirs", from = "host"), inc = incoming))
+    }
+
+    @Test fun `a signal with no group parses as a one-to-one invite`() =
+        assertEquals(emptyList<String>(), signal(RunSignalKind.INVITE).group)
 }

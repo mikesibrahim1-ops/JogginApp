@@ -29,8 +29,20 @@ data class SavedRoute(
     // True for a route drawn by hand on the map (ManualRoute.kt). Null for tracked activities.
     val manual: Boolean? = null,
     // V1.76: the run partner's App ID, so the buddy page can find runs together. Null before.
-    val partnerAppId: String? = null
+    val partnerAppId: String? = null,
+    // V1.77 multiwalk: every partner's route. The single buddy fields above hold the first one.
+    val groupRoutes: List<PartnerRoute>? = null
 )
+
+/** One partner's route in an activity done together. [appId] may be null in odd old data. */
+data class PartnerRoute(val appId: String?, val name: String, val points: List<Point>)
+
+/** The partner routes to draw for [route]: the multiwalk list, or the single older one. */
+fun partnerRoutesOf(route: SavedRoute): List<PartnerRoute> =
+    route.groupRoutes?.filter { it.points.size >= 2 }
+        ?: route.buddyPoints?.takeIf { it.size >= 2 }
+            ?.let { listOf(PartnerRoute(route.partnerAppId, route.buddyName.orEmpty(), it)) }
+        ?: emptyList()
 
 /**
  * Versioned backup envelope (backup format v3). Wraps the saved routes, the Buddy Link

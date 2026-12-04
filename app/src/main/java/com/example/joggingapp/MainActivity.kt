@@ -502,17 +502,17 @@ fun JogApp(context: Context) {
             val met = when (activityMode) { 1 -> if (avgSpeedMs * 3.6f < 9f) 8f else 10f; 2 -> 6f; else -> 3.5f }
             val blend = if (usedActivityModes.isNotEmpty()) usedActivityModes.distinct() else listOf(activityMode)
             val now = System.currentTimeMillis()
-            // Run together: keep the buddy's route with this activity (V1.71).
-            val partnerCtrl = BuddyLinkController.get(context)
-            val partner = partnerCtrl.runPartnerRouteForSave()
+            // Run together: keep each partner's route with this activity (V1.71; V1.77 several).
+            val partners = BuddyLinkController.get(context).runPartnerRoutesForSave()
+            val partner = partners.firstOrNull()
             // From `path`, which still has the pause breaks that realPoints drops.
             val elevation = elevationTotals(path)
             val route = SavedRoute(id = now.toString(), points = realPoints,
                 avgSpeed = avgSpeedMs, minSpeed = if (minSpeedMs == Float.MAX_VALUE) 0f else minSpeedMs,
                 maxSpeed = maxSpeedMs, calories = met * 70f * dh, timestamp = now,
                 activityType = activityMode, steps = stepCount, activityTypes = blend,
-                buddyPoints = partner?.second, buddyName = partner?.first,
-                partnerAppId = partner?.let { partnerCtrl.runPartnerId },
+                buddyPoints = partner?.points, buddyName = partner?.name, partnerAppId = partner?.appId,
+                groupRoutes = partners.takeIf { it.isNotEmpty() },
                 elevGain = elevation?.gainM, elevLoss = elevation?.lossM)
             RouteStorage.saveRoute(context, route)
             savedRoutes = RouteStorage.loadRoutes(context)
@@ -639,8 +639,6 @@ fun JogApp(context: Context) {
 
     // Run together: starts tracking once both agreed. Starting a location service from the
     // background isn't allowed, so wait for the app to be open, but not indefinitely.
-    // Several buddies online: the home card's button opens a list to pick from.
-    var showRunPicker by remember { mutableStateOf(false) }
     LaunchedEffect(buddyController.runStart) {
         val start = buddyController.runStart ?: return@LaunchedEffect
         val waitMs = start.at + BuddyConstants.RUN_INVITE_TTL_MS - System.currentTimeMillis()
@@ -942,28 +940,24 @@ fun JogApp(context: Context) {
                         0 -> {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                                    // primaryBuddyView reads the controller's 3s
-                                    // livenessTick internally, so this read re-evaluates
-                                    // time-based liveness and the map repaints when a
-                                    // buddy comes/goes live — no local tick needed.
-                                    val primaryBuddy = buddyController.primaryBuddyView
-                                    // Only honour the focus request when the live primary
-                                    // buddy is the one the notification named.
-                                    val focusNonce = if (buddyFocusId != null &&
-                                        primaryBuddy?.user?.appId == buddyFocusId) buddyFocusNonce else 0L
+                                    // liveBuddyViews reads the controller's 3s livenessTick
+                                    // internally, so this read re-evaluates time-based liveness
+                                    // and the map repaints when a buddy comes/goes live.
+                                    val mapBuddies = buddyController.liveBuddyViews.map { v ->
+                                        MapBuddy(v, buddyController.visibleTrailFor(v.user.appId),
+                                            buddyController.buddyPhotos[v.user.appId], buddyController.isGpsActive(v))
+                                    }
                                     JogMap(
                                         path = path, routeColor = routeColor, hasGpsSignal = path.isNotEmpty(),
                                         liveLocation = trackState == TrackState.TRACKING,
-                                        buddyView = primaryBuddy,
-                                        buddyTrail = buddyController.visibleBuddyTrail,
+                                        buddies = mapBuddies,
                                         buddyUpdatedLabel = { atMs ->
                                             val mins = ((System.currentTimeMillis() - atMs) / 60000L).toInt()
                                             if (mins <= 0) S.buddyJustNow else S.buddyMinutesAgo(mins)
                                         },
-                                        focusBuddyNonce = focusNonce,
+                                        focusBuddyNonce = buddyFocusNonce,
+                                        focusBuddyId = buddyFocusId,
                                         myName = userName,
-                                        buddyPhoto = buddyController.buddyPhoto,
-                                        buddyGpsActive = primaryBuddy?.let { buddyController.isGpsActive(it) } == true,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     if (trackState == TrackState.IDLE) {
@@ -1043,7 +1037,7 @@ fun JogApp(context: Context) {
                                             if (TargetRingsPref.shown(context)) {
                                                 TargetRings(savedRoutes, refreshKey = showExerciseTargets) { showExerciseTargets = true }
                                             }
-                                            RunTogetherTab(buddyController, activityMode) { showRunPicker = true }
+                                            RunTogetherTab(buddyController, activityMode)
                                         }
                                         Spacer(Modifier.height(20.dp))
 
@@ -1300,23 +1294,16 @@ fun JogApp(context: Context) {
                 )
             }
 
-            if (showRunPicker) {
-                RunTogetherPickDialog(
-                    buddies = buddyController.invitableBuddies,
-                    activityType = activityMode,
-                    onPick = { showRunPicker = false; buddyController.askToRun(it) },
-                    onCancel = { showRunPicker = false }
-                )
-            }
-
-            // Picked on the home card or from a buddy's row in Buddy Link.
-            buddyController.runInviteTarget?.let { buddy ->
-                LaunchedEffect(buddy) { optionsPaneOpen = false }
+            // Opened from the home tab, a buddy's row or page, or "Start a multiwalk".
+            buddyController.runInviteSelection?.let { selection ->
+                LaunchedEffect(Unit) { optionsPaneOpen = false }
                 RunTogetherSendDialog(
-                    buddy = buddy,
+                    buddies = buddyController.invitableBuddies,
+                    photos = buddyController.buddyPhotos,
+                    preselected = selection,
                     activityType = activityMode,
-                    onSend = { type ->
-                        buddyController.inviteToRun(buddy, type, userName)
+                    onSend = { picked, type ->
+                        buddyController.inviteToRun(picked, type, userName)
                         buddyController.clearRunInviteTarget()
                     },
                     onCancel = { buddyController.clearRunInviteTarget() }
@@ -1326,6 +1313,8 @@ fun JogApp(context: Context) {
             buddyController.incomingRun?.let { invite ->
                 RunTogetherInviteDialog(
                     invite = invite,
+                    otherBuddies = buddyController.buddyNamesIn(invite),
+                    strangers = buddyController.strangersIn(invite),
                     onAccept = { buddyController.acceptRunInvite(invite.inviteId) },
                     onDecline = { buddyController.declineRunInvite() }
                 )
@@ -1572,7 +1561,7 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                 .clickable(enabled = hasGpsData) { fullMap = true }) {
                 if (hasGpsData) {
                     // Instant placeholder — pure Canvas line, no I/O.
-                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize().zoomed(zoomState), buddyPoints = route.buddyPoints)
+                    RouteThumbnail(points = route.points, modifier = Modifier.fillMaxSize().zoomed(zoomState), partners = partnerRoutesOf(route))
                     // Target bitmap size = this box in pixels (sized to the card: no OOM).
                     val density = LocalDensity.current
                     val widthPx = with(density) { maxWidth.roundToPx() }
@@ -1740,7 +1729,7 @@ fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().background(c.surface)) {
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(),
-                    buddyPoints = route.buddyPoints, oldPoints = result?.best?.points?.takeIf { showOld })
+                    partners = partnerRoutesOf(route), oldPoints = result?.best?.points?.takeIf { showOld })
                 Text("✕", fontSize = 22.sp, color = Color.White,
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                         .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))
@@ -1814,7 +1803,7 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
             Card(modifier = Modifier.fillMaxWidth().height(220.dp), elevation = 4.dp, shape = RoundedCornerShape(12.dp)) {
                 Box {
                     RouteMap(points = route.points, interactive = false, modifier = Modifier.fillMaxSize(),
-                        buddyPoints = route.buddyPoints,
+                        partners = partnerRoutesOf(route),
                         oldPoints = result?.best?.points?.takeIf { showOld })
                     CornerMedal(result?.rank, Modifier.align(Alignment.TopEnd))
                 }
@@ -1864,15 +1853,20 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
     }
 }
 
-/** "••• Ana's route" under a map that shows a run-together buddy's dotted line. */
+/** "••• Ana's route" under a map with run-together dotted lines: one per partner, in their colour. */
 @Composable
 fun BuddyRouteLegend(route: SavedRoute, modifier: Modifier = Modifier) {
-    if ((route.buddyPoints?.size ?: 0) < 2) return
+    val partners = partnerRoutesOf(route)
+    if (partners.isEmpty()) return
     val S = LocalStrings.current
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("•••", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(BuddyRouteOverlay.BUDDY_ROUTE_ARGB))
-        Text(S.buddyRouteLegend(route.buddyName.orEmpty().ifBlank { S.buddyBuddies }),
-            fontSize = 12.sp, color = JogginTheme.colors.textSecondary)
+    Column(modifier) {
+        partners.forEachIndexed { i, p ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("•••", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(BuddyRouteOverlay.partnerColour(i)))
+                Text(S.buddyRouteLegend(p.name.ifBlank { S.buddyBuddies }),
+                    fontSize = 12.sp, color = JogginTheme.colors.textSecondary)
+            }
+        }
     }
 }
 
@@ -1911,10 +1905,11 @@ private fun configureOsmdroid(context: Context) {
  * (the card's upstream hasGpsData gate already shows the "no GPS data" placeholder).
  */
 @Composable
-fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, buddyPoints: List<Point>? = null) {
+fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, partners: List<PartnerRoute> = emptyList()) {
     val c = JogginTheme.colors
     val real = points.filter { !it.lat.isNaN() }
-    val buddy = buddyPoints.orEmpty().filter { !it.lat.isNaN() }
+    val others = partners.map { p -> p.points.filter { !it.lat.isNaN() } }
+    val buddy = others.flatten()
     Canvas(modifier = modifier.background(c.surfaceVariant)) {
         if (real.size >= 2) {
             val framed = real + buddy
@@ -1936,12 +1931,13 @@ fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, buddyPoin
             fun mapY(lat: Double) = offY + ((maxLat - lat) * scale).toFloat()
 
             val strokePx = 4.dp.toPx()
-            if (buddy.size >= 2) {
+            others.forEachIndexed { n, line ->
+                if (line.size < 2) return@forEachIndexed
                 val buddyPath = Path().apply {
-                    moveTo(mapX(buddy.first().lon), mapY(buddy.first().lat))
-                    for (i in 1 until buddy.size) lineTo(mapX(buddy[i].lon), mapY(buddy[i].lat))
+                    moveTo(mapX(line.first().lon), mapY(line.first().lat))
+                    for (i in 1 until line.size) lineTo(mapX(line[i].lon), mapY(line[i].lat))
                 }
-                drawPath(buddyPath, Color(BuddyRouteOverlay.BUDDY_ROUTE_ARGB), style = Stroke(
+                drawPath(buddyPath, Color(BuddyRouteOverlay.partnerColour(n)), style = Stroke(
                     width = strokePx * 0.8f, cap = StrokeCap.Round,
                     pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, strokePx * 2.2f))))
             }
@@ -1969,12 +1965,12 @@ fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, buddyPoin
  * start/finish markers and frames the whole route.
  */
 @Composable
-fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Modifier, buddyPoints: List<Point>? = null,
+fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Modifier, partners: List<PartnerRoute> = emptyList(),
              oldPoints: List<Point>? = null) {
     val context = LocalContext.current
     // Route line tracks the active theme's activity hue; keyed so it rebuilds on theme change.
     val routeLineArgb = JogginTheme.colors.running.toArgb()
-    val mapView = remember(points, interactive, routeLineArgb, buddyPoints) {
+    val mapView = remember(points, interactive, routeLineArgb, partners) {
         configureOsmdroid(context)
         org.osmdroid.views.MapView(context).apply {
             setTileSource(jogginTileSource())
@@ -1986,13 +1982,14 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
                 setOnTouchListener { v, _ -> v.parent?.requestDisallowInterceptTouchEvent(true); false }
             }
             if (points.size >= 2) {
-                // Frame both routes, so a buddy who went further isn't cut off.
-                val buddy = buddyPoints.orEmpty().filter { !it.lat.isNaN() }
-                val framed = points + buddy
+                // Frame every route, so a buddy who went further isn't cut off.
+                val others = partners.map { p -> p.points.filter { !it.lat.isNaN() } }
+                val framed = points + others.flatten()
                 val minLat = framed.minOf { it.lat }; val maxLat = framed.maxOf { it.lat }
                 val minLon = framed.minOf { it.lon }; val maxLon = framed.maxOf { it.lon }
-                if (buddy.size >= 2) {
-                    overlays.add(BuddyRouteOverlay(buddy.map { org.osmdroid.util.GeoPoint(it.lat, it.lon) }))
+                others.forEachIndexed { i, line ->
+                    if (line.size >= 2) overlays.add(BuddyRouteOverlay(line.map { org.osmdroid.util.GeoPoint(it.lat, it.lon) },
+                        colour = BuddyRouteOverlay.partnerColour(i), side = BuddyRouteOverlay.partnerSide(i)))
                 }
                 val lines = routeSegments(points).map { segment ->
                     org.osmdroid.views.overlay.Polyline(this).apply {

@@ -8,7 +8,7 @@ import org.junit.Test
 class InviteRulesTest {
 
     private fun reason(outgoing: String? = null, idle: Boolean = true) =
-        InviteRules.blockReason("peach", outgoing, idle)
+        InviteRules.blockReason("peach", outgoing?.let { OutgoingRunInvite("i", listOf(Invitee(it, it)), 0) }, idle)
 
     @Test fun `any buddy can be invited, sharing or not`() = assertNull(reason())
 
@@ -20,6 +20,13 @@ class InviteRulesTest {
 
     @Test fun `already on an activity`() =
         assertEquals(InviteBlock.BUSY, reason(idle = false))
+
+    @Test fun `waiting on a buddy who is one of several invited`() {
+        val group = OutgoingRunInvite("i", listOf(Invitee("plum", "Plum"), Invitee("peach", "Peach")), 0)
+        assertEquals(InviteBlock.WAITING_ON_THIS, InviteRules.blockReason("peach", group, true))
+        val answered = group.answered("peach", InviteAnswer.ACCEPTED)
+        assertEquals(InviteBlock.OTHER_INVITE_OUT, InviteRules.blockReason("peach", answered, true))
+    }
 
     // ── runsWith ──
 
@@ -63,5 +70,30 @@ class InviteRulesTest {
     @Test fun `partner id survives a save and load`() {
         val r = route("1", 5, "Peach", "peach")
         assertEquals("peach", Gson().fromJson(Gson().toJson(r), SavedRoute::class.java).partnerAppId)
+    }
+
+    // ── multiwalk saves (V1.77) ──
+
+    @Test fun `a multiwalk save matches every partner in it`() {
+        val r = SavedRoute("m", emptyList(), 0f, 0f, 0f, 0f, 9,
+            buddyPoints = partnerPts, buddyName = "Plum", partnerAppId = "plum",
+            groupRoutes = listOf(PartnerRoute("plum", "Plum", partnerPts), PartnerRoute("peach", "Peach", partnerPts)))
+        assertEquals(listOf("m"), InviteRules.runsWith(listOf(r), "peach", "Peach").map { it.id })
+        assertEquals(listOf("m"), InviteRules.runsWith(listOf(r), "plum", "Plum").map { it.id })
+    }
+
+    @Test fun `partner routes fall back to the single older one`() {
+        val old = route("o", 1, "Peach", "peach")
+        assertEquals(listOf("peach"), partnerRoutesOf(old).map { it.appId })
+        val solo = route("s", 1, "Peach", withBuddy = false)
+        assertEquals(emptyList<PartnerRoute>(), partnerRoutesOf(solo))
+    }
+
+    @Test fun `group routes survive a save and load, older saves have none`() {
+        val r = SavedRoute("m", emptyList(), 0f, 0f, 0f, 0f, 9, groupRoutes = listOf(PartnerRoute("peach", "Peach", partnerPts)))
+        val back = Gson().fromJson(Gson().toJson(r), SavedRoute::class.java)
+        assertEquals(listOf("Peach"), back.groupRoutes?.map { it.name })
+        val older = Gson().fromJson("""{"id":"1","points":[],"avgSpeed":0,"minSpeed":0,"maxSpeed":0,"calories":0,"timestamp":5}""", SavedRoute::class.java)
+        assertNull(older.groupRoutes)
     }
 }

@@ -790,21 +790,24 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
     // ── Run together ──────────────────────────────────────────────────────────
 
     override suspend fun sendRunSignal(
-        buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?
+        buddyAppId: String, kind: RunSignalKind, inviteId: String, activityType: Int, fromName: String?,
+        group: List<String>
     ): BuddyResult<Unit> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val now = System.currentTimeMillis()
         db.collection("runSignals").document(buddyAppId)
             .collection("inbox").add(
-                mapOf(
-                    "from" to me,
-                    "fromName" to (fromName ?: ""),
-                    "kind" to kind.wire,
-                    "inviteId" to inviteId,
-                    "activityType" to activityType,
-                    "at" to com.google.firebase.Timestamp(java.util.Date(now)),
-                    "expireAt" to com.google.firebase.Timestamp(java.util.Date(now + BuddyConstants.CHEER_RETENTION_MS))
-                )
+                buildMap {
+                    put("from", me)
+                    put("fromName", fromName ?: "")
+                    put("kind", kind.wire)
+                    put("inviteId", inviteId)
+                    put("activityType", activityType)
+                    put("at", com.google.firebase.Timestamp(java.util.Date(now)))
+                    put("expireAt", com.google.firebase.Timestamp(java.util.Date(now + BuddyConstants.CHEER_RETENTION_MS)))
+                    // Only when there is one, so a 1:1 invite still passes older server rules.
+                    if (group.isNotEmpty()) put("group", group.take(MULTIWALK_MAX_INVITEES + 1))
+                }
             ).await()
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
@@ -836,7 +839,9 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
                         val at = d.getTimestamp("at")?.toDate()?.time ?: return@mapNotNull null
                         RunSignal(
                             d.id, from, d.getString("fromName").orEmpty(), kind, inviteId,
-                            d.getLong("activityType")?.toInt() ?: 0, at
+                            d.getLong("activityType")?.toInt() ?: 0, at,
+                            group = (d.get("group") as? List<*>)?.filterIsInstance<String>()
+                                ?.take(MULTIWALK_MAX_INVITEES + 1).orEmpty()
                         )
                     } ?: emptyList()
                     trySend(signals)

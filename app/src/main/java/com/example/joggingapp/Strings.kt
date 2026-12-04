@@ -396,6 +396,11 @@ class AppStrings {
     var runTogetherAccept: String = ""                                    // invite dialog confirm
     var runTogetherNotNow: String = ""                                    // invite dialog dismiss
     var runTogetherWaiting: (String) -> String = { _ -> "" }              // waiting for an answer
+    var runTogetherWaitingGroup: (Int, Int) -> String = { _, _ -> "" }   // multiwalk: joined, still waiting
+    var runTogetherSendTo: (Int) -> String = { _ -> "" }                  // send box button for several
+    var runTogetherMaxPicked: (Int) -> String = { _ -> "" }               // send box: most you can tick
+    var runTogetherAlsoInvited: (List<String>, Int) -> String = { _, _ -> "" } // invite: who else (buddies, others)
+    var multiwalkStart: String = ""                                       // Multiwalk sub-section button
     var runTogetherDeclined: (String) -> String = { _ -> "" }             // buddy said no
     var runTogetherNoAnswer: (String) -> String = { _ -> "" }             // invite timed out
     var runTogetherSendFailed: String = ""                                // invite couldn't be sent
@@ -925,7 +930,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
         2 -> "Who do you want to ride with?"
         else -> "Who do you want to walk with?"
     } }
-    runTogetherNobodyOnline = "None of your buddies is online right now."
+    runTogetherNobodyOnline = "You have no buddies to invite yet. Add one with their Buddy code."
     runTogetherInvite = { type -> when (type) {
         1 -> "Invite to a run"
         2 -> "Invite to a ride"
@@ -963,6 +968,14 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     runTogetherAccept = "Accept and start"
     runTogetherNotNow = "Not now"
     runTogetherWaiting = { name -> "Waiting for $name…" }
+    runTogetherWaitingGroup = { joined, waiting -> if (joined == 0) "Waiting for $waiting buddies…" else "$joined joined · waiting for $waiting" }
+    runTogetherSendTo = { n -> "Send to $n" }
+    runTogetherMaxPicked = { n -> "Up to $n buddies in one multiwalk." }
+    runTogetherAlsoInvited = { names, others ->
+        val parts = names + (if (others == 1) listOf("1 other") else if (others > 1) listOf("$others others") else emptyList())
+        "Also invited: ${parts.joinToString(", ")}." + if (others > 0) " You only see people on the map who are your buddies." else ""
+    }
+    multiwalkStart = "Start a multiwalk"
     runTogetherDeclined = { name -> "$name can't join right now." }
     runTogetherNoAnswer = { name -> "$name didn't answer." }
     runTogetherSendFailed = "The invite couldn't be sent. Check your connection and try again."
@@ -1463,7 +1476,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
         2 -> "Με ποιον θέλετε να κάνετε ποδήλατο;"
         else -> "Με ποιον θέλετε να περπατήσετε;"
     } }
-    runTogetherNobodyOnline = "Κανένας φίλος σας δεν είναι συνδεδεμένος αυτή τη στιγμή."
+    runTogetherNobodyOnline = "Δεν έχετε ακόμη φίλους για πρόσκληση. Προσθέστε έναν με τον κωδικό Buddy του."
     runTogetherInvite = { type -> when (type) {
         1 -> "Πρόσκληση για τρέξιμο"
         2 -> "Πρόσκληση για ποδήλατο"
@@ -1501,6 +1514,14 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     runTogetherAccept = "Αποδοχή και έναρξη"
     runTogetherNotNow = "Όχι τώρα"
     runTogetherWaiting = { name -> "Αναμονή για τον/την $name…" }
+    runTogetherWaitingGroup = { joined, waiting -> if (joined == 0) "Αναμονή για $waiting φίλους…" else "$joined μπήκαν · αναμονή για $waiting" }
+    runTogetherSendTo = { n -> "Αποστολή σε $n" }
+    runTogetherMaxPicked = { n -> "Έως $n φίλοι σε μία πολλαπλή βόλτα." }
+    runTogetherAlsoInvited = { names, others ->
+        val parts = names + (if (others == 1) listOf("1 ακόμη") else if (others > 1) listOf("$others ακόμη") else emptyList())
+        "Προσκλήθηκαν επίσης: ${parts.joinToString(", ")}." + if (others > 0) " Στον χάρτη βλέπετε μόνο όσους είναι φίλοι σας." else ""
+    }
+    multiwalkStart = "Έναρξη πολλαπλής βόλτας"
     runTogetherDeclined = { name -> "Ο/Η $name δεν μπορεί να συμμετάσχει τώρα." }
     runTogetherNoAnswer = { name -> "Ο/Η $name δεν απάντησε." }
     runTogetherSendFailed = "Η πρόσκληση δεν στάλθηκε. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά."

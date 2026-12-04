@@ -13,6 +13,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -247,6 +249,16 @@ fun BuddyLinkSection(
                 CollapsibleSection(S.multiwalkTitle, leadingEmoji = "👥", sub = true) {
                 Text(S.multiwalkCaption, fontSize = 11.sp, color = c.onSecondary.copy(alpha = 0.75f))
                 Spacer(Modifier.height(10.dp))
+                // Pick several buddies to walk with in one go.
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.onSecondary)
+                        .clickable(enabled = controller.outgoingRun == null) { controller.askToRunWith(emptyList()) }
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("👥  ${S.multiwalkStart}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.secondary)
+                }
+                Spacer(Modifier.height(12.dp))
                 // Transient status line under the card (copied / connect result).
                 var codeMsg by remember { mutableStateOf<String?>(null) }
                 // Buddy code is HIDDEN by default; revealed only on double-tap of the
@@ -1095,7 +1107,7 @@ fun RouteConsentDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
  * Its own composable because the controller's buddy state must not recompose JogApp.
  */
 @Composable
-fun RunTogetherTab(controller: BuddyLinkController, activityType: Int, onPickBuddy: () -> Unit) {
+fun RunTogetherTab(controller: BuddyLinkController, activityType: Int) {
     val S = LocalStrings.current
     val c = JogginTheme.colors
     val waiting = controller.outgoingRun
@@ -1107,7 +1119,7 @@ fun RunTogetherTab(controller: BuddyLinkController, activityType: Int, onPickBud
         else S.runTogetherChoose(activityType)
     var open by remember { mutableStateOf(false) }
     val text = when {
-        waiting != null -> "⏳ " + S.runTogetherWaiting(waiting.buddyName)
+        waiting != null -> "⏳ " + waitingText(waiting, S)
         notice != null -> when (notice.kind) {
             RunNotice.Kind.DECLINED -> S.runTogetherDeclined(notice.buddyName)
             RunNotice.Kind.NO_ANSWER -> S.runTogetherNoAnswer(notice.buddyName)
@@ -1145,7 +1157,8 @@ fun RunTogetherTab(controller: BuddyLinkController, activityType: Int, onPickBud
                         modifier = Modifier.widthIn(max = 250.dp)
                             .clickable(enabled = waiting == null && notice == null) {
                                 open = false
-                                if (buddy != null) controller.askToRun(buddy) else onPickBuddy()
+                                // One buddy: ticked already. Several: pick in the send box.
+                                controller.askToRunWith(listOfNotNull(buddy?.user?.appId))
                             }
                             .padding(vertical = 14.dp).padding(end = if (waiting != null) 2.dp else 20.dp))
                     if (waiting != null) {
@@ -1180,72 +1193,84 @@ private fun TwoPeopleIcon(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Several buddies are online: pick who to invite. */
+/** "Waiting for Peach…", or for a multiwalk "1 joined · waiting for 2". */
+internal fun waitingText(invite: OutgoingRunInvite, S: AppStrings): String =
+    if (invite.invitees.size == 1) S.runTogetherWaiting(invite.invitees.first().name)
+    else S.runTogetherWaitingGroup(invite.joined.size, invite.pending.size)
+
+/**
+ * The send box (V1.77): tick one buddy, or up to [MULTIWALK_MAX_INVITEES] for a multiwalk, pick
+ * Walk / Run / Cycle (starting from the home screen's choice), and say what it will share.
+ */
 @Composable
-fun RunTogetherPickDialog(buddies: List<BuddyView>, activityType: Int, onPick: (BuddyView) -> Unit, onCancel: () -> Unit) {
+fun RunTogetherSendDialog(
+    buddies: List<BuddyView>,
+    photos: Map<String, android.graphics.Bitmap?>,
+    preselected: List<String>,
+    activityType: Int,
+    onSend: (List<BuddyView>, Int) -> Unit,
+    onCancel: () -> Unit
+) {
     val S = LocalStrings.current
     val c = JogginTheme.colors
+    var type by remember { mutableStateOf(activityType) }
+    var picked by remember { mutableStateOf(preselected.filter { id -> buddies.any { it.user.appId == id } }.toSet()) }
+    fun nameOf(v: BuddyView) = v.user.displayName.ifBlank { buddyShortId(v.user.appId) }
+    val chosen = buddies.filter { it.user.appId in picked }
     Box(
         modifier = Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClick = onCancel),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(0.85f).clip(RoundedCornerShape(16.dp))
-                .background(c.secondary).padding(20.dp)
-                .clickable(enabled = false) {}
+            modifier = Modifier.fillMaxWidth(0.88f).heightIn(max = 640.dp).clip(RoundedCornerShape(16.dp))
+                .background(c.secondary).clickable(enabled = false) {}
+                .verticalScroll(rememberScrollState()).padding(20.dp)
         ) {
-            Text(S.runTogetherPickTitle(activityType), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSecondary)
+            Text(
+                if (chosen.size == 1) S.runTogetherJoin(type, nameOf(chosen.first())) else S.runTogetherPickTitle(type),
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSecondary
+            )
             Spacer(Modifier.height(12.dp))
             if (buddies.isEmpty()) {
                 Text(S.runTogetherNobodyOnline, fontSize = 13.sp, color = c.onSecondary.copy(alpha = 0.85f))
             }
+            // Who: tick one, or several for a multiwalk.
             buddies.forEach { view ->
-                val name = view.user.displayName.ifBlank { buddyShortId(view.user.appId) }
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp))
+                val id = view.user.appId
+                val on = id in picked
+                val full = !on && picked.size >= MULTIWALK_MAX_INVITEES
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
                         // c.primary == c.secondary (this card) in every theme: tint with onSecondary.
-                        .background(c.onSecondary.copy(alpha = 0.15f)).clickable { onPick(view) }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) { Text("🤝  $name", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.onSecondary) }
+                        .background(c.onSecondary.copy(alpha = if (on) 0.22f else 0.08f))
+                        .clickable(enabled = !full) { picked = if (on) picked - id else picked + id }
+                        .semantics { contentDescription = nameOf(view) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BuddyAvatar(nameOf(view), photos[id], 34.dp)
+                    Text(nameOf(view), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        color = c.onSecondary.copy(alpha = if (full) 0.45f else 1f), modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                            .background(if (on) c.onSecondary else Color.Transparent)
+                            .border(BorderStroke(2.dp, c.onSecondary.copy(alpha = if (full) 0.35f else 0.8f)), RoundedCornerShape(6.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { if (on) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.secondary) }
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(c.divider.copy(alpha = 0.3f)).clickable(onClick = onCancel).padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) { Text(S.buddyRouteConsentDecline, fontSize = 13.sp, color = c.onSecondary) }
-        }
-    }
-}
-
-/**
- * Confirms sending a run-together invite, stating what it will share. V1.76: Walk / Run / Cycle
- * can be picked here, starting from the home screen's choice; [onSend] gets the one picked.
- */
-@Composable
-fun RunTogetherSendDialog(buddy: BuddyView, activityType: Int, onSend: (Int) -> Unit, onCancel: () -> Unit) {
-    val S = LocalStrings.current
-    val c = JogginTheme.colors
-    val name = buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) }
-    var type by remember(buddy.user.appId) { mutableStateOf(activityType) }
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClick = onCancel),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(0.88f).clip(RoundedCornerShape(16.dp))
-                .background(c.secondary).padding(20.dp)
-                .clickable(enabled = false) {}
-        ) {
-            Text(S.runTogetherJoin(type, name), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSecondary)
+            if (buddies.size > MULTIWALK_MAX_INVITEES) {
+                Text(S.runTogetherMaxPicked(MULTIWALK_MAX_INVITEES), fontSize = 11.sp,
+                    color = c.onSecondary.copy(alpha = 0.7f), modifier = Modifier.padding(top = 4.dp))
+            }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0, 1, 2).forEach { t ->
-                    val chosen = t == type
+                    val sel = t == type
                     Column(
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                            .background(if (chosen) c.onSecondary else c.onSecondary.copy(alpha = 0.12f))
+                            .background(if (sel) c.onSecondary else c.onSecondary.copy(alpha = 0.12f))
                             .border(BorderStroke(1.dp, c.onSecondary.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
                             .clickable { type = t }
                             .semantics { contentDescription = labelForMode(t, S) }
@@ -1254,12 +1279,15 @@ fun RunTogetherSendDialog(buddy: BuddyView, activityType: Int, onSend: (Int) -> 
                     ) {
                         Text(emojiForMode(t), fontSize = 22.sp)
                         Text(labelForMode(t, S), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (chosen) c.secondary else c.onSecondary, maxLines = 1)
+                            color = if (sel) c.secondary else c.onSecondary, maxLines = 1)
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Text(S.runTogetherSendBody(name), fontSize = 13.sp, color = c.onSecondary.copy(alpha = 0.85f), lineHeight = 18.sp)
+            if (chosen.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(S.runTogetherSendBody(chosen.joinToString { nameOf(it) }), fontSize = 13.sp,
+                    color = c.onSecondary.copy(alpha = 0.85f), lineHeight = 18.sp)
+            }
             Spacer(Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
@@ -1270,23 +1298,36 @@ fun RunTogetherSendDialog(buddy: BuddyView, activityType: Int, onSend: (Int) -> 
                 ) { Text(S.buddyRouteConsentDecline, fontSize = 13.sp, color = c.onSecondary) }
                 Box(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                        .background(c.onSecondary)
-                        .clickable { onSend(type) }.padding(vertical = 12.dp),
+                        .background(c.onSecondary.copy(alpha = if (chosen.isEmpty()) 0.35f else 1f))
+                        .clickable(enabled = chosen.isNotEmpty()) { onSend(chosen, type) }.padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
-                ) { Text(S.runTogetherSend, fontSize = 13.sp, color = c.secondary, fontWeight = FontWeight.SemiBold) }
+                ) {
+                    Text(if (chosen.size > 1) S.runTogetherSendTo(chosen.size) else S.runTogetherSend,
+                        fontSize = 13.sp, color = c.secondary, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
 }
 
-/** Asks the invited buddy to join, stating what accepting will share. */
+/**
+ * Asks the invited buddy to join, stating what accepting will share. For a multiwalk it also
+ * says who else is invited: [otherBuddies] by name, the [strangers] (not my buddies) counted.
+ */
 @Composable
-fun RunTogetherInviteDialog(invite: RunSignal, onAccept: () -> Unit, onDecline: () -> Unit) {
+fun RunTogetherInviteDialog(
+    invite: RunSignal,
+    otherBuddies: List<String> = emptyList(),
+    strangers: Int = 0,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
     val S = LocalStrings.current
     val name = invite.fromName.ifBlank { buddyShortId(invite.fromAppId) }
+    val others = if (otherBuddies.isEmpty() && strangers == 0) "" else S.runTogetherAlsoInvited(otherBuddies, strangers) + "\n\n"
     BuddyDialog(
         title = S.runTogetherInviteTitle(invite.activityType, name),
-        body = S.runTogetherInviteBody(name),
+        body = others + S.runTogetherInviteBody(name),
         confirmLabel = S.runTogetherAccept,
         dismissLabel = S.runTogetherNotNow,
         onConfirm = onAccept,

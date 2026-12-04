@@ -80,13 +80,14 @@ object RouteMapSnapshot {
                 }
 
                 try {
-                    // Run together (V1.71): the buddy's dotted route, framed with mine.
-                    val buddy = route.buddyPoints.orEmpty().filter { !it.lat.isNaN() && !it.lon.isNaN() }
-                    val framed = points + buddy
+                    // Run together (V1.71; V1.77 every partner): dotted routes, framed with mine.
+                    val others = partnerRoutesOf(route).map { p -> p.points.filter { !it.lat.isNaN() && !it.lon.isNaN() } }
+                    val framed = points + others.flatten()
                     val minLat = framed.minOf { it.lat }; val maxLat = framed.maxOf { it.lat }
                     val minLon = framed.minOf { it.lon }; val maxLon = framed.maxOf { it.lon }
-                    if (buddy.size >= 2) {
-                        mapView.overlays.add(BuddyRouteOverlay(buddy.map { GeoPoint(it.lat, it.lon) }, ROUTE_STROKE))
+                    others.forEachIndexed { i, line ->
+                        if (line.size >= 2) mapView.overlays.add(BuddyRouteOverlay(line.map { GeoPoint(it.lat, it.lon) },
+                            ROUTE_STROKE, BuddyRouteOverlay.partnerColour(i), BuddyRouteOverlay.partnerSide(i)))
                     }
 
                     // From route.points, which still has the pause breaks.

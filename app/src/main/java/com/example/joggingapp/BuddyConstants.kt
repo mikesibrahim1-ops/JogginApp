@@ -87,6 +87,9 @@ object BuddyConstants {
     /** The link whose share switch is on only for the current walk together, to switch back off. */
     const val PREFS_RUN_SHARE_TEMPORARY = "buddy_run_share_temporary"
 
+    /** V1.77: the links (a set, for a multiwalk) whose switch is on only for this walk together. */
+    const val PREFS_RUN_SHARES_TEMPORARY = "buddy_run_shares_temporary"
+
     /**
      * SharedPreferences key (in `jog_prefs`) storing the sharer's [BuddyShareMode] wire
      * value ("ping"/"route"). Single home referenced by BOTH [BuddyLinkController] and

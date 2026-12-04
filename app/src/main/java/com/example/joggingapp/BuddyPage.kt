@@ -108,7 +108,7 @@ internal fun InviteButton(
     val name = view.user.displayName.ifBlank { buddyShortId(view.user.appId) }
     val activity by LiveActivityBus.state.collectAsState()
     val block = InviteRules.blockReason(
-        view.user.appId, controller.outgoingRun?.buddyAppId, activity == LiveActivityState.IDLE
+        view.user.appId, controller.outgoingRun, activity == LiveActivityState.IDLE
     )
     val shape = RoundedCornerShape(12.dp)
     if (block == InviteBlock.WAITING_ON_THIS) {
