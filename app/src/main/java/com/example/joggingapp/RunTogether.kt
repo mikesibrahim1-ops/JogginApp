@@ -67,24 +67,17 @@ object RunTogether {
  * Why a buddy can't be invited right now, for the Buddy Link invite button (V1.76). Pure, so
  * JVM-testable; the button stays visible and a tap explains instead of opening the send box.
  */
-enum class InviteBlock { WAITING_ON_THIS, OTHER_INVITE_OUT, BUSY, I_DONT_SHARE, THEY_DONT_SHARE, OFFLINE }
+enum class InviteBlock { WAITING_ON_THIS, OTHER_INVITE_OUT, BUSY }
 
 object InviteRules {
-    /** Null when [buddyAppId] can be invited now. Checked in the order a user can fix them. */
-    fun blockReason(
-        buddyAppId: String,
-        iShare: Boolean,
-        theyShare: Boolean,
-        isLive: Boolean,
-        outgoingBuddyId: String?,
-        activityIdle: Boolean
-    ): InviteBlock? = when {
+    /**
+     * Null when [buddyAppId] can be invited now. The share switches don't matter: agreeing to
+     * walk together switches sharing on for that walk only (BuddyLinkController.beginRunTogether).
+     */
+    fun blockReason(buddyAppId: String, outgoingBuddyId: String?, activityIdle: Boolean): InviteBlock? = when {
         outgoingBuddyId == buddyAppId -> InviteBlock.WAITING_ON_THIS
         outgoingBuddyId != null -> InviteBlock.OTHER_INVITE_OUT
         !activityIdle -> InviteBlock.BUSY
-        !iShare -> InviteBlock.I_DONT_SHARE
-        !theyShare -> InviteBlock.THEY_DONT_SHARE
-        !isLive -> InviteBlock.OFFLINE
         else -> null
     }
 

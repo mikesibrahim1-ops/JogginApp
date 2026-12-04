@@ -1092,7 +1092,7 @@ fun RunTogetherRow(controller: BuddyLinkController, activityType: Int, onPickBud
     val S = LocalStrings.current
     val c = JogginTheme.colors
     val waiting = controller.outgoingRun
-    val live = controller.liveBuddies
+    val live = controller.invitableBuddies
     val buddy = live.singleOrNull()
     val label = when {
         waiting != null -> S.runTogetherWaiting(waiting.buddyName)

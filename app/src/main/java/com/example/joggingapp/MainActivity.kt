@@ -1302,7 +1302,7 @@ fun JogApp(context: Context) {
 
             if (showRunPicker) {
                 RunTogetherPickDialog(
-                    buddies = buddyController.liveBuddies,
+                    buddies = buddyController.invitableBuddies,
                     activityType = activityMode,
                     onPick = { showRunPicker = false; buddyController.askToRun(it) },
                     onCancel = { showRunPicker = false }

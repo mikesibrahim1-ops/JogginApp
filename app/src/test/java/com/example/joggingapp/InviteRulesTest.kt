@@ -7,12 +7,10 @@ import org.junit.Test
 
 class InviteRulesTest {
 
-    private fun reason(
-        iShare: Boolean = true, theyShare: Boolean = true, live: Boolean = true,
-        outgoing: String? = null, idle: Boolean = true
-    ) = InviteRules.blockReason("peach", iShare, theyShare, live, outgoing, idle)
+    private fun reason(outgoing: String? = null, idle: Boolean = true) =
+        InviteRules.blockReason("peach", outgoing, idle)
 
-    @Test fun `live buddy can be invited`() = assertNull(reason())
+    @Test fun `any buddy can be invited, sharing or not`() = assertNull(reason())
 
     @Test fun `my invite to them is waiting`() =
         assertEquals(InviteBlock.WAITING_ON_THIS, reason(outgoing = "peach"))
@@ -22,15 +20,6 @@ class InviteRulesTest {
 
     @Test fun `already on an activity`() =
         assertEquals(InviteBlock.BUSY, reason(idle = false))
-
-    @Test fun `my switch is off comes before theirs`() =
-        assertEquals(InviteBlock.I_DONT_SHARE, reason(iShare = false, theyShare = false, live = false))
-
-    @Test fun `their switch is off`() =
-        assertEquals(InviteBlock.THEY_DONT_SHARE, reason(theyShare = false, live = false))
-
-    @Test fun `both on but no recent position`() =
-        assertEquals(InviteBlock.OFFLINE, reason(live = false))
 
     // ── runsWith ──
 

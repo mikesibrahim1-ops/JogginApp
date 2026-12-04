@@ -243,6 +243,10 @@ class BuddyLinkController(private val appContext: Context) {
         val link = view.link ?: return
         AppLogger.log(appContext, LogCategory.PROFILE,
             "Buddy Link: sharing with ${buddyShortId(view.user.appId)} switched ${if (on) "on" else "off"}")
+        // The user's own choice: no longer undone when a walk together ends.
+        if (prefs.getString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, null) == link.linkId) {
+            prefs.edit().remove(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY).apply()
+        }
         // Ending a run together first stops the partner's route being kept once I opt out.
         if (!on && view.user.appId == runPartnerId) endRunTogether()
         scope.launch { repo.setShareWith(link.linkId, on) }
@@ -281,9 +285,9 @@ class BuddyLinkController(private val appContext: Context) {
         return live.firstOrNull { it.user.appId == runPartnerId } ?: live.firstOrNull()
     }
 
-    /** Buddies I could invite to a run right now: live and not blocked. */
-    val liveBuddies: List<BuddyView>
-        get() = activeBuddies.filter { it.isLiveNow(livenessTick) }
+    /** Buddies I could invite to walk together: any I haven't blocked. Sharing isn't needed. */
+    val invitableBuddies: List<BuddyView>
+        get() = activeBuddies
 
     /**
      * Tick-driven liveness check for the buddy list rows. Reads [livenessTick] so the
@@ -558,7 +562,11 @@ class BuddyLinkController(private val appContext: Context) {
         observeJobs += repo.observeBuddies().onEach {
             detectBuddyTransitions(it)
             buddies = it
-            if (it.any { b -> b.user.appId == runPartnerId && !b.bothShare }) endRunTogether()
+            // Sharing switches on just after both agree, so only a switch-off after that ends it.
+            it.firstOrNull { b -> b.user.appId == runPartnerId }?.let { p ->
+                if (p.bothShare) runPartnerShareSeen = true
+                else if (runPartnerShareSeen) endRunTogether()
+            }
             refreshTrailSubscription()
             refreshPhotoSubscription()
             refreshBuddyPhotos()
@@ -959,6 +967,8 @@ class BuddyLinkController(private val appContext: Context) {
         if (runPartnerId == null) return
         runLog("run together over")
         runPartnerId = null; runPartnerName = null; runTogetherStartedAt = 0L
+        runPartnerShareSeen = false
+        restoreRunShare()
         runPartnerTrail = emptyList()
         refreshTrailSubscription()
     }
@@ -1115,7 +1125,9 @@ class BuddyLinkController(private val appContext: Context) {
         runPartnerId = partnerId
         runPartnerName = partnerName.ifBlank { buddyShortId(partnerId) }
         runTogetherStartedAt = 0L
+        runPartnerShareSeen = false
         runPartnerTrail = emptyList()
+        turnOnRunShare(partnerId)
         refreshTrailSubscription()
         if (LiveActivityBus.state.value == LiveActivityState.IDLE) {
             runLog("both agreed — asking the app to start tracking (type=$activityType)")
@@ -1126,6 +1138,29 @@ class BuddyLinkController(private val appContext: Context) {
             runTogetherStartedAt = now
             turnOnRunRoute()   // already tracking: nothing to start, just share the route
         }
+    }
+
+    /** True once both share switches were seen on during this walk together. */
+    private var runPartnerShareSeen = false
+
+    /**
+     * Sharing with the partner for this walk only, when my switch for them is off: sending or
+     * accepting the invite is the agreement. The server still needs both switches on, so the
+     * partner's app does the same on its side. Undone by [restoreRunShare].
+     */
+    private fun turnOnRunShare(partnerId: String) {
+        val view = buddies.firstOrNull { it.user.appId == partnerId } ?: return
+        val link = view.link ?: return
+        if (view.iShare) return
+        prefs.edit().putString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, link.linkId).apply()
+        scope.launch { runLog("sharing switched on for this walk only: ${repo.setShareWith(link.linkId, true)}") }
+    }
+
+    /** Switches back off a share turned on only for the walk together (also after a crash). */
+    private fun restoreRunShare() {
+        val linkId = prefs.getString(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY, null) ?: return
+        prefs.edit().remove(BuddyConstants.PREFS_RUN_SHARE_TEMPORARY).apply()
+        scope.launch { runLog("walk over — sharing switched back off: ${repo.setShareWith(linkId, false)}") }
     }
 
     /** Route for this run only: the person's agreement to the invite covers just this run. */
@@ -1177,6 +1212,8 @@ class BuddyLinkController(private val appContext: Context) {
         LiveActivityBus.state.onEach { state ->
             if (state == LiveActivityState.IDLE) {
                 restoreRunRoute()
+                // Not while a walk together is about to start: its sharing has only just gone on.
+                if (runPartnerId == null) restoreRunShare()
                 // Only a run that actually ran ends the pairing; IDLE also shows before it starts.
                 if (wasActive) endRunTogether()
                 wasActive = false
@@ -1196,6 +1233,7 @@ class BuddyLinkController(private val appContext: Context) {
         runStart = null; runNotice = null
         runRouteDeadline = 0L
         runPartnerId = null; runPartnerName = null; runTogetherStartedAt = 0L; runInviteTarget = null
+        runPartnerShareSeen = false
         runPartnerTrail = emptyList()
         seenRunSignalIds = emptySet()
     }

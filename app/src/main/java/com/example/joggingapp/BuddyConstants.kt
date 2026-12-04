@@ -84,6 +84,9 @@ object BuddyConstants {
     /** Set while Route mode is on only for the current run, so it can be undone afterwards. */
     const val PREFS_RUN_ROUTE_TEMPORARY = "buddy_run_route_temporary"
 
+    /** The link whose share switch is on only for the current walk together, to switch back off. */
+    const val PREFS_RUN_SHARE_TEMPORARY = "buddy_run_share_temporary"
+
     /**
      * SharedPreferences key (in `jog_prefs`) storing the sharer's [BuddyShareMode] wire
      * value ("ping"/"route"). Single home referenced by BOTH [BuddyLinkController] and

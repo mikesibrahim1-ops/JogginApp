@@ -405,9 +405,6 @@ class AppStrings {
     var runTogetherInvite: (Int) -> String = { _ -> "" }                  // row button: "Invite to a walk"
     var inviteBlockOther: String = ""                                     // another invite is out
     var inviteBlockBusy: String = ""                                      // already on an activity
-    var inviteBlockIDontShare: (String) -> String = { _ -> "" }           // my switch for them is off
-    var inviteBlockTheyDontShare: (String) -> String = { _ -> "" }        // their switch for me is off
-    var inviteBlockOffline: (String) -> String = { _ -> "" }              // both on, but no recent fix
     var buddyStatusOnline: String = ""                                    // row status, live
     var buddyStatusIDontShare: String = ""                                // row status, my switch off
     var buddyStatusTheyDontShare: String = ""                             // row status, their switch off
@@ -932,9 +929,6 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     } }
     inviteBlockOther = "You already have an invite out. Wait for the answer, or cancel it first."
     inviteBlockBusy = "Finish your current activity first."
-    inviteBlockIDontShare = { name -> "Switch on sharing with $name first: tap their name to open their page." }
-    inviteBlockTheyDontShare = { name -> "Waiting for $name to switch on sharing with you." }
-    inviteBlockOffline = { name -> "$name isn't online right now. Ask them to open Joggin." }
     buddyStatusOnline = "Online · sharing"
     buddyStatusIDontShare = "You're not sharing with them"
     buddyStatusTheyDontShare = "Not sharing with you yet"
@@ -1471,9 +1465,6 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     } }
     inviteBlockOther = "Έχετε ήδη στείλει πρόσκληση. Περιμένετε την απάντηση ή ακυρώστε την πρώτα."
     inviteBlockBusy = "Ολοκληρώστε πρώτα την τρέχουσα δραστηριότητα."
-    inviteBlockIDontShare = { name -> "Ενεργοποιήστε πρώτα την κοινή χρήση με τον/την $name: πατήστε το όνομα για να ανοίξει η σελίδα του/της." }
-    inviteBlockTheyDontShare = { name -> "Αναμονή να ενεργοποιήσει ο/η $name την κοινή χρήση με εσάς." }
-    inviteBlockOffline = { name -> "Ο/Η $name δεν είναι συνδεδεμένος/η τώρα. Ζητήστε του/της να ανοίξει το Joggin." }
     buddyStatusOnline = "Συνδεδεμένος · κοινή χρήση"
     buddyStatusIDontShare = "Δεν μοιράζεστε τοποθεσία μαζί του/της"
     buddyStatusTheyDontShare = "Δεν μοιράζεται ακόμη μαζί σας"

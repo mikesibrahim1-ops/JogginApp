@@ -86,9 +86,6 @@ internal fun inviteBlockText(block: InviteBlock, name: String, S: AppStrings): S
     InviteBlock.WAITING_ON_THIS -> S.runTogetherWaiting(name)
     InviteBlock.OTHER_INVITE_OUT -> S.inviteBlockOther
     InviteBlock.BUSY -> S.inviteBlockBusy
-    InviteBlock.I_DONT_SHARE -> S.inviteBlockIDontShare(name)
-    InviteBlock.THEY_DONT_SHARE -> S.inviteBlockTheyDontShare(name)
-    InviteBlock.OFFLINE -> S.inviteBlockOffline(name)
 }
 
 /**
@@ -111,8 +108,7 @@ internal fun InviteButton(
     val name = view.user.displayName.ifBlank { buddyShortId(view.user.appId) }
     val activity by LiveActivityBus.state.collectAsState()
     val block = InviteRules.blockReason(
-        view.user.appId, view.iShare, view.theyShare, isLive,
-        controller.outgoingRun?.buddyAppId, activity == LiveActivityState.IDLE
+        view.user.appId, controller.outgoingRun?.buddyAppId, activity == LiveActivityState.IDLE
     )
     val shape = RoundedCornerShape(12.dp)
     if (block == InviteBlock.WAITING_ON_THIS) {
