@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,7 +57,12 @@ import com.example.joggingapp.ui.theme.JogginTheme
  * a non-blocking "temporarily unavailable" note (Req 10).
  */
 @Composable
-fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
+fun BuddyLinkSection(
+    controller: BuddyLinkController,
+    userName: String,
+    activityType: Int = 0,
+    savedRoutes: List<SavedRoute> = emptyList()
+) {
     val c = JogginTheme.colors
     val S = LocalStrings.current
     val context = LocalContext.current
@@ -72,6 +78,8 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
     var confirmDelete by remember { mutableStateOf(false) }
     // Drives the consent dialog when switching the share mode PING -> ROUTE (req 5a).
     var showRouteConsent by remember { mutableStateOf(false) }
+    // The buddy whose page is open (V1.76), by App ID.
+    var openBuddyId by remember { mutableStateOf<String?>(null) }
 
     // Foreground (fine/coarse) location: all Buddy Link needs to be switched on.
     fun fgLocationGranted(): Boolean =
@@ -418,39 +426,29 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                 }
             }
 
-            // ── Buddies ──────────────────────────────────────────────────────
+            // ── Buddies (V1.76): a short row each; tap it for the buddy's page ──
             BuddyGroupHeader(S.buddyBuddies)
-            if (controller.activeBuddies.isNotEmpty()) {
-                Text(S.shareSwitchExplain, fontSize = 11.sp, color = c.onSecondary.copy(alpha = 0.75f))
-            }
             if (controller.activeBuddies.isEmpty()) {
                 Text("—", fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.5f))
             } else {
-                // Transient reason line for the tap-to-locate action, mirroring the
-                // existing `codeMsg` pattern. Declared ONCE here (outside the forEach):
-                // correct only under the verified v1 1:1 invariant (controller.activeBuddies has
-                // at most one accepted buddy). If v1 ever becomes multi-buddy, move this
-                // into the row keyed by view.user.appId.
-                var locateMsg by remember { mutableStateOf<String?>(null) }
-                // The result of the last cheer I sent, shown in that buddy's card (App ID → text).
-                var cheerMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
+                // The latest line for one buddy (why the invite can't go, or the cheer result): App ID → text.
+                var rowMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
+                LaunchedEffect(rowMsg) { if (rowMsg != null) { delay(8000L); rowMsg = null } }
                 controller.activeBuddies.forEach { view ->
-                    // Reads the controller's 3s livenessTick (inside isBuddyLive) so this
-                    // row re-evaluates time-based liveness reactively — the list now
-                    // refreshes within ~3s of a buddy going live, no swipe/restart.
+                    val appId = view.user.appId
+                    // Reads the controller's 3s livenessTick, so the row follows the buddy going live.
                     val isLive = controller.isBuddyLive(view)
-                    val name = view.user.displayName.ifBlank { shortId(view.user.appId) }
+                    val name = view.user.displayName.ifBlank { shortId(appId) }
                     // A cheer from this buddy stays for 10 seconds, counted from when the card is on screen.
-                    val cheerAt = controller.cheersToShow[view.user.appId]
-                    var cheerSpotOnScreen by remember(view.user.appId) { mutableStateOf(false) }
+                    val cheerAt = controller.cheersToShow[appId]
+                    var cheerSpotOnScreen by remember(appId) { mutableStateOf(false) }
                     val showCheer = cheerAt != null && cheerSpotOnScreen
-                    LaunchedEffect(view.user.appId, cheerAt, cheerSpotOnScreen) {
+                    LaunchedEffect(appId, cheerAt, cheerSpotOnScreen) {
                         if (cheerAt != null && cheerSpotOnScreen) {
                             delay(CHEER_SHOWN_MS)
-                            controller.cheerShown(view.user.appId, cheerAt)
+                            controller.cheerShown(appId, cheerAt)
                         }
                     }
-                    // Each buddy is its own bordered card, so it is clear whose buttons are whose.
                     val cardShape = RoundedCornerShape(12.dp)
                     Column(
                         modifier = Modifier
@@ -461,164 +459,46 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                             .border(BorderStroke(1.dp, c.onSecondary.copy(alpha = 0.35f)), cardShape)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
+                        // Picture, name and status: the whole line opens the buddy's page.
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { openBuddyId = appId }
+                                .semantics { contentDescription = S.buddyOpenPageDesc(name) }
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Tap-to-locate: tapping the buddy's name/status column either
-                            // centres the map on them (LOCATE, via the existing BuddyFocusBus
-                            // focus path) or surfaces a specific reason. Reads `view` from
-                            // controller.buddies (NOT primaryBuddyView) so a non-live buddy is
-                            // still classified and explained. .padding(vertical = 8.dp) keeps
-                            // the touch target ≥ 48dp.
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        when (BuddyLocate.decide(view)) {
-                                            BuddyLocate.Outcome.LOCATE -> {
-                                                AppLogger.log(context, LogCategory.UI, "Buddy Link: locate buddy tapped (live)")
-                                                BuddyFocusBus.pending = view.user.appId
-                                                locateMsg = null
-                                            }
-                                            BuddyLocate.Outcome.REASON_BUDDY_LINK_OFF -> locateMsg = S.buddyLocateLinkOff(name)
-                                            BuddyLocate.Outcome.REASON_SHARING_OFF -> locateMsg = S.buddyLocateSharingOff(name)
-                                            BuddyLocate.Outcome.REASON_STALE_OR_NO_FIX -> locateMsg = S.buddyLocateUnavailable(name)
-                                            BuddyLocate.Outcome.REASON_SWITCH_OFF -> locateMsg =
-                                                if (view.iShare) S.shareWaiting(name) else S.shareSwitchOnFirst(name)
-                                        }
-                                    }
-                                    .semantics { contentDescription = S.buddyLocateDesc(name) }
-                                    .padding(vertical = 8.dp)
-                            ) {
-                                Text(name, fontSize = 15.sp, color = c.onSecondary, fontWeight = FontWeight.Bold)
-                                val status = when {
-                                    isLive -> S.buddyStatusSharing
-                                    view.link?.state == BuddyLinkState.PENDING -> S.buddyStatusPending
-                                    else -> S.buddyStatusUnavailable
-                                }
-                                Text(status, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.6f))
+                            BuddyAvatar(name, controller.buddyPhotos[appId], 44.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(name, fontSize = 16.sp, color = c.onSecondary, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Spacer(Modifier.height(2.dp))
+                                BuddyStatusLine(view, isLive)
                             }
                             CheerBubble(cheerAt.takeIf { showCheer }) { cheerSpotOnScreen = it }
-                            // Live Cheer (S1): one-tap 💪 encouragement. A separate ≥48dp
-                            // target with its own contentDescription, kept distinct from the
-                            // name column (tap-to-locate) so neither action steals the other's
-                            // tap. Theme-token colours only (c.primary) — no hardcoded colours.
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(c.primary.copy(alpha = 0.15f))
-                                    .clickable {
-                                        val decision = controller.sendCheer(view.user.appId, name)
-                                        cheerMsg = view.user.appId to when (decision.reason) {
-                                            CheerRateLimit.Reason.OK -> S.buddyCheerSent(name)
-                                            CheerRateLimit.Reason.COOLDOWN -> S.buddyCheerCooldown
-                                            CheerRateLimit.Reason.DAILY_CAP -> S.buddyCheerDailyCap
-                                        }
-                                    }
-                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                    .padding(horizontal = 12.dp)
-                                    .semantics { contentDescription = S.buddyCheerDesc(name) },
-                                contentAlignment = Alignment.Center
-                            ) { Text("💪", fontSize = 20.sp) }
+                            Text("›", fontSize = 24.sp, color = c.onSecondary.copy(alpha = 0.7f))
                         }
                         AnimatedVisibility(showCheer) {
                             Text(S.buddyCheerReceived(name), fontSize = 13.sp, color = c.onSecondary,
                                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
                         }
-                        cheerMsg?.takeIf { it.first == view.user.appId }?.let { (_, msg) ->
-                            Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
-                        }
-                        // Report, Remove (unlink) and Block share a line, so the name has room above. The
-                        // solid c.error pills are there because red TEXT on the pane colour was hard to read.
+                        // The priority: invite them to an activity. Then the quick cheer.
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ReportBlockLinks(UserRef(view.user.appId, name), onBlock = null,
-                                onReport = { reporting = UserRef(view.user.appId, name) })
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                view.link?.let { link ->
-                                    DangerPill(S.buddyRemove, S.buddyActionDesc(S.buddyRemove, name)) { confirmRemove = link }
-                                }
-                                DangerPill(S.buddyBlock, S.buddyActionDesc(S.buddyBlock, name)) { confirmBlock = UserRef(view.user.appId, name) }
-                            }
+                            InviteButton(controller, view, isLive, activityType, Modifier.weight(1f),
+                                onInvite = { rowMsg = null; controller.askToRun(view) },
+                                onBlocked = { rowMsg = appId to it })
+                            CheerButton(controller, view, userName) { rowMsg = appId to it }
                         }
-                        // The two-way sharing switch for this buddy, with where it stands.
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(S.shareSwitchLabel, fontSize = 12.sp, color = c.onSecondary, fontWeight = FontWeight.Medium)
-                                Text(
-                                    when {
-                                        view.bothShare -> S.shareBothOn
-                                        view.iShare -> S.shareWaiting(name)
-                                        view.theyShare -> S.shareTheyAsk(name)
-                                        else -> S.shareOff
-                                    },
-                                    fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f)
-                                )
-                            }
-                            androidx.compose.material.Switch(
-                                checked = view.iShare,
-                                onCheckedChange = { controller.setShareWith(view, it) },
-                                colors = androidx.compose.material.SwitchDefaults.colors(
-                                    checkedThumbColor = c.success, checkedTrackColor = c.success,
-                                    uncheckedThumbColor = Color(0xFF9AA0A6), uncheckedTrackColor = Color(0xFF9AA0A6)
-                                ),
-                                modifier = Modifier.semantics { contentDescription = S.buddyActionDesc(S.shareSwitchLabel, name) }
-                            )
-                        }
-                        // Secondary actions: request-now + history, only useful when live.
-                        if (isLive) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                val canRequest = controller.canRequestLocation(view.user.appId, nowTick)
-                                Text(
-                                    if (canRequest) "📍 ${S.buddyRequestLocation}" else "⏳ ${S.buddyRequestCooldown}",
-                                    fontSize = 11.sp,
-                                    color = if (canRequest) c.onSecondary else c.onSecondary.copy(alpha = 0.4f),
-                                    modifier = Modifier
-                                        .then(
-                                            if (canRequest) Modifier.clickable {
-                                                AppLogger.log(context, LogCategory.UI, "Buddy Link: requested buddy location")
-                                                controller.requestBuddyLocation(view.user.appId)
-                                            } else Modifier
-                                        )
-                                        .semantics { contentDescription = S.buddyRequestLocation }
-                                )
-                                Text(
-                                    if (controller.showHistory) "🧭 ${S.buddyHistoryHide}" else "🧭 ${S.buddyHistoryShow}",
-                                    fontSize = 11.sp, color = c.onSecondary,
-                                    modifier = Modifier.clickable { controller.toggleHistory() }
-                                )
-                                // Run together from the buddy's own row (V1.71), when not already
-                                // on an activity or waiting on another invite.
-                                val activity by LiveActivityBus.state.collectAsState()
-                                if (activity == LiveActivityState.IDLE && controller.outgoingRun == null) {
-                                    Text(
-                                        "🤝 ${S.runTogetherRowAction}",
-                                        fontSize = 11.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clickable { controller.askToRun(view) }
-                                            .semantics { contentDescription = S.runTogetherRowAction }
-                                    )
-                                }
-                            }
-                        } else {
-                            Spacer(Modifier.height(6.dp))
+                        rowMsg?.takeIf { it.first == appId }?.let { (_, msg) ->
+                            Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(bottom = 8.dp))
                         }
                     }
-                }
-                // Tap-to-locate reason line, rendered ONCE below the list (same small
-                // treatment as `codeMsg`). Valid as a single line only under the v1 1:1
-                // invariant noted where `locateMsg` is declared above.
-                locateMsg?.let { msg ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
                 }
             }
 
@@ -745,6 +625,17 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
     }
 
     reporting?.let { person -> ReportDialog(controller, person) { reporting = null } }
+
+    // ── A buddy's page (V1.76) ────────────────────────────────────────────────
+    openBuddyId?.let { id ->
+        BuddyPage(
+            controller = controller, appId = id, userName = userName, activityType = activityType,
+            savedRoutes = savedRoutes, nowTick = nowTick,
+            // The send box lives on the home screen, so the page closes first.
+            onInvite = { view -> openBuddyId = null; controller.askToRun(view) },
+            onClose = { openBuddyId = null }
+        )
+    }
 
     // ── Delete-all confirmation (Req 8.4) ──────────────────────────────────────
     if (confirmDelete) {
@@ -1194,59 +1085,94 @@ fun RouteConsentDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
 }
 
 /**
- * The home-card entry point for running together. Its own composable because
- * [BuddyLinkController.primaryBuddyView] reads the 3s tick, which must not recompose JogApp.
+ * The home-card entry point for walking together: a half-circle tab with two people, glued to
+ * the screen's left edge. A tap slides it open to show the action; tapping that text invites.
+ * It stays open while an invite is out, and shows a declined / no-answer note the same way.
+ * Its own composable because the controller's buddy state must not recompose JogApp.
  */
 @Composable
-fun RunTogetherRow(controller: BuddyLinkController, activityType: Int, onPickBuddy: () -> Unit) {
+fun RunTogetherTab(controller: BuddyLinkController, activityType: Int, onPickBuddy: () -> Unit) {
     val S = LocalStrings.current
     val c = JogginTheme.colors
     val waiting = controller.outgoingRun
-    val live = controller.liveBuddies
-    val buddy = live.singleOrNull()
-    val label = when {
-        waiting != null -> S.runTogetherWaiting(waiting.buddyName)
-        buddy != null -> S.runTogetherJoin(activityType, buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) })
-        live.size > 1 -> S.runTogetherChoose(activityType)
-        else -> null
+    val notice = controller.runNotice
+    val buddies = controller.invitableBuddies
+    if (waiting == null && notice == null && buddies.isEmpty()) return
+    val buddy = buddies.singleOrNull()
+    val action = if (buddy != null) S.runTogetherJoin(activityType, buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) })
+        else S.runTogetherChoose(activityType)
+    var open by remember { mutableStateOf(false) }
+    val text = when {
+        waiting != null -> "⏳ " + S.runTogetherWaiting(waiting.buddyName)
+        notice != null -> when (notice.kind) {
+            RunNotice.Kind.DECLINED -> S.runTogetherDeclined(notice.buddyName)
+            RunNotice.Kind.NO_ANSWER -> S.runTogetherNoAnswer(notice.buddyName)
+            RunNotice.Kind.SEND_FAILED -> S.runTogetherSendFailed
+        }
+        else -> action
     }
-    if (label != null) {
-        Spacer(Modifier.height(12.dp))
+    val shown = open || waiting != null || notice != null
+    // Folds itself away again if left alone.
+    LaunchedEffect(open) { if (open) { delay(6000L); open = false } }
+    if (notice != null) LaunchedEffect(notice) { delay(6000L); controller.consumeRunNotice() }
+
+    val half = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+    val anim = tween<androidx.compose.ui.unit.IntSize>(250)
+    Box(Modifier.fillMaxWidth().height(48.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // The card's 24 dp side padding is undone, so the flat side sits on the screen edge.
+            Modifier.align(Alignment.CenterStart).offset(x = (-24).dp).height(48.dp)
+                .shadow(4.dp, half).clip(half).background(c.primary)
+                .semantics { contentDescription = action },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.primary)
-                    .clickable(enabled = waiting == null && live.isNotEmpty()) {
-                        if (buddy != null) controller.askToRun(buddy) else onPickBuddy()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.onPrimary, textAlign = TextAlign.Center)
+            Box(Modifier.fillMaxHeight().clickable { open = !open }.padding(start = 6.dp, end = 8.dp),
+                contentAlignment = Alignment.Center) {
+                TwoPeopleIcon(c.onPrimary, Modifier.size(24.dp))
             }
-            if (waiting != null) {
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.divider.copy(alpha = 0.3f))
-                        .clickable { controller.cancelRunInvite() }.padding(horizontal = 12.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(S.buddyRouteConsentDecline, fontSize = 13.sp, color = c.onSurface) }
+            AnimatedVisibility(
+                visible = shown,
+                enter = expandHorizontally(anim, expandFrom = Alignment.Start) + fadeIn(),
+                exit = shrinkHorizontally(anim, shrinkTowards = Alignment.Start) + fadeOut()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.onPrimary,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 250.dp)
+                            .clickable(enabled = waiting == null && notice == null) {
+                                open = false
+                                if (buddy != null) controller.askToRun(buddy) else onPickBuddy()
+                            }
+                            .padding(vertical = 14.dp).padding(end = if (waiting != null) 2.dp else 20.dp))
+                    if (waiting != null) {
+                        Box(Modifier.fillMaxHeight().clickable { controller.cancelRunInvite() }
+                            .padding(start = 8.dp, end = 18.dp), contentAlignment = Alignment.Center) {
+                            Text("✕", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onPrimary)
+                        }
+                    }
+                }
             }
         }
     }
-    controller.runNotice?.let { notice ->
-        Spacer(Modifier.height(8.dp))
-        Text(
-            when (notice.kind) {
-                RunNotice.Kind.DECLINED -> S.runTogetherDeclined(notice.buddyName)
-                RunNotice.Kind.NO_ANSWER -> S.runTogetherNoAnswer(notice.buddyName)
-                RunNotice.Kind.SEND_FAILED -> S.runTogetherSendFailed
-            },
-            fontSize = 12.sp, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-        )
-        LaunchedEffect(notice) { delay(6000L); controller.consumeRunNotice() }
+}
+
+/** Two people, one in front of the other: drawn, as the app has no icon library. */
+@Composable
+private fun TwoPeopleIcon(color: Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        fun person(cx: Float, scale: Float, tint: Color) {
+            val r = w * 0.15f * scale
+            val headY = h * (0.62f - 0.34f * scale)
+            drawCircle(tint, r, androidx.compose.ui.geometry.Offset(cx, headY))
+            val bw = w * 0.52f * scale
+            val top = headY + r * 1.25f
+            drawArc(tint, 180f, 180f, useCenter = true,
+                topLeft = androidx.compose.ui.geometry.Offset(cx - bw / 2f, top),
+                size = androidx.compose.ui.geometry.Size(bw, (h - top) * 2f))
+        }
+        person(w * 0.64f, 0.85f, color.copy(alpha = 0.7f))   // behind
+        person(w * 0.38f, 1f, color)                          // in front
     }
 }
 
@@ -1289,19 +1215,64 @@ fun RunTogetherPickDialog(buddies: List<BuddyView>, activityType: Int, onPick: (
     }
 }
 
-/** Confirms sending a run-together invite, stating what it will share. */
+/**
+ * Confirms sending a run-together invite, stating what it will share. V1.76: Walk / Run / Cycle
+ * can be picked here, starting from the home screen's choice; [onSend] gets the one picked.
+ */
 @Composable
-fun RunTogetherSendDialog(buddy: BuddyView, activityType: Int, onSend: () -> Unit, onCancel: () -> Unit) {
+fun RunTogetherSendDialog(buddy: BuddyView, activityType: Int, onSend: (Int) -> Unit, onCancel: () -> Unit) {
     val S = LocalStrings.current
+    val c = JogginTheme.colors
     val name = buddy.user.displayName.ifBlank { buddyShortId(buddy.user.appId) }
-    BuddyDialog(
-        title = S.runTogetherJoin(activityType, name),
-        body = S.runTogetherSendBody(name),
-        confirmLabel = S.runTogetherSend,
-        dismissLabel = S.buddyRouteConsentDecline,
-        onConfirm = onSend,
-        onDismiss = onCancel
-    )
+    var type by remember(buddy.user.appId) { mutableStateOf(activityType) }
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClick = onCancel),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(0.88f).clip(RoundedCornerShape(16.dp))
+                .background(c.secondary).padding(20.dp)
+                .clickable(enabled = false) {}
+        ) {
+            Text(S.runTogetherJoin(type, name), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSecondary)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 1, 2).forEach { t ->
+                    val chosen = t == type
+                    Column(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(if (chosen) c.onSecondary else c.onSecondary.copy(alpha = 0.12f))
+                            .border(BorderStroke(1.dp, c.onSecondary.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
+                            .clickable { type = t }
+                            .semantics { contentDescription = labelForMode(t, S) }
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(emojiForMode(t), fontSize = 22.sp)
+                        Text(labelForMode(t, S), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (chosen) c.secondary else c.onSecondary, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(S.runTogetherSendBody(name), fontSize = 13.sp, color = c.onSecondary.copy(alpha = 0.85f), lineHeight = 18.sp)
+            Spacer(Modifier.height(20.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .background(c.divider.copy(alpha = 0.3f))
+                        .clickable(onClick = onCancel).padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(S.buddyRouteConsentDecline, fontSize = 13.sp, color = c.onSecondary) }
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .background(c.onSecondary)
+                        .clickable { onSend(type) }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(S.runTogetherSend, fontSize = 13.sp, color = c.secondary, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
 }
 
 /** Asks the invited buddy to join, stating what accepting will share. */

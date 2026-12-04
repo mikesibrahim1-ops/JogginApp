@@ -401,7 +401,25 @@ class AppStrings {
     var runTogetherChoose: (Int) -> String = { _ -> "" }                  // home button, several buddies online
     var runTogetherPickTitle: (Int) -> String = { _ -> "" }               // picker title
     var runTogetherNobodyOnline: String = ""                              // picker, nobody left online
-    var runTogetherRowAction: String = ""                                 // Buddy Link row action
+    // V1.76 buddy rows + buddy page
+    var runTogetherInvite: (Int) -> String = { _ -> "" }                  // row button: "Invite to a walk"
+    var inviteBlockOther: String = ""                                     // another invite is out
+    var inviteBlockBusy: String = ""                                      // already on an activity
+    var buddyStatusOnline: String = ""                                    // row status, live
+    var buddyStatusIDontShare: String = ""                                // row status, my switch off
+    var buddyStatusTheyDontShare: String = ""                             // row status, their switch off
+    var buddyStatusOffline: String = ""                                   // row status, both on, not live
+    var buddyOpenPageDesc: (String) -> String = { _ -> "" }               // a11y: the row opens the page
+    var buddyPageBack: String = ""
+    var buddyPageStats: String = ""
+    var buddyStatMemberSince: String = ""
+    var buddyStatBuddiesSince: String = ""
+    var buddyStatRunsTogether: String = ""
+    var buddyPageSharing: String = ""                                     // "Sharing & location"
+    var buddyShowOnMap: String = ""
+    var buddyPageRecentRuns: String = ""
+    var buddyPageNoRuns: String = ""
+    var buddyPageManage: String = ""                                      // report / remove / block heading
     var buddyRouteLegend: (String) -> String = { _ -> "" }                // "••• Ana's route" under a map
     var targetRingsHomeTitle: String = ""                                 // options: rings on home card
     var targetRingsHomeOn: String = ""
@@ -435,6 +453,7 @@ class AppStrings {
     var achievementNotifBody: (String) -> String = { _ -> "" } // "You earned \"{name}\"!"
     var buddyRequestCooldown: String = ""      // "Requested — please wait" (rate-limit)
     var buddyEventsLowChannelName: String = "" // low-importance channel name
+    var cheerChannelName: String = ""          // pop-up channel for cheers
     var buddyNotifLocationSharedTitle: String = "" // "Location shared"
     var buddyNotifLocationSharedBody: String = ""  // "A buddy requested your location just now"
     var buddyLinkExpired: String = ""          // "Invite expired — ask for a new one"
@@ -903,7 +922,28 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
         else -> "Who do you want to walk with?"
     } }
     runTogetherNobodyOnline = "None of your buddies is online right now."
-    runTogetherRowAction = "Invite to join"
+    runTogetherInvite = { type -> when (type) {
+        1 -> "Invite to a run"
+        2 -> "Invite to a ride"
+        else -> "Invite to a walk"
+    } }
+    inviteBlockOther = "You already have an invite out. Wait for the answer, or cancel it first."
+    inviteBlockBusy = "Finish your current activity first."
+    buddyStatusOnline = "Online · sharing"
+    buddyStatusIDontShare = "You're not sharing with them"
+    buddyStatusTheyDontShare = "Not sharing with you yet"
+    buddyStatusOffline = "Offline"
+    buddyOpenPageDesc = { name -> "Open $name's page" }
+    buddyPageBack = "Back"
+    buddyPageStats = "Stats"
+    buddyStatMemberSince = "Member since"
+    buddyStatBuddiesSince = "Buddies since"
+    buddyStatRunsTogether = "Together"
+    buddyPageSharing = "Sharing & location"
+    buddyShowOnMap = "Show on map"
+    buddyPageRecentRuns = "Recent activities together"
+    buddyPageNoRuns = "No activities together yet. Send an invite!"
+    buddyPageManage = "Report, remove or block"
     buddyRouteLegend = { name -> "$name's route" }
     targetRingsHomeTitle = "Rings on the home screen"
     targetRingsHomeOn = "Show"
@@ -950,6 +990,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     achievementNotifBody = { name -> "You earned \"$name\"!" }
     buddyRequestCooldown = "Requested — please wait"
     buddyEventsLowChannelName = "Buddy Link activity"
+    cheerChannelName = "Cheers"
     buddyNotifLocationSharedTitle = "Location shared"
     buddyNotifLocationSharedBody = "A buddy requested your location just now"
     buddyLinkExpired = "This invite has expired — ask your buddy for a new one"
@@ -1417,7 +1458,28 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
         else -> "Με ποιον θέλετε να περπατήσετε;"
     } }
     runTogetherNobodyOnline = "Κανένας φίλος σας δεν είναι συνδεδεμένος αυτή τη στιγμή."
-    runTogetherRowAction = "Πρόσκληση για κοινή δραστηριότητα"
+    runTogetherInvite = { type -> when (type) {
+        1 -> "Πρόσκληση για τρέξιμο"
+        2 -> "Πρόσκληση για ποδήλατο"
+        else -> "Πρόσκληση για περπάτημα"
+    } }
+    inviteBlockOther = "Έχετε ήδη στείλει πρόσκληση. Περιμένετε την απάντηση ή ακυρώστε την πρώτα."
+    inviteBlockBusy = "Ολοκληρώστε πρώτα την τρέχουσα δραστηριότητα."
+    buddyStatusOnline = "Συνδεδεμένος · κοινή χρήση"
+    buddyStatusIDontShare = "Δεν μοιράζεστε τοποθεσία μαζί του/της"
+    buddyStatusTheyDontShare = "Δεν μοιράζεται ακόμη μαζί σας"
+    buddyStatusOffline = "Εκτός σύνδεσης"
+    buddyOpenPageDesc = { name -> "Άνοιγμα σελίδας: $name" }
+    buddyPageBack = "Πίσω"
+    buddyPageStats = "Στατιστικά"
+    buddyStatMemberSince = "Μέλος από"
+    buddyStatBuddiesSince = "Φίλοι από"
+    buddyStatRunsTogether = "Μαζί"
+    buddyPageSharing = "Κοινή χρήση και τοποθεσία"
+    buddyShowOnMap = "Εμφάνιση στον χάρτη"
+    buddyPageRecentRuns = "Πρόσφατες κοινές δραστηριότητες"
+    buddyPageNoRuns = "Καμία κοινή δραστηριότητα ακόμη. Στείλτε πρόσκληση!"
+    buddyPageManage = "Αναφορά, αφαίρεση ή αποκλεισμός"
     buddyRouteLegend = { name -> "Διαδρομή: $name" }
     targetRingsHomeTitle = "Δακτύλιοι στην αρχική οθόνη"
     targetRingsHomeOn = "Εμφάνιση"
@@ -1464,6 +1526,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     achievementNotifBody = { name -> "Κερδίσατε «$name»!" }
     buddyRequestCooldown = "Ζητήθηκε — περιμένετε"
     buddyEventsLowChannelName = "Δραστηριότητα Συνδέσμου Φίλου"
+    cheerChannelName = "Ενθαρρύνσεις"
     buddyNotifLocationSharedTitle = "Κοινοποίηση τοποθεσίας"
     buddyNotifLocationSharedBody = "Ένας φίλος ζήτησε την τοποθεσία σας μόλις τώρα"
     buddyLinkExpired = "Αυτή η πρόσκληση έληξε — ζητήστε μια νέα από τον φίλο σας"

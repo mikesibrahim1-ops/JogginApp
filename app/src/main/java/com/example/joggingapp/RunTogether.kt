@@ -62,3 +62,34 @@ object RunTogether {
             if (incoming?.inviteId == signal.inviteId) Action.INCOMING_CANCELLED else Action.IGNORE
     }
 }
+
+/**
+ * Why a buddy can't be invited right now, for the Buddy Link invite button (V1.76). Pure, so
+ * JVM-testable; the button stays visible and a tap explains instead of opening the send box.
+ */
+enum class InviteBlock { WAITING_ON_THIS, OTHER_INVITE_OUT, BUSY }
+
+object InviteRules {
+    /**
+     * Null when [buddyAppId] can be invited now. The share switches don't matter: agreeing to
+     * walk together switches sharing on for that walk only (BuddyLinkController.beginRunTogether).
+     */
+    fun blockReason(buddyAppId: String, outgoingBuddyId: String?, activityIdle: Boolean): InviteBlock? = when {
+        outgoingBuddyId == buddyAppId -> InviteBlock.WAITING_ON_THIS
+        outgoingBuddyId != null -> InviteBlock.OTHER_INVITE_OUT
+        !activityIdle -> InviteBlock.BUSY
+        else -> null
+    }
+
+    /**
+     * My saved activities done together with this buddy, newest first. Saves from V1.76 on carry
+     * the buddy's App ID; older ones only their name, so those match by name (case ignored).
+     */
+    fun runsWith(routes: List<SavedRoute>, buddyAppId: String, buddyName: String): List<SavedRoute> =
+        routes.filter { r ->
+            r.buddyPoints != null && when {
+                r.partnerAppId != null -> r.partnerAppId == buddyAppId
+                else -> buddyName.isNotBlank() && r.buddyName?.trim().equals(buddyName.trim(), ignoreCase = true)
+            }
+        }.sortedByDescending { it.timestamp }
+}

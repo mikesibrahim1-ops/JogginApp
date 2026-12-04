@@ -27,7 +27,9 @@ data class SavedRoute(
     // When this activity was first shared. Null if never (and for every older save).
     val sharedAt: Long? = null,
     // True for a route drawn by hand on the map (ManualRoute.kt). Null for tracked activities.
-    val manual: Boolean? = null
+    val manual: Boolean? = null,
+    // V1.76: the run partner's App ID, so the buddy page can find runs together. Null before.
+    val partnerAppId: String? = null
 )
 
 /**
