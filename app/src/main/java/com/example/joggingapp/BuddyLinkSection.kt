@@ -510,7 +510,7 @@ fun BuddyLinkSection(controller: BuddyLinkController, userName: String) {
                                     .clip(CircleShape)
                                     .background(c.primary.copy(alpha = 0.15f))
                                     .clickable {
-                                        val decision = controller.sendCheer(view.user.appId, name)
+                                        val decision = controller.sendCheer(view.user.appId, userName)   // fromName: my name, not theirs
                                         cheerMsg = view.user.appId to when (decision.reason) {
                                             CheerRateLimit.Reason.OK -> S.buddyCheerSent(name)
                                             CheerRateLimit.Reason.COOLDOWN -> S.buddyCheerCooldown
