@@ -162,6 +162,19 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/authMap/$(request.auth.uid)).data.appId == appId;
     }
 
+    // retired/{appId} (2026-12-01): written by "Delete my data". A retired App ID can never be
+    // set up again, so nobody can inherit its name grant, and its username can't be swapped
+    // while keeping the account. Holds only the time; never deleted.
+    function isRetired(appId) {
+      return existsAfter(/databases/$(database)/documents/retired/$(appId));
+    }
+    match /retired/{appId} {
+      allow get: if signedIn();
+      allow create, update: if ownsUser(appId)
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+    }
+
     // users/{appId}
     match /users/{appId} {
       // Readable by the owner, or by anyone who has a link (pending or accepted) with
@@ -171,6 +184,7 @@ service cloud.firestore {
       // Public profile doc now holds only non-sensitive fields (authUid/fcmToken moved
       // to private/self, design §3). Whitelist + type-check; authUid/fcmToken rejected.
       allow create: if mappedToMe(appId)
+                    && !isRetired(appId)
                     && request.resource.data.keys().hasOnly(
                          ['displayName','photoRef','buddyEnabled','gpsOn','sharing','shareMode','perBuddy','createdAt','updatedAt'])
                     && (!('displayName' in request.resource.data)
@@ -241,6 +255,7 @@ service cloud.firestore {
       match /private/{docId} {
         allow read: if ownsUser(appId);
         allow create: if mappedToMe(appId)
+                      && !isRetired(appId)
                       && docId == 'self'
                       && request.resource.data.authUid == request.auth.uid
                       && request.resource.data.keys().hasOnly(['authUid', 'fcmToken', 'updatedAt', 'recoveryHash'])
@@ -328,6 +343,7 @@ service cloud.firestore {
     match /handles/{appId} {
       allow get: if ownsUser(appId);
       allow create: if ownsUser(appId)
+        && !isRetired(appId)
         && request.resource.data.keys().hasOnly(['key', 'name'])
         && validUsername(request.resource.data.key)
         && cleanName(request.resource.data.key, leet(request.resource.data.key))
@@ -336,6 +352,7 @@ service cloud.firestore {
         && request.resource.data.name.lower() == request.resource.data.key
         && getAfter(usernamePath(request.resource.data.key)).data.appId == appId;
       allow delete: if ownsUser(appId)
+        && isRetired(appId)
         && !existsAfter(/databases/$(database)/documents/users/$(appId))
         && !existsAfter(usernamePath(resource.data.key));
     }
@@ -367,10 +384,13 @@ service cloud.firestore {
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['from', 'target', 'name', 'reason', 'at'])
         && request.resource.data.from == myAppId()
+        && validId(request.resource.data.from)
         && validId(request.resource.data.target)
         && request.resource.data.target != request.resource.data.from
         && reportId == request.resource.data.from + '_' + request.resource.data.target
-        && exists(/databases/$(database)/documents/users/$(request.resource.data.target))
+        && (exists(/databases/$(database)/documents/users/$(request.resource.data.target))
+            || exists(/databases/$(database)/documents/links/$(linkId(
+                 request.resource.data.from, request.resource.data.target))))
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
         && request.resource.data.reason in ['name', 'picture', 'harassment', 'other']
         && request.resource.data.at == request.time;
@@ -386,6 +406,14 @@ service cloud.firestore {
     // The doc-id wildcard is `lid` (not `linkId`) so it doesn't shadow the linkId()
     // function, which the create rule calls.
     match /links/{lid} {
+      // SECURITY (2026-12-01): the other side's app reads these, so a wrong type is refused.
+      function linkTypesOk() {
+        let d = request.resource.data;
+        return (!('createdAt' in d) || d.createdAt is timestamp)
+          && (!('updatedAt' in d) || d.updatedAt is timestamp)
+          && (!('reqCount' in d) || d.reqCount is int)
+          && (!('reqWindowStart' in d) || d.reqWindowStart is int);
+      }
       // Single-doc read: a MISSING doc (resource == null) reveals nothing, and must be
       // readable so the creator's transaction can tx.get() it before creating (V1.49).
       allow get: if signedIn()
@@ -400,6 +428,9 @@ service cloud.firestore {
         && (myAppId() == resource.data.a || myAppId() == resource.data.b);
       allow create: if signedIn()
         && request.resource.data.a == myAppId()
+        // SECURITY (2026-12-01): a real App ID, never the '!none' a stale sign-in resolves to.
+        && validId(request.resource.data.a)
+        && linkTypesOk()
         // Forbid forged ids: the doc id must be the sorted pair.
         && lid == linkId(request.resource.data.a, request.resource.data.b)
         // No self-link.
@@ -420,6 +451,7 @@ service cloud.firestore {
             || (request.resource.data.fromName is string && request.resource.data.fromName.size() <= 200));
       allow update: if signedIn()
         && (myAppId() == resource.data.a || myAppId() == resource.data.b)
+        && linkTypesOk()
         // The parties of a link are immutable.
         && request.resource.data.a == resource.data.a
         && request.resource.data.b == resource.data.b
@@ -510,6 +542,7 @@ service cloud.firestore {
         && !hasBlocked(recipientAppId, myAppId())
         && !hasBlocked(myAppId(), recipientAppId)
         && request.resource.data.from == myAppId()
+        && validId(request.resource.data.from)
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'kind', 'inviteId', 'activityType', 'at', 'expireAt'])
         && (!('fromName' in request.resource.data)
             || (request.resource.data.fromName is string && request.resource.data.fromName.size() <= 200))
@@ -535,6 +568,7 @@ service cloud.firestore {
         && !hasBlocked(recipientAppId, myAppId())
         && !hasBlocked(myAppId(), recipientAppId)
         && request.resource.data.from == myAppId()
+        && validId(request.resource.data.from)
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'at', 'expireAt'])
         && request.resource.data.from is string
         && (!('fromName' in request.resource.data)
@@ -546,17 +580,20 @@ service cloud.firestore {
 
     // ── S2 Share Link (design §1.2) ──────────────────────────────────────────────
     // Owner-only mapping token -> ownerAppId. NOT publicly readable; only the owner.
-    // Carries expiresAt so a Firestore TTL policy can purge it (Finding 6, option b).
+    // Carries expiresAt (required by the create rule); the record itself is kept for good.
     match /shareOwners/{token} {
       allow get: if signedIn() && ownsUser(resource.data.ownerAppId);
       allow create: if signedIn()
         && request.resource.data.ownerAppId == myAppId()
+        && validId(request.resource.data.ownerAppId)
         && request.resource.data.keys().hasOnly(['ownerAppId','createdAt','expiresAt'])
         && request.resource.data.ownerAppId is string
         && request.resource.data.createdAt is timestamp
         && request.resource.data.expiresAt is timestamp
         && request.resource.size() < 4;
-      allow update, delete: if signedIn() && ownsUser(resource.data.ownerAppId);
+      // SECURITY (2026-12-01): never changed or deleted, so a token can't be registered again.
+      // Do not put a TTL policy on this collection.
+      allow update, delete: if false;
       allow list: if false;
     }
 

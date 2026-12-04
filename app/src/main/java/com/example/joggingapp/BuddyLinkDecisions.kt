@@ -15,6 +15,10 @@ enum class InviteOutcome {
 
 object BuddyLinkDecisions {
 
+    /** May Route be switched on for a run together, after trying to clear my earlier points? */
+    fun mayShareRunRoute(cleared: Boolean, enabled: Boolean, tracking: Boolean, samePartner: Boolean): Boolean =
+        cleared && enabled && tracking && samePartner
+
     /** What acceptInvite should do for the existing link doc (if any) of the pair. */
     enum class InviteAction {
         /** A pending link with me as side `b` exists → move it to accepted. */

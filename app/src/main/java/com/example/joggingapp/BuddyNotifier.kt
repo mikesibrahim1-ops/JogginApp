@@ -83,9 +83,8 @@ object BuddyNotifier {
      * request can't be accepted by someone holding a locked phone. Ignore stays one-tap.
      */
     private fun acceptAction(context: Context, linkId: String, label: String): NotificationCompat.Action {
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val intent = Intent(context, BuddyAcceptActivity::class.java).apply {
             putExtra(EXTRA_ACCEPT_LINK_ID, linkId)
-            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val pending = PendingIntent.getActivity(
             context, ("accept".hashCode() * 31) xor linkId.hashCode(), intent,

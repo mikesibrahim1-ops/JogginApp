@@ -106,7 +106,7 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
             if (!recoverIdentity(appId, uid, authMapRef, selfRef)) {
                 // Only replace an ID that came from a backup: a transient denial must never
                 // wipe a working identity. The controller notices the new ID and retries.
-                if (BuddyIdentity.isRestorePending(appContext)) BuddyIdentity.replaceAfterFailedRestore(appContext)
+                if (BuddyIdentity.isRestorePending(appContext)) BuddyIdentity.replaceRefusedId(appContext)
                 throw e
             }
         }
@@ -119,14 +119,20 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         // keep the rotated key rather than reviving the one in the old backup file.
         BuddyIdentity.promotePendingRecoveryKey(appContext)
         val recoveryKey = BuddyIdentity.ensureRecoveryKey(appContext)
-        selfRef.set(
-            mapOf(
-                "authUid" to uid,
-                "recoveryHash" to BuddyIdentity.sha256Hex(recoveryKey),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ),
-            SetOptions.merge()
-        ).await()
+        runCatching {
+            selfRef.set(
+                mapOf(
+                    "authUid" to uid,
+                    "recoveryHash" to BuddyIdentity.sha256Hex(recoveryKey),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+        }.onFailure { e ->
+            // A deleted ID can't be set up again: start afresh. The controller notices and retries.
+            if (isPermissionDenied(e) && isRetired(appId)) BuddyIdentity.replaceRefusedId(appContext)
+            throw e
+        }
         BuddyIdentity.clearRestorePending(appContext)
         // Upsert the user doc keyed by our App ID. authUid NO LONGER lives here (§3).
         // Write createdAt ("member since") create-if-absent only: read the doc first and
@@ -315,9 +321,9 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
                 } else {
                     // Existing live link (pending/accepted): bump the 24h alert counter
                     // (Req 3.8), keep state.
-                    val windowStart = snap.getLong("reqWindowStart") ?: 0L
+                    val windowStart = snap.longOrNull("reqWindowStart") ?: 0L
                     val within = now - windowStart <= BuddyConstants.REQUEST_ALERT_WINDOW_MS
-                    val newCount = if (within) (snap.getLong("reqCount") ?: 0L) + 1 else 1L
+                    val newCount = if (within) (snap.longOrNull("reqCount") ?: 0L) + 1 else 1L
                     val newWindow = if (within) windowStart else now
                     val updates = buildMap<String, Any> {
                         put("reqCount", newCount)
@@ -1011,19 +1017,24 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         db.collection("profiles").document(me).delete().await()
         deleteMatching(db.collection("links").whereEqualTo("a", me))
         deleteMatching(db.collection("links").whereEqualTo("b", me))
-        // The rules release a username only together with the account, in one write.
+        // One write: the ID is retired for good, which is what lets the rules release the
+        // username, and the account's own documents go with it.
         val handle = db.collection("handles").document(me)
         val last = db.batch()
+        last.set(db.collection("retired").document(me), mapOf("at" to FieldValue.serverTimestamp()))
         handle.get(Source.SERVER).await().getString("key")?.let { key ->
             last.delete(db.collection("usernames").document(key)).delete(handle)
         }
-        last.delete(userRef).commit().await()
-        // private/self and authMap prove ownership to the rules, so they must go last. A
-        // parent delete doesn't cascade, so both need removing explicitly.
-        userRef.collection("private").document("self").delete().await()
+        // A parent delete doesn't cascade, so private/self is removed explicitly.
+        last.delete(userRef).delete(userRef.collection("private").document("self")).commit().await()
         auth.currentUser?.uid?.let { db.collection("authMap").document(it).delete().await() }
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
+
+    override suspend fun isRetired(appId: String): Boolean = runCatching {
+        if (auth.currentUser == null) auth.signInAnonymously().await()
+        db.collection("retired").document(appId).get(Source.SERVER).await().exists()
+    }.getOrDefault(false)
 
     override suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
@@ -1093,15 +1104,23 @@ private fun com.google.firebase.firestore.DocumentSnapshot.toBuddyLink(): BuddyL
             "removed" -> BuddyLinkState.REMOVED
             else -> BuddyLinkState.PENDING
         },
-        reqCount = (getLong("reqCount") ?: 0L).toInt(),
-        reqWindowStart = getLong("reqWindowStart") ?: 0L,
-        createdAt = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-        updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L,
+        // SECURITY (2026-12-01): the other side writes these, and the typed getters throw on a
+        // wrong type, so cast safely.
+        reqCount = (longOrNull("reqCount") ?: 0L).toInt(),
+        reqWindowStart = longOrNull("reqWindowStart") ?: 0L,
+        createdAt = timeOrNull("createdAt") ?: 0L,
+        updatedAt = timeOrNull("updatedAt") ?: 0L,
         fromName = getString("fromName") ?: "",
         shareA = shareTime("shareA"),
         shareB = shareTime("shareB")
     )
 }
+
+private fun com.google.firebase.firestore.DocumentSnapshot.longOrNull(field: String): Long? =
+    get(field) as? Long
+
+private fun com.google.firebase.firestore.DocumentSnapshot.timeOrNull(field: String): Long? =
+    (get(field) as? com.google.firebase.Timestamp)?.toDate()?.time
 
 /** A switch-on time; a write still waiting for the server counts, using its estimate. */
 private fun com.google.firebase.firestore.DocumentSnapshot.shareTime(field: String): Long? =
