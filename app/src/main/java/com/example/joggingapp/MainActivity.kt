@@ -496,9 +496,11 @@ fun JogApp(context: Context) {
             }
         }
 
-        if (path.size >= 2) {
-            val realPoints = ActiveRun.pointsForSave(path)
-            val dh = if (realPoints.size >= 2) movingDurationSec(realPoints) / 3_600f else elapsedSeconds / 3_600f
+        // Fewer than two real GPS fixes (indoors, or only pause marks): use the timer below,
+        // or the saved activity shows 0s and no time at all.
+        val realPoints = ActiveRun.pointsForSave(path)
+        if (realPoints.size >= 2) {
+            val dh = movingDurationSec(realPoints) / 3_600f
             val met = when (activityMode) { 1 -> if (avgSpeedMs * 3.6f < 9f) 8f else 10f; 2 -> 6f; else -> 3.5f }
             val blend = if (usedActivityModes.isNotEmpty()) usedActivityModes.distinct() else listOf(activityMode)
             val now = System.currentTimeMillis()
