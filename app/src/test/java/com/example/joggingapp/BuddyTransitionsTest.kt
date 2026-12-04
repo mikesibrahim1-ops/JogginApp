@@ -78,6 +78,25 @@ class BuddyTransitionsTest {
         assertEquals(mapOf("x_y" to 2, "p_q" to 1), snap)
     }
 
+    // ── recordRequestAlert ───────────────────────────────────────────────────
+
+    @Test
+    fun requestAlerts_resentOrResetRequest_staysCapped() {
+        val first = BuddyTransitions.recordRequestAlert(emptySet(), "x_y", NOW)!!
+        val second = BuddyTransitions.recordRequestAlert(first, "x_y", NOW)!!
+        assertEquals(2, second.size)
+        assertEquals(null, BuddyTransitions.recordRequestAlert(second, "x_y", NOW + 1_000L))
+        // Someone else's request still alerts.
+        assertEquals(3, BuddyTransitions.recordRequestAlert(second, "p_q", NOW + 1_000L)!!.size)
+    }
+
+    @Test
+    fun requestAlerts_allowedAgainAfterADay_andOldEntriesDropped() {
+        val full = setOf("x_y@$NOW", "x_y@${NOW + 1}", "junk")
+        val later = NOW + 1 + BuddyConstants.REQUEST_ALERT_WINDOW_MS
+        assertEquals(setOf("x_y@$later"), BuddyTransitions.recordRequestAlert(full, "x_y", later))
+    }
+
     // ── buddyEvents ──────────────────────────────────────────────────────────
 
     @Test

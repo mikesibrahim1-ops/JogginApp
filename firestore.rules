@@ -226,7 +226,9 @@ service cloud.firestore {
                     && (!('perBuddy' in request.resource.data) || request.resource.data.perBuddy == true)
                     && (!('perBuddy' in resource.data) || 'perBuddy' in request.resource.data)
                     && request.resource.size() < 10;
-      allow delete: if ownsUser(appId);
+      // SECURITY (2026-12-02): only along with the retired mark, or the freed App ID could be
+      // claimed by someone else. "Delete my data" in V1.74 and older fails here until updated.
+      allow delete: if ownsUser(appId) && isRetired(appId);
 
       match /blocked/{otherId} {
         allow read, write: if ownsUser(appId);
@@ -281,7 +283,7 @@ service cloud.firestore {
                           || (mappedToMe(appId)
                               && recoveryMatches(appId, get(/databases/$(database)/documents/authMap/$(request.auth.uid)).data.recoveryKey)
                               && request.resource.data.recoveryHash != resource.data.recoveryHash));
-        allow delete: if ownsUser(appId);
+        allow delete: if ownsUser(appId) && isRetired(appId);
       }
     }
 

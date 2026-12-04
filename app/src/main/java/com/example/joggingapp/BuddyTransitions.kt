@@ -50,6 +50,24 @@ object BuddyTransitions {
         return events
     }
 
+    /**
+     * The cap as kept on this phone: the requester controls `reqCount` and can delete and
+     * re-send a request, so alerts are also counted here. [log] holds one "linkId@time" per
+     * alert. Returns the log with this alert added, or null when [linkId] has used up its alerts.
+     */
+    fun recordRequestAlert(log: Set<String>, linkId: String, nowMs: Long): Set<String>? {
+        val recent = log.filter {
+            val at = it.substringAfterLast('@').toLongOrNull() ?: return@filter false
+            nowMs - at in 0 until BuddyConstants.REQUEST_ALERT_WINDOW_MS
+        }
+        val used = recent.count { it.substringBeforeLast('@') == linkId }
+        if (used >= BuddyConstants.REQUEST_ALERT_MAX_PER_24H) return null
+        // Two alerts in the same millisecond must still count as two.
+        var at = nowMs
+        while ("$linkId@$at" in recent) at--
+        return recent.toSet() + "$linkId@$at"
+    }
+
     /** The `linkId -> reqCount` snapshot to carry forward after processing. */
     fun pendingSnapshot(newPending: List<BuddyLink>): Map<String, Int> =
         newPending.associate { it.linkId to it.reqCount }
