@@ -79,4 +79,5 @@ object NoOpBuddyRepository : BuddyRepository {
     override suspend fun deleteAllMyData(): BuddyResult<Unit> = unavailable()
     override suspend fun isRetired(appId: String): Boolean = false
     override suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int> = unavailable()
+    override suspend fun pruneMyLocation(olderThanMs: Long): BuddyResult<Boolean> = unavailable()
 }

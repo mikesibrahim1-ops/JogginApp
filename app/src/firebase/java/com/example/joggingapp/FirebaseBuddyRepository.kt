@@ -1036,6 +1036,19 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         db.collection("retired").document(appId).get(Source.SERVER).await().exists()
     }.getOrDefault(false)
 
+    override suspend fun pruneMyLocation(olderThanMs: Long): BuddyResult<Boolean> = runCatching {
+        val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
+        val ref = db.collection("locations").document(me)
+        // A transaction, so a fix written meanwhile is never the one deleted.
+        val deleted = db.runTransaction { tx ->
+            val at = tx.get(ref).getTimestamp("at")?.toDate()?.time
+            val old = at != null && at < olderThanMs
+            if (old) tx.delete(ref)
+            old
+        }.await()
+        BuddyResult.Success(deleted)
+    }.getOrElse { mapError(it) }
+
     override suspend fun pruneMyTrail(olderThanMs: Long): BuddyResult<Int> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val cutoff = com.google.firebase.Timestamp(java.util.Date(olderThanMs))

@@ -453,6 +453,10 @@ class BuddyLinkController(private val appContext: Context) {
     /** Enforces the retention promise here: the Firestore TTL policy isn't relied on. */
     private fun pruneOldTrail() {
         scope.launch {
+            val old = repo.pruneMyLocation(System.currentTimeMillis() - BuddyConstants.LOCATION_RETENTION_MS)
+            if (old is BuddyResult.Success && old.value) {
+                AppLogger.log(appContext, LogCategory.PROFILE, "Buddy last position removed: over a day old")
+            }
             val cutoff = System.currentTimeMillis() - BuddyConstants.RETENTION_MS
             when (val r = repo.pruneMyTrail(cutoff)) {
                 is BuddyResult.Success -> if (r.value > 0) {

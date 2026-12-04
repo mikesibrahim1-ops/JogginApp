@@ -12,6 +12,8 @@ object BuddyConstants {
     /** Max age for stored location + trail data before it is purged. Req 8.1. */
     const val RETENTION_DAYS: Int = 7
     const val RETENTION_MS: Long = RETENTION_DAYS * 24L * 60L * 60L * 1000L
+    /** My last position is deleted once this old; the rules hide it from buddies by then too. */
+    const val LOCATION_RETENTION_MS: Long = 24L * 60L * 60L * 1000L
     /** Documents deleted per round when clearing a collection. */
     const val DELETE_PAGE_SIZE: Long = 400L
 
