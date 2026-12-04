@@ -417,12 +417,7 @@ class AppStrings {
     var buddyPageStats: String = ""
     var buddyStatMemberSince: String = ""
     var buddyStatBuddiesSince: String = ""
-    var buddyStatLastSeen: String = ""
     var buddyStatRunsTogether: String = ""
-    var buddyAgoJustNow: String = ""
-    var buddyAgoMinutes: (Int) -> String = { _ -> "" }
-    var buddyAgoHours: (Int) -> String = { _ -> "" }
-    var buddyAgoDays: (Int) -> String = { _ -> "" }
     var buddyPageSharing: String = ""                                     // "Sharing & location"
     var buddyShowOnMap: String = ""
     var buddyPageRecentRuns: String = ""
@@ -948,12 +943,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     buddyPageStats = "Stats"
     buddyStatMemberSince = "Member since"
     buddyStatBuddiesSince = "Buddies since"
-    buddyStatLastSeen = "Last seen"
     buddyStatRunsTogether = "Together"
-    buddyAgoJustNow = "Just now"
-    buddyAgoMinutes = { n -> "$n min ago" }
-    buddyAgoHours = { n -> if (n == 1) "1 hour ago" else "$n hours ago" }
-    buddyAgoDays = { n -> if (n == 1) "Yesterday" else "$n days ago" }
     buddyPageSharing = "Sharing & location"
     buddyShowOnMap = "Show on map"
     buddyPageRecentRuns = "Recent activities together"
@@ -1491,12 +1481,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     buddyPageStats = "Στατιστικά"
     buddyStatMemberSince = "Μέλος από"
     buddyStatBuddiesSince = "Φίλοι από"
-    buddyStatLastSeen = "Τελευταία φορά"
     buddyStatRunsTogether = "Μαζί"
-    buddyAgoJustNow = "Μόλις τώρα"
-    buddyAgoMinutes = { n -> "πριν από $n λεπτά" }
-    buddyAgoHours = { n -> if (n == 1) "πριν από 1 ώρα" else "πριν από $n ώρες" }
-    buddyAgoDays = { n -> if (n == 1) "Χθες" else "πριν από $n ημέρες" }
     buddyPageSharing = "Κοινή χρήση και τοποθεσία"
     buddyShowOnMap = "Εμφάνιση στον χάρτη"
     buddyPageRecentRuns = "Πρόσφατες κοινές δραστηριότητες"

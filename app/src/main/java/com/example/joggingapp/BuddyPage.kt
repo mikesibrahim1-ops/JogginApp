@@ -171,18 +171,6 @@ internal fun CheerButton(controller: BuddyLinkController, view: BuddyView, userN
     ) { Text("💪", fontSize = 20.sp) }
 }
 
-/** "5 min ago" style text for a past time, or "—" when there is none. */
-internal fun agoText(nowMs: Long, atMs: Long, S: AppStrings): String {
-    if (atMs <= 0L) return "—"
-    val min = ((nowMs - atMs).coerceAtLeast(0L) / 60_000L).toInt()
-    return when {
-        min < 1 -> S.buddyAgoJustNow
-        min < 60 -> S.buddyAgoMinutes(min)
-        min < 24 * 60 -> S.buddyAgoHours(min / 60)
-        else -> S.buddyAgoDays(min / (24 * 60))
-    }
-}
-
 /**
  * A buddy's own page, full screen over the options pane: header with Invite and 💪, stats,
  * sharing and location, recent activities together, then Report / Remove / Block.
@@ -217,7 +205,7 @@ internal fun BuddyPage(
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(c.secondary)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                 // ── Top bar ──
                 Text("‹  ${S.buddyPageBack}", fontSize = 15.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(8.dp))
@@ -250,9 +238,6 @@ internal fun BuddyPage(
                         view.user.createdAt.takeIf { it > 0L }?.let { dateFmt.format(Date(it)) } ?: "—")
                     StatRow(S.buddyStatBuddiesSince,
                         view.link?.createdAt?.takeIf { it > 0L }?.let { dateFmt.format(Date(it)) } ?: "—")
-                    StatRow(S.buddyStatLastSeen,
-                        if (isLive) S.buddyStatusOnline
-                        else agoText(nowTick, maxOf(view.location?.at ?: 0L, view.user.updatedAt), S))
                     StatRow(S.buddyStatRunsTogether,
                         if (runs.isEmpty()) "—" else "${runs.size} · ${String.format(Locale.getDefault(), "%.1f", km)} km")
                 }
@@ -357,7 +342,8 @@ internal fun BuddyPage(
                         }
                     }
                 }
-                Spacer(Modifier.height(28.dp))
+                // Room under the last card, so it never sits behind the phone's back/home buttons.
+                Spacer(Modifier.height(56.dp))
             }
 
             // Confirm boxes, drawn over the page.
