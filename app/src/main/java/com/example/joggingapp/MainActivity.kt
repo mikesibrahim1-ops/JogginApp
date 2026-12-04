@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppForeground.onActivityStarted()
+        deleteOldSharedFiles(cacheDir)
         BuddyLinkController.get(this).onAppOpened()
     }
 
@@ -2166,7 +2167,7 @@ fun ProfileSection(userName: String, onUserNameChanged: (String) -> Unit) {
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.primary)
                         .clickable {
                             if (nameInput.isNotBlank()) {
-                                AppLogger.log(context, LogCategory.PROFILE, "Name changed: '${userName}' → '${nameInput.trim()}'")
+                                AppLogger.log(context, LogCategory.PROFILE, "Name changed")
                                 onUserNameChanged(nameInput.trim()); editingName = false
                             }
                         }.padding(horizontal = 20.dp, vertical = 10.dp)
@@ -2433,7 +2434,7 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
         CollapsibleSection(title = S.shareApp, leadingEmoji = "📲") {
         Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .background(c.primary.copy(alpha = 0.15f))
-            .clickable { AppLogger.log(context, LogCategory.UI, "Share app tapped — user=$userName"); shareApp(context, userName) }
+            .clickable { AppLogger.log(context, LogCategory.UI, "Share app tapped"); shareApp(context, userName) }
             .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("📲", fontSize = 20.sp)

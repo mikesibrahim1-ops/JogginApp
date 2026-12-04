@@ -42,7 +42,13 @@ object RouteSnapshotCache {
      * the new on-theme line instead of serving a stale image rendered in the old colour.
      */
     fun keyFor(routeId: String, widthPx: Int, heightPx: Int, routeColorArgb: Int): String =
-        "${routeId}_${widthPx}x${heightPx}_${Integer.toHexString(routeColorArgb)}_$VERSION"
+        "${safeId(routeId)}_${widthPx}x${heightPx}_${Integer.toHexString(routeColorArgb)}_$VERSION"
+
+    // SECURITY (2026-12-02): the key is a file name, and a restored backup can hold any route id.
+    private fun safeId(id: String): String =
+        if (id.matches(Regex("[A-Za-z0-9-]{1,64}"))) id
+        else java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
+            .joinToString("") { "%02x".format(it) }
 
     /** Synchronous memory-only lookup. Safe on the main thread (no I/O, no decode). */
     fun peek(key: String): Bitmap? = memCache.get(key)

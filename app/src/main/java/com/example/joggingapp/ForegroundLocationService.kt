@@ -367,9 +367,8 @@ class ForegroundLocationService : Service() {
             fusedClient.lastLocation.addOnSuccessListener { loc ->
                 // An old cached fix would count movement made while paused as distance.
                 if (loc != null && !isPaused && System.currentTimeMillis() - loc.time < MAX_CACHED_FIX_AGE_MS) {
-                    Log.d("Joggin", "Last location available: ${loc.latitude}, ${loc.longitude}")
-                    AppLogger.log(this, LogCategory.GPS,
-                        "Last known location: lat=${String.format("%.5f", loc.latitude)} lon=${String.format("%.5f", loc.longitude)} acc=${loc.accuracy}m")
+                    // Never the coordinates: people share this log.
+                    AppLogger.log(this, LogCategory.GPS, "Last known location: acc=${loc.accuracy}m")
                     broadcastLocation(loc)
                 }
             }
@@ -475,8 +474,7 @@ class ForegroundLocationService : Service() {
             lastAcceptedLocation = location
             acceptedPointCount++
             AppLogger.log(this, LogCategory.GPS,
-                "First GPS fix — lat=${String.format("%.5f", location.latitude)} " +
-                "lon=${String.format("%.5f", location.longitude)} " +
+                "First GPS fix — " +
                 "acc=${String.format("%.1f", location.accuracy)}m")
             sendPoint(location, 0f)
         }

@@ -49,6 +49,14 @@ class RouteSnapshotCacheTest {
     }
 
     @Test
+    fun keyFor_restoredRouteIdCannotLeaveTheCacheFolder() {
+        val key = RouteSnapshotCache.keyFor("../../files/x", 300, 180, 0)
+        assertFalse(key.contains('/') || key.contains(".."))
+        assertNotEquals(key, RouteSnapshotCache.keyFor("../../files/y", 300, 180, 0))
+        assertTrue(RouteSnapshotCache.keyFor("1764633600000", 300, 180, 0).startsWith("1764633600000_"))
+    }
+
+    @Test
     fun getOrGenerate_returnsDiskCachedBitmap_withoutRegenerating() = runBlocking {
         val w = 120; val h = 80
         val lineArgb = android.graphics.Color.parseColor("#66BB6A")
