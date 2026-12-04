@@ -239,7 +239,14 @@ fun BuddyLinkSection(
             // ── My Buddy code card (Copy / Share) + member-since ──────────────
             val myId = controller.appId
             if (myId != null) {
-                Spacer(Modifier.height(12.dp))
+                // ── Share live location (S2 public link for non-app viewers) ──────
+                // The card owns its own leading Spacer(12.dp).
+                ShareLiveLocationCard(controller)
+
+                // ── Multiwalk: the Buddy code tools, folded away until wanted ─────
+                CollapsibleSection(S.multiwalkTitle, leadingEmoji = "👥", sub = true) {
+                Text(S.multiwalkCaption, fontSize = 11.sp, color = c.onSecondary.copy(alpha = 0.75f))
+                Spacer(Modifier.height(10.dp))
                 // Transient status line under the card (copied / connect result).
                 var codeMsg by remember { mutableStateOf<String?>(null) }
                 // Buddy code is HIDDEN by default; revealed only on double-tap of the
@@ -327,10 +334,6 @@ fun BuddyLinkSection(
                     } // end codeRevealed else-branch
                 }
 
-                // ── Share live location (S2 public link for non-app viewers) ──────
-                // Sits directly under the buddy-code card (user request). The card owns
-                // its own leading Spacer(12.dp), which is the only gap to the code card.
-                ShareLiveLocationCard(controller)
 
                 // ── Add a buddy: enter a friend's code ─────────────────────────
                 // Hidden by default behind a reveal control to save space.
@@ -395,6 +398,7 @@ fun BuddyLinkSection(
                     Spacer(Modifier.height(8.dp))
                     Text(msg, fontSize = 11.sp, color = c.onSecondary.copy(alpha = 0.85f))
                 }
+                } // end Multiwalk sub-section
             }
 
             // ── Invites (incoming/pending; dismissable at any time, Req #4) ───
