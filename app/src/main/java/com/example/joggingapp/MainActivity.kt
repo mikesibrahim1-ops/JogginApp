@@ -836,6 +836,7 @@ fun JogApp(context: Context) {
         var lastTouchMs by remember { mutableStateOf(0L) }
         // Held up here so the page survives a visit to another screen.
         val pagerState = rememberPagerState(initialPage = 0)
+        val pagerScope = rememberCoroutineScope()
         var openPage by remember { mutableStateOf<Int?>(null) }
         // V1.76: an activity picked on a buddy's page -> the history page, scrolled to its card.
         var historyFocusId by remember { mutableStateOf<String?>(null) }
@@ -903,9 +904,15 @@ fun JogApp(context: Context) {
             } else if (showAchievements) {
                 // BackHandler allows system back gesture/button to dismiss
                 androidx.activity.compose.BackHandler { showAchievements = false; openMedalId = null }
-                AchievementsScreen(routes = savedRoutes, openId = openMedalId,
-                    onOpened = { openMedalId = null },
-                    onBack = { showAchievements = false; openMedalId = null })
+                Box(Modifier.fillMaxSize()) {
+                    AchievementsScreen(routes = savedRoutes, openId = openMedalId,
+                        onOpened = { openMedalId = null },
+                        onBack = { showAchievements = false; openMedalId = null })
+                    HomeTab(TabEdge.LEFT, S.tabMap, S.tabBackToMap, c.primary, c.accent, c.onPrimary,
+                        Modifier.align(Alignment.TopStart).padding(top = 24.dp)) {
+                        showAchievements = false; openMedalId = null
+                    }
+                }
             } else if (showExerciseTargets) {
                 ExerciseTargetsScreen(routes = savedRoutes, onBack = { showExerciseTargets = false })
             } else if (showRouteEditor && trackState == TrackState.IDLE) {
@@ -968,6 +975,9 @@ fun JogApp(context: Context) {
                                             editingId = null; showRouteEditor = true
                                         }
                                     }
+                                    if (!optionsPaneOpen) EdgeTab(TabEdge.LEFT, TabIcon.MEDAL, S.tabMedals, S.tabOpenMedals,
+                                        c.primary, c.accent, c.onPrimary, SIDE_TAB_W, SIDE_TAB_H,
+                                        Modifier.align(Alignment.TopStart).padding(top = EDGE_TAB_TOP)) { showAchievements = true }
                                     BatterySaverChip(saveBattery,
                                         modifier = Modifier.align(Alignment.BottomStart)
                                             .padding(start = 10.dp, bottom = 34.dp)) { showSaverDialog = true }
@@ -999,10 +1009,10 @@ fun JogApp(context: Context) {
                                         }
                                     }
                                     if (savedRoutes.isNotEmpty()) {
-                                        Column(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("↑", fontSize = 18.sp, color = Color.White.copy(alpha = 0.85f))
-                                            Text(S.pastRunsCount(savedRoutes.size), fontSize = 10.sp, color = Color.White.copy(alpha = 0.7f))
+                                        EdgeTab(TabEdge.BOTTOM, TabIcon.UP, S.tabActivity, S.tabOpenActivity,
+                                            c.surfaceVariant, c.accent, c.onBackground, END_TAB_W, END_TAB_H,
+                                            Modifier.align(Alignment.BottomCenter)) {
+                                            pagerScope.launch { pagerState.animateScrollToPage(1) }
                                         }
                                     }
                                 }
@@ -1017,13 +1027,6 @@ fun JogApp(context: Context) {
                                     Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                             Text(activityLabel, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.onBackground)
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(S.hintAchievements, fontSize = 10.sp, color = c.textSecondary)
-                                                Text("↪", fontSize = 12.sp, color = c.textSecondary)   // swipe right → achievements
-                                                Text("|", fontSize = 10.sp, color = c.divider)
-                                                Text("↩", fontSize = 12.sp, color = c.textSecondary)   // swipe left → options
-                                                Text(S.hintOptions, fontSize = 10.sp, color = c.textSecondary)
-                                            }
                                         }
                                         Spacer(Modifier.height(12.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -1153,6 +1156,12 @@ fun JogApp(context: Context) {
                                 }
                                 // Content area: the panel overlays the list (does not push it down).
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    val mapTab: @Composable () -> Unit = {
+                                        HomeTab(TabEdge.TOP, S.tabMap, S.tabBackToMap, c.primary, c.accent, c.onPrimary,
+                                            Modifier.align(Alignment.TopCenter)) {
+                                            pagerScope.launch { pagerState.animateScrollToPage(0) }
+                                        }
+                                    }
                                     if (savedRoutes.isEmpty()) {
                                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(S.noRunsYet, fontSize = 15.sp, color = c.textSecondary, textAlign = TextAlign.Center) }
                                     } else {
@@ -1169,7 +1178,7 @@ fun JogApp(context: Context) {
                                         }
                                         LazyColumn(
                                             state = historyListState,
-                                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                                            modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = END_TAB_H + 6.dp, bottom = 12.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(items = sortedRoutes, key = { it.id }) { route ->
@@ -1194,6 +1203,7 @@ fun JogApp(context: Context) {
                                             modifier = Modifier.align(Alignment.TopCenter)
                                         )
                                     }
+                                    if (!showRecentRunsPanel) mapTab()
                                 }
                             }
                         }
@@ -1202,8 +1212,25 @@ fun JogApp(context: Context) {
             }
 
             if (!showSummary && !showAchievements && !showExerciseTargets) {
+                // Back closes the options pane, or takes the history page back to the map, instead of leaving the app.
+                androidx.activity.compose.BackHandler(enabled = optionsPaneOpen) { optionsPaneOpen = false }
+                androidx.activity.compose.BackHandler(enabled = !optionsPaneOpen && pagerState.currentPage == 1 &&
+                    !showNameEntry && !(showRouteEditor && trackState == TrackState.IDLE)) {
+                    pagerScope.launch { pagerState.animateScrollToPage(0) }
+                }
                 if (optionsPaneOpen) { Box(modifier = Modifier.fillMaxSize().background(Color(0x66000000)).clickable { optionsPaneOpen = false }) }
-                Box(modifier = Modifier.width(paneWidth).fillMaxHeight().align(Alignment.CenterEnd).offset(x = paneOffset).shadow(16.dp).background(c.secondary)) {
+                Box(modifier = Modifier.width(paneWidth + SIDE_TAB_W).fillMaxHeight().align(Alignment.CenterEnd).offset(x = paneOffset)) {
+                // Closed, it waits on the map's right edge; open, it rides on the pane and takes you back.
+                val onMap = !showNameEntry && !(showRouteEditor && trackState == TrackState.IDLE) && pagerState.currentPage == 0
+                if (optionsPaneOpen) {
+                    HomeTab(TabEdge.RIGHT, S.tabMap, S.tabBackToMap, c.secondary, c.accent, c.onSecondary,
+                        Modifier.align(Alignment.TopStart).padding(top = EDGE_TAB_TOP)) { optionsPaneOpen = false }
+                } else if (onMap) {
+                    EdgeTab(TabEdge.RIGHT, TabIcon.OPTIONS, S.hintOptions, S.tabOpenOptions,
+                        c.primary, c.accent, c.onPrimary, SIDE_TAB_W, SIDE_TAB_H,
+                        Modifier.align(Alignment.TopStart).padding(top = EDGE_TAB_TOP)) { optionsPaneOpen = true }
+                }
+                Box(modifier = Modifier.width(paneWidth).fillMaxHeight().align(Alignment.CenterEnd).shadow(16.dp).background(c.secondary)) {
                     OptionsPaneContent(colorIdx = colorIdx, savedRoutes = savedRoutes, onColorSelected = { colorIdx = it }, onClose = { optionsPaneOpen = false },
                         onRoutesChanged = { savedRoutes = RouteStorage.loadRoutes(context) },
                         userName = userName,
@@ -1220,6 +1247,7 @@ fun JogApp(context: Context) {
                         onBuddyInviteMessageShown = { buddyInviteMessage = null },
                         onOpenExerciseTargets = { optionsPaneOpen = false; showExerciseTargets = true },
                         activityMode = activityMode)
+                }
                 }
             }
 
