@@ -239,7 +239,7 @@ internal fun BuddyPage(
                     StatRow(S.buddyStatBuddiesSince,
                         view.link?.createdAt?.takeIf { it > 0L }?.let { dateFmt.format(Date(it)) } ?: "—")
                     StatRow(S.buddyStatRunsTogether,
-                        if (runs.isEmpty()) "—" else "${runs.size} · ${String.format(Locale.getDefault(), "%.1f", km)} km")
+                        if (runs.isEmpty()) "—" else "${S.buddyTogetherCount(runs.size)} · ${String.format(Locale.getDefault(), "%.1f", km)} km")
                 }
 
                 // ── Sharing & location ──

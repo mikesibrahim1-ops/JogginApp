@@ -422,6 +422,7 @@ class AppStrings {
     var buddyStatMemberSince: String = ""
     var buddyStatBuddiesSince: String = ""
     var buddyStatRunsTogether: String = ""
+    var buddyTogetherCount: (Int) -> String = { _ -> "" }
     var buddyPageSharing: String = ""                                     // "Sharing & location"
     var buddyShowOnMap: String = ""
     var buddyPageRecentRuns: String = ""
@@ -947,7 +948,8 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     buddyPageStats = "Stats"
     buddyStatMemberSince = "Member since"
     buddyStatBuddiesSince = "Buddies since"
-    buddyStatRunsTogether = "Together"
+    buddyStatRunsTogether = "Done together"
+    buddyTogetherCount = { n -> if (n == 1) "1 activity" else "$n activities" }
     buddyPageSharing = "Sharing & location"
     buddyShowOnMap = "Show on map"
     buddyPageRecentRuns = "Recent activities together"
@@ -1493,7 +1495,8 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     buddyPageStats = "Στατιστικά"
     buddyStatMemberSince = "Μέλος από"
     buddyStatBuddiesSince = "Φίλοι από"
-    buddyStatRunsTogether = "Μαζί"
+    buddyStatRunsTogether = "Κάναμε μαζί"
+    buddyTogetherCount = { n -> if (n == 1) "1 δραστηριότητα" else "$n δραστηριότητες" }
     buddyPageSharing = "Κοινή χρήση και τοποθεσία"
     buddyShowOnMap = "Εμφάνιση στον χάρτη"
     buddyPageRecentRuns = "Πρόσφατες κοινές δραστηριότητες"
