@@ -1731,7 +1731,7 @@ fun FullScreenRouteMap(route: SavedRoute, onClose: () -> Unit) {
         // Measured: this window can reach under the phone's buttons (and past the screen's edge).
         Column(Modifier.fillMaxSize().background(c.surface).clearOfNavBar()) {
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(), heightToggle = true,
+                RouteMap(points = route.points, interactive = true, modifier = Modifier.fillMaxSize(), heightToggle = true, heightPanel = true,
                     partners = partnerRoutesOf(route), oldPoints = result?.best?.points?.takeIf { showOld })
                 Text("✕", fontSize = 22.sp, color = Color.White,
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
@@ -1969,7 +1969,7 @@ fun RouteThumbnail(points: List<Point>, modifier: Modifier = Modifier, partners:
  */
 @Composable
 fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Modifier, partners: List<PartnerRoute> = emptyList(),
-             oldPoints: List<Point>? = null, heightToggle: Boolean = false) {
+             oldPoints: List<Point>? = null, heightToggle: Boolean = false, heightPanel: Boolean = false) {
     val context = LocalContext.current
     // Height colours (V1.78): off by default; the chip only shows when the route has heights.
     val heights = remember(points, heightToggle) { if (heightToggle) heightColouring(points) else null }
@@ -2061,6 +2061,8 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
     Box(modifier) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (heights != null) {
+            // Top right, below the full-screen map's ✕.
+            if (byHeight && heightPanel) HeightPanel(points, heights, Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 8.dp))
             HeightChip(on = byHeight, heights = heights, onToggle = { byHeight = !byHeight },
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
         }
