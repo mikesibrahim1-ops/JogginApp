@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.joggingapp.ui.theme.JogginTheme
-import kotlin.math.roundToInt
 
 /** The flattest graph spans this much height, so a level route doesn't look mountainous. */
 private const val MIN_SPAN_M = 20.0
@@ -49,7 +48,7 @@ fun ElevationGraph(points: List<Point>, flat: Boolean = false, onScrub: (Profile
     val high = profile.maxOf { it.alt }
     val totalKm = profile.last().km
     // Heights are shown relative to the start: the absolute values aren't sea-level heights.
-    fun rel(alt: Double) = (alt - start).roundToInt().let { "${if (it > 0) "+" else ""}$it ${S.unitMetres}" }
+    fun rel(alt: Double) = "${relativeToStart(alt, start)} ${S.unitMetres}"
     val range = S.elevationRange(rel(low), rel(high))
     val lineColor = c.highlight
     val gridColor = c.divider

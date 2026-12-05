@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -416,12 +418,42 @@ private fun PageDanger(label: String, description: String, onClick: () -> Unit) 
 
 /** Heights of the status bar (first) and the navigation bar (second) on the main screen. */
 @Composable
-private fun rememberSystemBarsDp(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
-    val view = androidx.compose.ui.platform.LocalView.current
+internal fun rememberSystemBarsDp(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+    val localView = androidx.compose.ui.platform.LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val density = androidx.compose.ui.platform.LocalDensity.current
-    return remember(view, density) {
+    return remember(localView, density) {
+        // The activity's own window: inside another Dialog (History) LocalView reports no bars.
+        var ctx = context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val view = (ctx as? android.app.Activity)?.window?.decorView ?: localView
         val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
             ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         with(density) { (insets?.top ?: 0).toDp() to (insets?.bottom ?: 0).toDp() }
     }
+}
+
+/**
+ * For a full-screen Dialog: lifts the content clear of the navigation bar by however far the
+ * window's bottom actually reaches into it. Measured, because Android places a Dialog opened
+ * from inside another one lower than one opened from the main screen.
+ */
+@Composable
+internal fun Modifier.clearOfNavBar(): Modifier {
+    val dialogView = androidx.compose.ui.platform.LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var pad by remember { mutableStateOf(0.dp) }
+    return this.onGloballyPositioned { coords ->
+        var ctx = context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val decor = (ctx as? android.app.Activity)?.window?.decorView ?: return@onGloballyPositioned
+        val nav = androidx.core.view.ViewCompat.getRootWindowInsets(decor)
+            ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val loc = IntArray(2); dialogView.getLocationOnScreen(loc)
+        val bottomOnScreen = loc[1] + coords.boundsInWindow().bottom
+        val overlap = (bottomOnScreen - (decor.height - nav)).coerceAtLeast(0f)
+        val want = with(density) { overlap.toDp() }
+        if (want != pad) pad = want
+    }.padding(bottom = pad)
 }
