@@ -195,5 +195,5 @@ fun HomeTab(edge: TabEdge, label: String, description: String, fill: Color, outl
 val EDGE_TAB_TOP = 66.dp
 val SIDE_TAB_W = 54.dp
 val SIDE_TAB_H = 84.dp
-val END_TAB_W = 140.dp
+val END_TAB_W = 112.dp   // narrow enough to clear the map's copyright line on a 360 dp phone
 val END_TAB_H = 36.dp

@@ -975,7 +975,7 @@ fun JogApp(context: Context) {
                                             editingId = null; showRouteEditor = true
                                         }
                                     }
-                                    EdgeTab(TabEdge.LEFT, TabIcon.MEDAL, S.tabMedals, S.tabOpenMedals,
+                                    if (!optionsPaneOpen) EdgeTab(TabEdge.LEFT, TabIcon.MEDAL, S.tabMedals, S.tabOpenMedals,
                                         c.primary, c.accent, c.onPrimary, SIDE_TAB_W, SIDE_TAB_H,
                                         Modifier.align(Alignment.TopStart).padding(top = EDGE_TAB_TOP)) { showAchievements = true }
                                     BatterySaverChip(saveBattery,
@@ -1009,7 +1009,7 @@ fun JogApp(context: Context) {
                                         }
                                     }
                                     if (savedRoutes.isNotEmpty()) {
-                                        EdgeTab(TabEdge.BOTTOM, TabIcon.UP, "${S.tabActivity} · ${savedRoutes.size}", S.tabOpenActivity,
+                                        EdgeTab(TabEdge.BOTTOM, TabIcon.UP, S.tabActivity, S.tabOpenActivity,
                                             c.surfaceVariant, c.accent, c.onBackground, END_TAB_W, END_TAB_H,
                                             Modifier.align(Alignment.BottomCenter)) {
                                             pagerScope.launch { pagerState.animateScrollToPage(1) }
@@ -1178,7 +1178,7 @@ fun JogApp(context: Context) {
                                         }
                                         LazyColumn(
                                             state = historyListState,
-                                            modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = END_TAB_H, bottom = 12.dp),
+                                            modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = END_TAB_H + 6.dp, bottom = 12.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(items = sortedRoutes, key = { it.id }) { route ->

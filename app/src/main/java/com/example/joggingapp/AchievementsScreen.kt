@@ -120,26 +120,26 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit, openId: Str
             .background(c.heroGradient)
             .padding(top = 48.dp, bottom = 24.dp, start = 20.dp, end = 20.dp)) {
 
-            // Top-right badge: toggle between Medals (achievements) and Personal Targets.
-            Box(
-                modifier = Modifier.align(Alignment.TopEnd)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .clickable { showPersonal = !showPersonal }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(if (showPersonal) S.exBadgeAchievements else S.exBadgePersonal,
-                    fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-            }
-
-            Column {
+            // Start padding leaves room for the Map tab on the left edge (added by MainActivity).
+            Column(Modifier.padding(start = 42.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Room for the Map tab on the left edge (added by MainActivity).
-                    Spacer(Modifier.width(40.dp))
                     Text("🏆", fontSize = 28.sp)
                     Spacer(Modifier.width(8.dp))
                     Text(S.myAchievements, fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold, color = Color.White)
+                        fontWeight = FontWeight.Bold, color = Color.White,
+                        modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    // Badge: toggle between Medals (achievements) and Personal Targets.
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.22f))
+                            .clickable { showPersonal = !showPersonal }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(if (showPersonal) S.exBadgeAchievements else S.exBadgePersonal,
+                            fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(motivation, fontSize = 13.sp, color = c.onSecondary)
