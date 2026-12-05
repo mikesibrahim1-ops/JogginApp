@@ -214,13 +214,13 @@ interface BuddyRepository {
     suspend fun myUsername(): BuddyResult<MyUsername>
 
     /** Makes me findable by my username, claiming [name] for good if I have none yet. */
-    suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit>
+    suspend fun goPublic(name: String, jpegBase64: String?, stats: BadgeStats?): BuddyResult<Unit>
 
     /** Hides me from search. The name stays mine. */
     suspend fun goPrivate(): BuddyResult<Unit>
 
     /** Brings the picture on my public profile up to date; does nothing while private. */
-    suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit>
+    suspend fun refreshPublicProfile(jpegBase64: String?, stats: BadgeStats?): BuddyResult<Unit>
 
     /** The public user with exactly this name, or null: unknown and private look the same. */
     suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?>

@@ -960,7 +960,7 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         BuddyResult.Success(MyUsername(name, profile.exists()))
     }.getOrElse { mapError(it) }
 
-    override suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit> = runCatching {
+    override suspend fun goPublic(name: String, jpegBase64: String?, stats: BadgeStats?): BuddyResult<Unit> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val key = Usernames.key(name) ?: return BuddyResult.Failure(BuddyResult.Reason.UNKNOWN)
         val handle = db.collection("handles").document(me)
@@ -976,7 +976,7 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
             batch.set(db.collection("usernames").document(key), mapOf("appId" to me))
             batch.set(handle, mapOf("key" to key, "name" to shown))
         }
-        batch.set(db.collection("profiles").document(me), publicProfileData(shown, jpegBase64))
+        batch.set(db.collection("profiles").document(me), publicProfileData(shown, jpegBase64, stats))
         batch.commit().await()
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
@@ -987,20 +987,22 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
 
-    override suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit> = runCatching {
+    override suspend fun refreshPublicProfile(jpegBase64: String?, stats: BadgeStats?): BuddyResult<Unit> = runCatching {
         val me = myAppId ?: return BuddyResult.Failure(BuddyResult.Reason.NOT_FOUND)
         val ref = db.collection("profiles").document(me)
         val profile = ref.get(Source.SERVER).await()
         val name = profile.getString("username")
-        if (name != null && profile.getString("jpeg") != jpegBase64) {
-            ref.set(publicProfileData(name, jpegBase64)).await()
+        if (name != null && (profile.getString("jpeg") != jpegBase64
+                || BadgeStats.from(profile.get("stats")) != stats)) {
+            ref.set(publicProfileData(name, jpegBase64, stats)).await()
         }
         BuddyResult.Success(Unit)
     }.getOrElse { mapError(it) }
 
-    private fun publicProfileData(name: String, jpegBase64: String?): Map<String, Any> = buildMap {
+    private fun publicProfileData(name: String, jpegBase64: String?, stats: BadgeStats?): Map<String, Any> = buildMap {
         put("username", name)
         jpegBase64?.let { put("jpeg", it) }
+        stats?.let { put("stats", it.toMap()) }
         put("updatedAt", FieldValue.serverTimestamp())
     }
 
@@ -1011,7 +1013,7 @@ class FirebaseBuddyRepository(private val appContext: Context) : BuddyRepository
                 .getString("appId") ?: return BuddyResult.Success(null)
             val profile = db.collection("profiles").document(owner).get(Source.SERVER).await()
             BuddyResult.Success(profile.getString("username")?.let {
-                PublicProfile(owner, it, profile.getString("jpeg"))
+                PublicProfile(owner, it, profile.getString("jpeg"), BadgeStats.from(profile.get("stats")))
             })
         }.getOrElse { t ->
             // The rules refuse unknown, private and blocking users alike: all are "not found".

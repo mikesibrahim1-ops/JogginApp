@@ -143,7 +143,7 @@ class BuddyLinkController(private val appContext: Context) {
     }
 
     fun goPublic(name: String, onResult: (BuddyResult<Unit>?) -> Unit) = scope.launch {
-        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.goPublic(name, pictureToShow()) }
+        val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.goPublic(name, pictureToShow(), statsToShow()) }
         if (result is BuddyResult.Success) {
             username = MyUsername(Usernames.clean(name), isPublic = true)
             AppLogger.log(appContext, LogCategory.PROFILE, "Username search: public")
@@ -169,7 +169,7 @@ class BuddyLinkController(private val appContext: Context) {
     fun syncPhoto(removeIfOff: Boolean = false) {
         if (!enabled) return
         // Every time, so a public profile never keeps a picture the switch has since hidden.
-        scope.launch { repo.refreshPublicPhoto(pictureToShow()) }
+        scope.launch { repo.refreshPublicProfile(pictureToShow(), statsToShow()) }
         if (!showPhoto && !removeIfOff) return
         scope.launch {
             val thumbnail = pictureToShow()
@@ -177,6 +177,35 @@ class BuddyLinkController(private val appContext: Context) {
             AppLogger.log(appContext, LogCategory.SERVICE, "Buddy picture sync: ${result::class.simpleName}")
         }
     }
+
+    /** Whether a search shows my stats badge. Off until switched on. */
+    var showStats by mutableStateOf(prefs.getBoolean(KEY_SHOW_STATS, false)); private set
+
+    /** Switches the badge and tells the server; a failed switch-on is undone and reported. */
+    fun applyShowStats(on: Boolean, onResult: (Boolean) -> Unit) {
+        saveShowStats(on)
+        scope.launch {
+            val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.refreshPublicProfile(pictureToShow(), statsToShow()) }
+            val sent = result is BuddyResult.Success
+            // A failed switch-off stays off: the next sync removes the numbers.
+            if (!sent && on) saveShowStats(false)
+            AppLogger.log(appContext, LogCategory.PROFILE, "Stats badge ${if (on) "on" else "off"}, sent=$sent")
+            onResult(sent)
+        }
+    }
+
+    private fun saveShowStats(on: Boolean) {
+        showStats = on
+        prefs.edit().putBoolean(KEY_SHOW_STATS, on).apply()
+    }
+
+    /** Keeps the badge up to date after activities are saved or removed. */
+    fun refreshStats() {
+        if (enabled && showStats) scope.launch { repo.refreshPublicProfile(pictureToShow(), statsToShow()) }
+    }
+
+    private suspend fun statsToShow(): BadgeStats? =
+        if (showStats) withContext(Dispatchers.IO) { badgeStats(RouteStorage.loadRoutes(appContext)) } else null
 
     /** The picture others may see, on buddies' maps and in search: none while the switch is off. */
     private suspend fun pictureToShow(): String? =
@@ -1409,6 +1438,7 @@ class BuddyLinkController(private val appContext: Context) {
         }
         AppLogger.log(appContext, LogCategory.PROFILE, "Buddy Link data deleted")
         username = null
+        saveShowStats(false)
         activeShare = null
         BuddyIdentity.reset(appContext)
         // Fresh identity -> fresh account state: reset the share mode to the default
@@ -1432,6 +1462,7 @@ class BuddyLinkController(private val appContext: Context) {
     companion object {
         private const val KEY_ENABLED = "buddy_enabled"
         private const val KEY_SHOW_PHOTO = "buddy_show_photo"
+        private const val KEY_SHOW_STATS = "buddy_show_stats"
         private const val NEW_BUDDY_NAME_WAIT_MS = 3_000L
         /** When each requester last raised an alert (see BuddyTransitions.recordRequestAlert). */
         private const val KEY_REQUEST_ALERTS = "buddy_request_alerts"

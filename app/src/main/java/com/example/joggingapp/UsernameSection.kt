@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -99,6 +100,12 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
         message?.let { Text(it, fontSize = 11.sp, color = c.onSecondary) }
     }
 
+    // Only a public profile has anywhere to show it.
+    if (mine.isPublic) {
+        Spacer(Modifier.height(10.dp))
+        StatsBadgeSwitch(controller)
+    }
+
     if (confirm) Dialog(onDismissRequest = { confirm = false }) {
         BuddyDialog(
             title = S.usernameConfirmTitle,
@@ -111,6 +118,56 @@ private fun MyUsernameCard(controller: BuddyLinkController) {
             onConfirm = { confirm = false; publish() },
             onDismiss = { confirm = false }
         )
+    }
+}
+
+@Composable
+private fun StatsBadgeSwitch(controller: BuddyLinkController) {
+    val c = JogginTheme.colors
+    val S = LocalStrings.current
+    var failed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    OptionCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(S.statsBadgeSwitch, fontSize = 13.sp, color = c.onSecondary, fontWeight = FontWeight.Medium)
+                Text(S.statsBadgeExplain, fontSize = 10.sp, color = c.onSecondary.copy(alpha = 0.7f))
+            }
+            com.example.joggingapp.ui.theme.AppToggle(
+                checked = controller.showStats,
+                onToggle = {
+                    if (busy) return@AppToggle
+                    busy = true; failed = false
+                    controller.applyShowStats(!controller.showStats) { sent -> busy = false; failed = !sent }
+                },
+                onLabel = S.statsBadgeTitle,
+                offLabel = S.usernamePrivate,
+                contentDescriptionText = S.statsBadgeSwitch,
+            )
+        }
+        if (failed) Note(S.usernameFailed)
+    }
+}
+
+/** Another user's walking and running totals, as they chose to show them. */
+@Composable
+private fun StatsBadge(stats: BadgeStats) {
+    val c = JogginTheme.colors
+    val S = LocalStrings.current
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
+        .background(c.surface).padding(12.dp)) {
+        Text("🏅  ${S.statsBadgeTitle}", fontSize = 13.sp, color = c.onSurface, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf(stats.km to S.statsBadgeKm, stats.activities to S.statsBadgeActivities,
+                stats.achievements to S.statsBadgeAchievements).forEach { (value, label) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$value", fontSize = 22.sp, color = c.onSurface, fontWeight = FontWeight.Bold)
+                    Text(label, fontSize = 10.sp, color = c.onSurface, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Text(S.statsBadgeOnFoot, fontSize = 10.sp, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -154,6 +211,7 @@ private fun FindUserCard(
                 Text("@${person.username}", fontSize = 14.sp, color = c.onSecondary,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             }
+            person.stats?.let { StatsBadge(it) }
             when {
                 person.appId == controller.appId -> Note(S.usernameIsYou)
                 controller.buddies.any { it.user.appId == person.appId } -> Note(S.usernameAlreadyBuddy)
