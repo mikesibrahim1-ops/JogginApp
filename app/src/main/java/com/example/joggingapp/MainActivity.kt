@@ -384,6 +384,7 @@ fun JogApp(context: Context) {
             BuddyNotifier.notifyAchievementUnlocked(context, name, ap.achievement.id)
         }
         prevEarnedIds = AchievementTransitions.earnedSnapshot(progress)
+        BuddyLinkController.get(context).refreshStats()
     }
     val S = stringsFor(appLanguage)
     val activityLabel = labelForMode(activityMode, S)

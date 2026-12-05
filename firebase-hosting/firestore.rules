@@ -361,7 +361,16 @@ service cloud.firestore {
         && !existsAfter(usernamePath(resource.data.key));
     }
 
-    // profiles/{appId}: what a PUBLIC user shows to a searcher: name and picture only.
+    // The optional stats badge (2026-12-05): three whole numbers and nothing else.
+    function badgeCount(n) { return n is int && n >= 0 && n <= 1000000; }
+    function statsOk(s) {
+      return s is map
+        && s.keys().hasOnly(['km', 'activities', 'achievements'])
+        && badgeCount(s.km) && badgeCount(s.activities) && badgeCount(s.achievements);
+    }
+
+    // profiles/{appId}: what a PUBLIC user shows to a searcher: name, picture and, if they
+    // choose, the stats badge.
     // perBuddy is required so a buddy added from search never sees location until both switch on.
     match /profiles/{appId} {
       allow get: if ownsUser(appId) || (signedIn() && publicToCaller(appId));
@@ -370,7 +379,8 @@ service cloud.firestore {
         // account going public again after its profile is deleted there.
         && !exists(/databases/$(database)/documents/banned/$(appId))
         && userDoc(appId).get('perBuddy', false) == true
-        && request.resource.data.keys().hasOnly(['username', 'jpeg', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['username', 'jpeg', 'updatedAt', 'stats'])
+        && (!('stats' in request.resource.data) || statsOk(request.resource.data.stats))
         && request.resource.data.username is string
         && request.resource.data.username.lower() == getAfter(handlePath(appId)).data.key
         // Same capitals as first chosen (handles made before names were permanent have none).

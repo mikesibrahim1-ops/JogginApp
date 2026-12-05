@@ -73,9 +73,9 @@ object NoOpBuddyRepository : BuddyRepository {
     override suspend fun revokeShareLink(token: String): BuddyResult<Unit> = unavailable()
 
     override suspend fun myUsername(): BuddyResult<MyUsername> = unavailable()
-    override suspend fun goPublic(name: String, jpegBase64: String?): BuddyResult<Unit> = unavailable()
+    override suspend fun goPublic(name: String, jpegBase64: String?, stats: BadgeStats?): BuddyResult<Unit> = unavailable()
     override suspend fun goPrivate(): BuddyResult<Unit> = unavailable()
-    override suspend fun refreshPublicPhoto(jpegBase64: String?): BuddyResult<Unit> = unavailable()
+    override suspend fun refreshPublicProfile(jpegBase64: String?, stats: BadgeStats?): BuddyResult<Unit> = unavailable()
     override suspend fun findPublicUser(name: String): BuddyResult<PublicProfile?> = unavailable()
     override suspend fun deleteAllMyData(): BuddyResult<Unit> = unavailable()
     override suspend fun isRetired(appId: String): Boolean = false

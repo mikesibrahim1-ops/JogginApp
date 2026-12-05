@@ -60,4 +60,36 @@ data class MyUsername(val name: String?, val isPublic: Boolean)
 enum class ReportReason { NAME, PICTURE, HARASSMENT, OTHER }
 
 /** Everything a search shows about a public user. */
-data class PublicProfile(val appId: String, val username: String, val jpeg: String?)
+data class PublicProfile(val appId: String, val username: String, val jpeg: String?, val stats: BadgeStats? = null)
+
+/** The "badge of honour": walking and running totals only. No routes, places or dates. */
+data class BadgeStats(val km: Int, val activities: Int, val achievements: Int) {
+    fun toMap(): Map<String, Int> = mapOf("km" to km, "activities" to activities, "achievements" to achievements)
+
+    companion object {
+        /** Reads what the server holds; anything missing or of the wrong type is no badge. */
+        fun from(value: Any?): BadgeStats? {
+            val map = value as? Map<*, *> ?: return null
+            fun number(key: String) = (map[key] as? Long ?: (map[key] as? Int)?.toLong())
+                ?.takeIf { it in 0..1_000_000 }?.toInt()
+            return BadgeStats(number("km") ?: return null, number("activities") ?: return null,
+                number("achievements") ?: return null)
+        }
+    }
+}
+
+/**
+ * Totals from my own saved activities. Hand-drawn routes and anything that includes cycling are
+ * left out, so cycling counts towards none of the three numbers. Kilometres are rounded down.
+ */
+fun badgeStats(routes: List<SavedRoute>): BadgeStats {
+    val onFoot = routes.filter { r ->
+        val types = r.activityTypes?.takeIf { it.isNotEmpty() } ?: listOf(r.activityType)
+        !r.isManual && types.all { it == 0 || it == 1 }
+    }
+    return BadgeStats(
+        km = onFoot.sumOf { calcDistanceKm(it.points).toDouble() }.toInt(),
+        activities = onFoot.size,
+        achievements = evaluateAchievements(onFoot).count { it.earnedDate != null }
+    )
+}
