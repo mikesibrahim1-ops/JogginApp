@@ -20,6 +20,14 @@ class HeightColouringTest {
         assertTrue(c.pieces.zipWithNext().all { (a, b) -> b.level >= a.level })
     }
 
+    @Test fun `heights are told from the start, not from sea level`() {
+        // Starts at -40 m on the sensor, dips to -48 and climbs to -38.
+        val c = heightColouring(listOf(-40.0, -48.0, -38.0).mapIndexed { i, a -> pt(i, a) })!!
+        assertEquals("-8", relativeToStart(c.lowM, c.startM))
+        assertEquals("+2", relativeToStart(c.highM, c.startM))
+        assertEquals("0", relativeToStart(c.startM, c.startM))
+    }
+
     @Test fun `pieces join without gaps`() {
         val c = heightColouring((0..20).map { pt(it, 10.0 + it * 5) })!!
         c.pieces.zipWithNext().forEach { (a, b) -> assertEquals(a.points.last(), b.points.first()) }

@@ -2097,11 +2097,12 @@ private fun HeightChip(on: Boolean, heights: HeightColouring, onToggle: () -> Un
         if (on) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(String.format("%.0f m", heights.lowM), fontSize = 10.sp, color = Color.White)
+                Text("${relativeToStart(heights.lowM, heights.startM)} ${S.unitMetres}", fontSize = 10.sp, color = Color.White)
                 Box(Modifier.size(width = 60.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(
                     androidx.compose.ui.graphics.Brush.horizontalGradient((0 until HEIGHT_LEVELS).map { Color(heightArgb(it)) })))
-                Text(String.format("%.0f m", heights.highM), fontSize = 10.sp, color = Color.White)
+                Text("${relativeToStart(heights.highM, heights.startM)} ${S.unitMetres}", fontSize = 10.sp, color = Color.White)
             }
+            Text(S.heightFromStart, fontSize = 10.sp, color = Color.White)
         }
     }
 }

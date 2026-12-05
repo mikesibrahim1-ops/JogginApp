@@ -105,8 +105,12 @@ const val HEIGHT_LEVELS = 10
 /** One stretch of route drawn in one colour step. */
 data class HeightPiece(val points: List<Pair<Double, Double>>, val level: Int)
 
-/** The route split into colour steps by height, with the lowest and highest height used. */
-data class HeightColouring(val pieces: List<HeightPiece>, val lowM: Double, val highM: Double)
+/** The route split into colour steps by height, with the lowest, highest and starting height. */
+data class HeightColouring(val pieces: List<HeightPiece>, val lowM: Double, val highM: Double, val startM: Double)
+
+/** A height as metres above (+) or below (-) the start: the absolute values aren't sea-level heights. */
+fun relativeToStart(alt: Double, start: Double): String =
+    Math.round(alt - start).let { if (it > 0) "+$it" else "$it" }
 
 /**
  * The route cut into pieces coloured by height (V1.78). Heights are lined up across a change of
@@ -118,7 +122,8 @@ fun heightColouring(points: List<Point>): HeightColouring? {
     var offset = 0.0
     var wasBaro: Boolean? = null
     var lastAlt: Double? = null
-    for (seg in segments(points)) {
+    val parts = segments(points)
+    for (seg in parts) {
         val baro = seg.first().first.baro == true
         if (wasBaro != null && baro != wasBaro && lastAlt != null) offset = lastAlt - seg.first().second
         wasBaro = baro
@@ -148,5 +153,6 @@ fun heightColouring(points: List<Point>): HeightColouring? {
         }
         if (cur.size >= 2) pieces.add(HeightPiece(cur, curLevel))
     }
-    return HeightColouring(pieces, low, high)
+    // The same starting point as the graph: the very first height.
+    return HeightColouring(pieces, low, high, parts.first().first().second)
 }

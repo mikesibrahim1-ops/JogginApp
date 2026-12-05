@@ -428,6 +428,7 @@ class AppStrings {
     var buddyPageNoRuns: String = ""
     var buddyPageManage: String = ""                                      // report / remove / block heading
     var heightColours: String = ""                                        // map switch: colour route by height
+    var heightFromStart: String = ""
     var buddyRouteLegend: (String) -> String = { _ -> "" }                // "••• Ana's route" under a map
     var targetRingsHomeTitle: String = ""                                 // options: rings on home card
     var targetRingsHomeOn: String = ""
@@ -956,6 +957,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     buddyPageManage = "Report, remove or block"
     buddyRouteLegend = { name -> "$name's route" }
     heightColours = "Height"
+    heightFromStart = "0 m = where you started"
     targetRingsHomeTitle = "Rings on the home screen"
     targetRingsHomeOn = "Show"
     targetRingsHomeOff = "Hide"
@@ -1503,6 +1505,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     buddyPageManage = "Αναφορά, αφαίρεση ή αποκλεισμός"
     buddyRouteLegend = { name -> "Διαδρομή: $name" }
     heightColours = "Υψόμετρο"
+    heightFromStart = "0 μ = η αφετηρία σου"
     targetRingsHomeTitle = "Δακτύλιοι στην αρχική οθόνη"
     targetRingsHomeOn = "Εμφάνιση"
     targetRingsHomeOff = "Απόκρυψη"
