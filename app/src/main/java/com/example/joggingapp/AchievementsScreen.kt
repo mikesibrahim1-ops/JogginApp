@@ -134,8 +134,8 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit, openId: Str
 
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("←", fontSize = 24.sp, color = Color.White,
-                        modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
+                    // Room for the Map tab on the left edge (added by MainActivity).
+                    Spacer(Modifier.width(40.dp))
                     Text("🏆", fontSize = 28.sp)
                     Spacer(Modifier.width(8.dp))
                     Text(S.myAchievements, fontSize = 24.sp,
