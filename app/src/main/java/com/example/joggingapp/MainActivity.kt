@@ -1212,6 +1212,12 @@ fun JogApp(context: Context) {
             }
 
             if (!showSummary && !showAchievements && !showExerciseTargets) {
+                // Back closes the options pane, or takes the history page back to the map, instead of leaving the app.
+                androidx.activity.compose.BackHandler(enabled = optionsPaneOpen) { optionsPaneOpen = false }
+                androidx.activity.compose.BackHandler(enabled = !optionsPaneOpen && pagerState.currentPage == 1 &&
+                    !showNameEntry && !(showRouteEditor && trackState == TrackState.IDLE)) {
+                    pagerScope.launch { pagerState.animateScrollToPage(0) }
+                }
                 if (optionsPaneOpen) { Box(modifier = Modifier.fillMaxSize().background(Color(0x66000000)).clickable { optionsPaneOpen = false }) }
                 Box(modifier = Modifier.width(paneWidth + SIDE_TAB_W).fillMaxHeight().align(Alignment.CenterEnd).offset(x = paneOffset)) {
                 // Closed, it waits on the map's right edge; open, it rides on the pane and takes you back.
