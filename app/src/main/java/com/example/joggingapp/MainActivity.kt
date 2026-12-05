@@ -2061,8 +2061,8 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
     Box(modifier) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (heights != null) {
-            // Top right, below the full-screen map's ✕.
-            if (byHeight && heightPanel) HeightPanel(points, heights, Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 8.dp))
+            // Bottom right, level with the Height switch.
+            if (byHeight && heightPanel) HeightPanel(points, heights, Modifier.align(Alignment.BottomEnd).padding(8.dp))
             HeightChip(on = byHeight, heights = heights, onToggle = { byHeight = !byHeight },
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
         }
