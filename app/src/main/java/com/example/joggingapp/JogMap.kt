@@ -87,6 +87,8 @@ fun JogMap(
     /** Every live buddy to draw, the people I'm walking with first (V1.77: several). */
     buddies: List<MapBuddy> = emptyList(),
     buddyUpdatedLabel: (Long) -> String = { "" },
+    /** Buttons in a buddy pin's bubble (invite, cheer). */
+    buddyActions: (BuddyView) -> List<BubbleAction> = { emptyList() },
     /** Changes to a new non-zero value when the user taps a "buddy online" notification,
      *  requesting the map center on [focusBuddyId]'s current fix. 0 = no pending focus. */
     focusBuddyNonce: Long = 0L,
@@ -381,7 +383,7 @@ fun JogMap(
                     android.graphics.Color.parseColor("#FB8C00"))
                 title = b.view.user.displayName.ifBlank { "Buddy" }
                 snippet = buddyUpdatedLabel(loc.at)
-                infoWindow = MarkerBubble(mapView)
+                infoWindow = MarkerBubble(mapView, buddyActions(b.view))
             })
         }
         mapView.post { mapView.invalidate() }
