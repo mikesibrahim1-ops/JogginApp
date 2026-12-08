@@ -224,7 +224,16 @@ object BuddyNotifier {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // SECURITY (audit run-4): buddy names, cheers and invites stay off the lock screen;
+            // it shows only this generic version until the phone is unlocked.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, channelId)
+                    .setContentTitle("Joggin")
+                    .setContentText(stringsFor(loadLanguage(context)).buddyNotifLockScreen)
+                    .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                    .build()
+            )
             .setPriority(when {
                 lowKey -> NotificationCompat.PRIORITY_LOW
                 popUp -> NotificationCompat.PRIORITY_HIGH   // pop-up on Android 7 and older
@@ -248,7 +257,7 @@ object BuddyNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID, s.buddyEventsChannelName, NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 setShowBadge(true)
             }
             nm.createNotificationChannel(channel)
@@ -264,7 +273,7 @@ object BuddyNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID_ACHIEVEMENTS, s.achievementChannelName, NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 setShowBadge(true)
             }
             nm.createNotificationChannel(channel)
@@ -280,7 +289,7 @@ object BuddyNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID_CHEERS, s.cheerChannelName, NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 setShowBadge(true)
             }
             nm.createNotificationChannel(channel)
@@ -296,7 +305,7 @@ object BuddyNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID_LOW, s.buddyEventsLowChannelName, NotificationManager.IMPORTANCE_LOW
             ).apply {
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)

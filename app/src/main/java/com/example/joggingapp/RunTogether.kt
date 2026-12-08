@@ -115,3 +115,27 @@ object InviteRules {
             }
         }.sortedByDescending { it.timestamp }
 }
+
+/**
+ * SECURITY (audit run-4): a multiwalk invite tells each invitee who else is in it, but not as
+ * App IDs. Everyone except the host and the recipient is sent as a one-way code tied to this
+ * invite: the recipient can recognise its own buddies among them (it knows their App IDs) but
+ * can't learn the App ID of anyone it doesn't already know. Same 32-hex shape as an App ID,
+ * so the server rule (groupOk) is unchanged.
+ */
+object MultiwalkGroup {
+    fun mask(inviteId: String, appId: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest("joggin-multiwalk:$inviteId:$appId".toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
+
+    /** The list sent to [recipient]: the host and the recipient as they are, the rest masked. */
+    fun forRecipient(all: List<String>, inviteId: String, host: String?, recipient: String): List<String> =
+        all.map { if (it == host || it == recipient) it else mask(inviteId, it) }
+
+    /** Is [appId] in [group]? Matches both new masked lists and older apps' plain ones. */
+    fun contains(group: List<String>, inviteId: String, appId: String): Boolean {
+        val masked = mask(inviteId, appId)
+        return group.any { it == appId || it == masked }
+    }
+}

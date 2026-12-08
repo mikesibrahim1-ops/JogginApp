@@ -56,7 +56,7 @@ async function lookupUser(appId) {
 }
 
 /** Send a data-only FCM message. No-op if the target has no token. */
-async function sendData(token, type, actorName) {
+async function sendData(token, type, actorName, linkId) {
   if (!token) {
     functions.logger.info(`No FCM token for target — skipping ${type}`);
     return;
@@ -66,6 +66,8 @@ async function sendData(token, type, actorName) {
     data: {
       type, // "request" | "accepted" | "unlinked"
       actorName: actorName || "",
+      // Lets the phone apply its per-request alert cap on the push path too.
+      ...(linkId ? { linkId } : {}),
     },
     android: { priority: "high" },
   };
@@ -95,7 +97,7 @@ exports.onBuddyLinkWrite = functions
     if (!before && afterState === "pending") {
       const { name } = await lookupUser(a);
       const { token } = await lookupUser(b);
-      return sendData(token, "request", name);
+      return sendData(token, "request", name, change.after.id);
     }
 
     // 2) Re-request: still pending, reqCount bumped, within the 24h alert cap.
@@ -110,7 +112,7 @@ exports.onBuddyLinkWrite = functions
     ) {
       const { name } = await lookupUser(a);
       const { token } = await lookupUser(b);
-      return sendData(token, "request", name);
+      return sendData(token, "request", name, change.after.id);
     }
 
     // 3) Accepted → notify the requester a.

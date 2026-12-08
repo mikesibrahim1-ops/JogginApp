@@ -99,3 +99,26 @@ class RunTogetherTest {
     @Test fun `a signal with no group parses as a one-to-one invite`() =
         assertEquals(emptyList<String>(), signal(RunSignalKind.INVITE).group)
 }
+
+class MultiwalkGroupTest {
+    private val a = "a".repeat(32); private val b = "b".repeat(32)
+    private val c = "c".repeat(32); private val host = "d".repeat(32)
+
+    @org.junit.Test
+    fun recipientSeesOnlyHostAndSelfInPlain() {
+        val sent = MultiwalkGroup.forRecipient(listOf(a, b, c, host), "inv", host, a)
+        org.junit.Assert.assertEquals(listOf(a, MultiwalkGroup.mask("inv", b), MultiwalkGroup.mask("inv", c), host), sent)
+        org.junit.Assert.assertFalse(sent.contains(b) || sent.contains(c))
+        org.junit.Assert.assertTrue(sent.all { it.matches(Regex("^[0-9a-f]{32}$")) })
+    }
+
+    @org.junit.Test
+    fun aBuddyIsRecognisedOnlyForTheSameInvite() {
+        val sent = MultiwalkGroup.forRecipient(listOf(a, b), "inv", host, a)
+        org.junit.Assert.assertTrue(MultiwalkGroup.contains(sent, "inv", b))
+        org.junit.Assert.assertFalse(MultiwalkGroup.contains(sent, "other", b))
+        org.junit.Assert.assertFalse(MultiwalkGroup.contains(sent, "inv", c))
+        // Older apps sent plain App IDs: still understood.
+        org.junit.Assert.assertTrue(MultiwalkGroup.contains(listOf(b), "inv", b))
+    }
+}
