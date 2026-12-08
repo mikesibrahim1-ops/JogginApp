@@ -965,6 +965,26 @@ fun JogApp(context: Context) {
                                             val mins = ((System.currentTimeMillis() - atMs) / 60000L).toInt()
                                             if (mins <= 0) S.buddyJustNow else S.buddyMinutesAgo(mins)
                                         },
+                                        buddyActions = { v ->
+                                            val name = v.user.displayName.ifBlank { buddyShortId(v.user.appId) }
+                                            val say = { msg: String -> android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
+                                            listOf(
+                                                BubbleAction("🤝  " + S.runTogetherInvite(activityMode)) {
+                                                    val block = InviteRules.blockReason(v.user.appId, buddyController.outgoingRun,
+                                                        LiveActivityBus.state.value == LiveActivityState.IDLE)
+                                                    if (block == null) buddyController.askToRun(v) else say(inviteBlockText(block, name, S))
+                                                },
+                                                BubbleAction(S.buddyCheerButton) {
+                                                    // fromName is MY name: it is what the buddy is told.
+                                                    val decision = buddyController.sendCheer(v.user.appId, userName)
+                                                    say(when (decision.reason) {
+                                                        CheerRateLimit.Reason.OK -> S.buddyCheerSent(name)
+                                                        CheerRateLimit.Reason.COOLDOWN -> S.buddyCheerCooldown
+                                                        CheerRateLimit.Reason.DAILY_CAP -> S.buddyCheerDailyCap
+                                                    })
+                                                }
+                                            )
+                                        },
                                         focusBuddyNonce = buddyFocusNonce,
                                         focusBuddyId = buddyFocusId,
                                         myName = userName,
@@ -2037,15 +2057,16 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
                     }
                 }
                 val bearing = bearingDeg(points[0], points[1])
+                val bubbleMap = this
                 val startM = org.osmdroid.views.overlay.Marker(this).apply {
                     position = org.osmdroid.util.GeoPoint(points.first().lat, points.first().lon)
                     setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_CENTER)
-                    icon = makeStartArrowDrawable(context, bearing); title = "Start"
+                    icon = makeStartArrowDrawable(context, bearing); title = "Start"; infoWindow = MarkerBubble(bubbleMap)
                 }
                 val endM = org.osmdroid.views.overlay.Marker(this).apply {
                     position = org.osmdroid.util.GeoPoint(points.last().lat, points.last().lon)
                     setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_CENTER)
-                    icon = makeFinishFlagDrawable(context); title = "Finish"
+                    icon = makeFinishFlagDrawable(context); title = "Finish"; infoWindow = MarkerBubble(bubbleMap)
                 }
                 overlays.addAll(lines + startM + endM)
                 post { zoomToBoundingBox(org.osmdroid.util.BoundingBox(

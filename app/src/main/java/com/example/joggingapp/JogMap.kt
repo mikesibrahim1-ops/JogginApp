@@ -30,6 +30,8 @@ import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 /** Marks osmdroid overlays that belong to the buddy layer so they can be swapped out. */
 private const val BUDDY_TAG = "buddy_overlay"
+/** Zoom for the locate button and the first fix: street level (16 showed too wide an area). */
+private const val LOCATE_ZOOM = 18.0
 
 /**
  * Pure decision logic for the focus (GPS crosshair) button. Extracted so the branch
@@ -87,6 +89,8 @@ fun JogMap(
     /** Every live buddy to draw, the people I'm walking with first (V1.77: several). */
     buddies: List<MapBuddy> = emptyList(),
     buddyUpdatedLabel: (Long) -> String = { "" },
+    /** Buttons in a buddy pin's bubble (invite, cheer). */
+    buddyActions: (BuddyView) -> List<BubbleAction> = { emptyList() },
     /** Changes to a new non-zero value when the user taps a "buddy online" notification,
      *  requesting the map center on [focusBuddyId]'s current fix. 0 = no pending focus. */
     focusBuddyNonce: Long = 0L,
@@ -188,7 +192,7 @@ fun JogMap(
                 if (loc != null) {
                     mapView.post {
                         mapView.controller.animateTo(loc)
-                        mapView.controller.setZoom(16.0)
+                        mapView.controller.setZoom(LOCATE_ZOOM)
                     }
                 }
             }
@@ -229,12 +233,12 @@ fun JogMap(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    // Centres the map on a GeoPoint at the standard zoom, on the main thread, and refreshes
+    // Centres the map on a GeoPoint at the locate zoom, on the main thread, and refreshes
     // the focus button to reflect the current follow + GPS state.
     fun centreOn(point: GeoPoint) {
         mapView.post {
             mapView.controller.animateTo(point)
-            mapView.controller.setZoom(16.0)
+            mapView.controller.setZoom(LOCATE_ZOOM)
         }
         updateFocusButton(frame, followLocation, gpsAvailable())
     }
@@ -381,6 +385,7 @@ fun JogMap(
                     android.graphics.Color.parseColor("#FB8C00"))
                 title = b.view.user.displayName.ifBlank { "Buddy" }
                 snippet = buddyUpdatedLabel(loc.at)
+                infoWindow = MarkerBubble(mapView, buddyActions(b.view))
             })
         }
         mapView.post { mapView.invalidate() }

@@ -363,6 +363,7 @@ class AppStrings {
     var buddyEventsChannelName: String = ""    // notification channel for social events
     var buddyNotifRequestTitle: String = ""    // "New buddy request"
     var buddyNotifLockScreen: String = ""      // lock-screen text of a hidden buddy notification
+    var buddyCheerButton: String = ""          // cheer button in a buddy pin's map bubble
     var buddyNotifRequestBody: String = ""     // "Someone wants to link with you"
     var buddyNotifRequestFrom: (String) -> String = { _ -> "" } // "{name} wants to buddy up"
     // ── V1.48 code-based invite flow ──────────────────────────────────────────
@@ -912,6 +913,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     buddyEventsChannelName = "Buddy Link updates"
     buddyNotifRequestTitle = "New buddy request"
     buddyNotifLockScreen = "New Buddy Link update. Unlock to see it."
+    buddyCheerButton = "💪  Send a cheer"
     buddyNotifRequestBody = "Someone wants to link with you on Buddy Link"
     buddyNotifRequestFrom = { name -> "$name wants to buddy up" }
     buddyYourCode = "Your Buddy code"
@@ -1481,6 +1483,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     buddyEventsChannelName = "Ενημερώσεις Συνδέσμου Φίλου"
     buddyNotifRequestTitle = "Νέο αίτημα φίλου"
     buddyNotifLockScreen = "Νέα ενημέρωση Buddy Link. Ξεκλειδώστε για να τη δείτε."
+    buddyCheerButton = "💪  Στείλε ενθάρρυνση"
     buddyNotifRequestBody = "Κάποιος θέλει να συνδεθεί μαζί σας στον Σύνδεσμο Φίλου"
     buddyNotifRequestFrom = { name -> "Ο/Η $name θέλει να γίνετε φίλοι" }
     buddyYourCode = "Ο κωδικός σας Buddy"
