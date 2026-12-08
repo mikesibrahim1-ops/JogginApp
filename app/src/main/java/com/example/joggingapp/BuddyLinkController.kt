@@ -42,6 +42,10 @@ class BuddyLinkController(private val appContext: Context) {
     private val prefs = appContext.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE)
     private val repo: BuddyRepository = BuddyRepositoryProvider.get(appContext)
     private val scope = CoroutineScope(SupervisorJob())
+    /** Walk-only share switch-offs under way (also the lock for that list), see restoreRunShare. */
+    private val restoresInFlight = HashSet<String>()
+    /** inviteId → fellow invitees seen accepting it (they may accept before I do). Last few only. */
+    private val groupAccepts = LinkedHashMap<String, Set<String>>()
 
     // ── Observable UI state (Compose mutableState) ──────────────────────────────
     var enabled by mutableStateOf(prefs.getBoolean(KEY_ENABLED, false)); private set
@@ -187,8 +191,10 @@ class BuddyLinkController(private val appContext: Context) {
         scope.launch {
             val result = withTimeoutOrNull(USERNAME_TIMEOUT_MS) { repo.refreshPublicProfile(pictureToShow(), statsToShow()) }
             val sent = result is BuddyResult.Success
-            // A failed switch-off stays off: the next sync removes the numbers.
+            // A failed switch-on stays off. SECURITY (audit run-4): a failed switch-off is
+            // remembered and retried (app start, next activity) until the numbers are gone.
             if (!sent && on) saveShowStats(false)
+            if (!on) prefs.edit().putBoolean(KEY_STATS_REMOVAL_PENDING, !sent).apply()
             AppLogger.log(appContext, LogCategory.PROFILE, "Stats badge ${if (on) "on" else "off"}, sent=$sent")
             onResult(sent)
         }
@@ -202,6 +208,17 @@ class BuddyLinkController(private val appContext: Context) {
     /** Keeps the badge up to date after activities are saved or removed. */
     fun refreshStats() {
         if (enabled && showStats) scope.launch { repo.refreshPublicProfile(pictureToShow(), statsToShow()) }
+        else retryStatsRemoval()
+    }
+
+    /** Removes the badge numbers from my public profile if an earlier switch-off didn't get through. */
+    private fun retryStatsRemoval() {
+        if (!enabled || showStats || !prefs.getBoolean(KEY_STATS_REMOVAL_PENDING, false)) return
+        scope.launch {
+            val sent = repo.refreshPublicProfile(pictureToShow(), null) is BuddyResult.Success
+            AppLogger.log(appContext, LogCategory.PROFILE, "Stats badge removal retried, sent=$sent")
+            if (sent && !showStats) prefs.edit().putBoolean(KEY_STATS_REMOVAL_PENDING, false).apply()
+        }
     }
 
     private suspend fun statsToShow(): BadgeStats? =
@@ -562,10 +579,12 @@ class BuddyLinkController(private val appContext: Context) {
         if (observing) return   // already attached — avoid duplicate listeners/diffs
         observing = true
         observeJobs += scope.launch { memberSince = repo.myMemberSince() }
+        retryStatsRemoval()
         observeJobs += repo.observeAvailability().onEach { backendAvailable = it }.launchIn(scope)
         observeJobs += repo.observeBuddies().onEach {
             detectBuddyTransitions(it)
             buddies = it
+            retryLeftoverRunShares()
             // Sharing switches on just after both agree, so only a switch-off after that drops
             // a partner (the others carry on).
             runPartners.keys.forEach { id ->
@@ -880,7 +899,8 @@ class BuddyLinkController(private val appContext: Context) {
             cheersShownToday[cheer.fromAppId] = (cheersShownToday[cheer.fromAppId] ?: 0) + 1
             // My own buddy list's name first; the sender-written one only before that list loads.
             val name = buddies.firstOrNull { it.user.appId == cheer.fromAppId }?.user?.displayName?.ifBlank { null }
-                ?: cheer.fromName.ifBlank { buddyShortId(cheer.fromAppId) }
+                // Never the sender-written name (audit run-4), as for run invites.
+                ?: buddyShortId(cheer.fromAppId)
             saveCheersToShow(cheersToShow + (cheer.fromAppId to now))
             BuddyNotifier.notifyCheerReceived(appContext, name)
         }
@@ -994,6 +1014,7 @@ class BuddyLinkController(private val appContext: Context) {
         runLog("run together over")
         runRouteDeadline = 0L
         runPartners = emptyMap(); runGroup = emptyMap(); runTogetherStartedAt = 0L
+        joinedInviteId = null; waitingGroupBuddies = emptyMap()
         runPartnerShareSeen = emptySet()
         runSession++
         restoreRunShare()
@@ -1043,7 +1064,8 @@ class BuddyLinkController(private val appContext: Context) {
             scope.launch {
                 // Offline the write only queues, and arrives too late to be shown: report it now.
                 val result = withTimeoutOrNull(BuddyConstants.RUN_SIGNAL_SEND_TIMEOUT_MS) {
-                    repo.sendRunSignal(invitee.appId, RunSignalKind.INVITE, invite.inviteId, activityType, fromName, group)
+                    repo.sendRunSignal(invitee.appId, RunSignalKind.INVITE, invite.inviteId, activityType, fromName,
+                        MultiwalkGroup.forRecipient(group, invite.inviteId, appId, invitee.appId))
                 }
                 if (result is BuddyResult.Success) runLog("invite ${invite.inviteId.take(8)} sent to ${buddyShortId(invitee.appId)}")
                 else if (outgoingRun?.inviteId == invite.inviteId) {
@@ -1078,7 +1100,40 @@ class BuddyLinkController(private val appContext: Context) {
         runLog("invite ${invite.inviteId.take(8)} accepted by me")
         closeIncoming()
         sendRunSignal(invite.fromAppId, RunSignalKind.ACCEPT, invite.inviteId, invite.activityType)
-        beginRunTogether(invite.activityType, mapOf(invite.fromAppId to invite.fromName) + groupBuddies(invite))
+        // SECURITY (audit run-4): the others in a multiwalk are only walked with (shared with)
+        // once they have accepted too. Tell my buddies among them that I'm in; theirs tell me.
+        val others = groupBuddies(invite)
+        others.keys.forEach { sendRunSignal(it, RunSignalKind.ACCEPT, invite.inviteId, invite.activityType) }
+        val alreadyIn = synchronized(groupAccepts) { groupAccepts[invite.inviteId].orEmpty() }
+        joinedInviteId = invite.inviteId
+        joinedActivityType = invite.activityType
+        waitingGroupBuddies = others.filterKeys { it !in alreadyIn }
+        beginRunTogether(invite.activityType, mapOf(invite.fromAppId to invite.fromName) + others.filterKeys { it in alreadyIn })
+    }
+
+    /** The multiwalk invite I accepted, and those in it (my buddies) not yet seen accepting. */
+    private var joinedInviteId: String? = null
+    private var joinedActivityType = 0
+    private var waitingGroupBuddies = emptyMap<String, String>()
+
+    /**
+     * An ACCEPT for an invite that isn't mine: a fellow invitee of a multiwalk saying they're in.
+     * Only my buddies (the server only lets buddies signal each other) and only for an invite
+     * I was in, so this can't add anyone the invite didn't already name.
+     */
+    private fun handleGroupAccept(signal: RunSignal, nowMs: Long) {
+        if (nowMs - signal.at > 2 * BuddyConstants.RUN_INVITE_TTL_MS) return
+        synchronized(groupAccepts) {
+            groupAccepts[signal.inviteId] = groupAccepts[signal.inviteId].orEmpty() + signal.fromAppId
+            while (groupAccepts.size > 5) groupAccepts.remove(groupAccepts.keys.first())
+        }
+        if (signal.inviteId != joinedInviteId) return
+        val name = waitingGroupBuddies[signal.fromAppId] ?: return
+        waitingGroupBuddies = waitingGroupBuddies - signal.fromAppId
+        // Join only a walk still under way (or about to start), never start a new one from here.
+        if (runGroup.isEmpty() || (runPartners.isEmpty() && !runRoutePending)) return
+        runLog("${buddyShortId(signal.fromAppId)} accepted the multiwalk too")
+        beginRunTogether(joinedActivityType, mapOf(signal.fromAppId to name))
     }
 
     /**
@@ -1086,14 +1141,15 @@ class BuddyLinkController(private val appContext: Context) {
      * The rest stay invisible to me (the server only shows buddies to each other).
      */
     private fun groupBuddies(invite: RunSignal): Map<String, String> =
-        invite.group.asSequence()
+        activeBuddies.asSequence().map { it.user.appId }.distinct()
             .filter { it != appId && it != invite.fromAppId }
-            .filter { id -> activeBuddies.any { it.user.appId == id } }
+            .filter { MultiwalkGroup.contains(invite.group, invite.inviteId, it) }
             .associateWith { trustedBuddyName(it) }
 
     /** The others in [invite] I'm not buddies with, counted for the invite text. */
     fun strangersIn(invite: RunSignal): Int =
-        invite.group.count { it != appId && it != invite.fromAppId } - groupBuddies(invite).size
+        invite.group.count { it != invite.fromAppId && !MultiwalkGroup.contains(listOf(it), invite.inviteId, appId.orEmpty()) } -
+            groupBuddies(invite).size
 
     /** Names of the others in [invite] who are my buddies. */
     fun buddyNamesIn(invite: RunSignal): List<String> = groupBuddies(invite).values.toList()
@@ -1110,6 +1166,11 @@ class BuddyLinkController(private val appContext: Context) {
         signals.filter { it.id !in seenRunSignalIds }.forEach { signal ->
             seenRunSignalIds = seenRunSignalIds + signal.id
             val outgoing = outgoingRun
+            if (signal.kind == RunSignalKind.ACCEPT && outgoing?.inviteId != signal.inviteId) {
+                runLog("received accept from ${buddyShortId(signal.fromAppId)} for invite ${signal.inviteId.take(8)} (a multiwalk I'm invited to)")
+                handleGroupAccept(signal, now)
+                return@forEach
+            }
             val action = RunTogether.decide(signal, outgoing, incomingRun, now)
             runLog("received ${signal.kind.wire} from ${buddyShortId(signal.fromAppId)} invite=${signal.inviteId.take(8)} " +
                 "age=${(now - signal.at) / 1000}s waitingOnMine=${outgoing != null} → $action")
@@ -1252,7 +1313,7 @@ class BuddyLinkController(private val appContext: Context) {
     /** The user set this switch themselves: a walk ending no longer undoes it. */
     private fun forgetRunShare(linkId: String) {
         val ids = tempShares()
-        if (linkId in ids) saveTempShares(ids - linkId)
+        if (linkId in ids) synchronized(restoresInFlight) { saveTempShares(tempShares() - linkId) }
     }
 
     /**
@@ -1264,7 +1325,7 @@ class BuddyLinkController(private val appContext: Context) {
         val view = buddies.firstOrNull { it.user.appId == partnerId } ?: return
         val link = view.link ?: return
         if (view.iShare) return
-        saveTempShares(tempShares() + link.linkId)
+        synchronized(restoresInFlight) { saveTempShares(tempShares() + link.linkId) }
         scope.launch { runLog("sharing with ${buddyShortId(partnerId)} on for this walk only: ${repo.setShareWith(link.linkId, true)}") }
     }
 
@@ -1273,10 +1334,26 @@ class BuddyLinkController(private val appContext: Context) {
         val all = tempShares()
         val targets = if (onlyLinkId == null) all else all.filter { it == onlyLinkId }.toSet()
         if (targets.isEmpty()) return
-        saveTempShares(all - targets)
+        // SECURITY (audit run-4): a link stays on the list until its switch-off has reached the
+        // server, so a walk that ends offline is retried (next IDLE, which includes each app start)
+        // instead of leaving sharing on for good.
         targets.forEach { linkId ->
-            scope.launch { runLog("walk over — sharing switched back off: ${repo.setShareWith(linkId, false)}") }
+            if (!synchronized(restoresInFlight) { restoresInFlight.add(linkId) }) return@forEach
+            scope.launch {
+                try {
+                    val result = repo.setShareWith(linkId, false)
+                    runLog("walk over — sharing switched back off: $result")
+                    if (result is BuddyResult.Success) synchronized(restoresInFlight) { saveTempShares(tempShares() - linkId) }
+                } finally {
+                    synchronized(restoresInFlight) { restoresInFlight.remove(linkId) }
+                }
+            }
         }
+    }
+
+    /** Retry a walk-only share whose switch-off didn't get through, once no walk is on. */
+    private fun retryLeftoverRunShares() {
+        if (runGroup.isEmpty() && LiveActivityBus.state.value == LiveActivityState.IDLE) restoreRunShare()
     }
 
     /** Route for this run only: the person's agreement to the invite covers just this run. */
@@ -1349,6 +1426,7 @@ class BuddyLinkController(private val appContext: Context) {
         runStart = null; runNotice = null
         runRouteDeadline = 0L
         runPartners = emptyMap(); runGroup = emptyMap(); runTogetherStartedAt = 0L; runInviteSelection = null
+        joinedInviteId = null; waitingGroupBuddies = emptyMap()
         runPartnerShareSeen = emptySet()
         runPartnerTrails = emptyMap()
         seenRunSignalIds = emptySet()
@@ -1480,6 +1558,7 @@ class BuddyLinkController(private val appContext: Context) {
         private const val KEY_ENABLED = "buddy_enabled"
         private const val KEY_SHOW_PHOTO = "buddy_show_photo"
         private const val KEY_SHOW_STATS = "buddy_show_stats"
+        private const val KEY_STATS_REMOVAL_PENDING = "buddy_stats_removal_pending"
         private const val NEW_BUDDY_NAME_WAIT_MS = 3_000L
         /** When each requester last raised an alert (see BuddyTransitions.recordRequestAlert). */
         private const val KEY_REQUEST_ALERTS = "buddy_request_alerts"

@@ -362,6 +362,7 @@ class AppStrings {
     var buddyEnablePending: String = ""        // neutral toggle flash while checking permissions
     var buddyEventsChannelName: String = ""    // notification channel for social events
     var buddyNotifRequestTitle: String = ""    // "New buddy request"
+    var buddyNotifLockScreen: String = ""      // lock-screen text of a hidden buddy notification
     var buddyNotifRequestBody: String = ""     // "Someone wants to link with you"
     var buddyNotifRequestFrom: (String) -> String = { _ -> "" } // "{name} wants to buddy up"
     // ── V1.48 code-based invite flow ──────────────────────────────────────────
@@ -910,6 +911,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     buddyEnablePending = "Checking permissions…"
     buddyEventsChannelName = "Buddy Link updates"
     buddyNotifRequestTitle = "New buddy request"
+    buddyNotifLockScreen = "New Buddy Link update. Unlock to see it."
     buddyNotifRequestBody = "Someone wants to link with you on Buddy Link"
     buddyNotifRequestFrom = { name -> "$name wants to buddy up" }
     buddyYourCode = "Your Buddy code"
@@ -1478,6 +1480,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     buddyPermissionNeeded = "Ο Σύνδεσμος Φίλου χρειάζεται άδεια τοποθεσίας. Επιτρέψτε την στις Ρυθμίσεις και ενεργοποιήστε ξανά τον Σύνδεσμο Φίλου."
     buddyEventsChannelName = "Ενημερώσεις Συνδέσμου Φίλου"
     buddyNotifRequestTitle = "Νέο αίτημα φίλου"
+    buddyNotifLockScreen = "Νέα ενημέρωση Buddy Link. Ξεκλειδώστε για να τη δείτε."
     buddyNotifRequestBody = "Κάποιος θέλει να συνδεθεί μαζί σας στον Σύνδεσμο Φίλου"
     buddyNotifRequestFrom = { name -> "Ο/Η $name θέλει να γίνετε φίλοι" }
     buddyYourCode = "Ο κωδικός σας Buddy"
