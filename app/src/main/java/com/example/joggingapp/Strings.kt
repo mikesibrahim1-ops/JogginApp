@@ -1012,7 +1012,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     runTogetherMaxPicked = { n -> "Up to $n buddies in one multiwalk." }
     runTogetherAlsoInvited = { names, others ->
         val parts = names + (if (others == 1) listOf("1 other") else if (others > 1) listOf("$others others") else emptyList())
-        "Also invited: ${parts.joinToString(", ")}." + if (others > 0) " You only see people on the map who are your buddies." else ""
+        "Also invited: ${parts.joinToString(", ")}." + (if (names.isNotEmpty()) " Your buddies among them who accept also see your route live and keep a copy in their history." else "") + if (others > 0) " You only see people on the map who are your buddies." else ""
     }
     multiwalkStart = "Start a multiwalk"
     runTogetherDeclined = { name -> "$name can't join right now." }
@@ -1577,7 +1577,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     runTogetherMaxPicked = { n -> "Έως $n φίλοι σε μία πολλαπλή βόλτα." }
     runTogetherAlsoInvited = { names, others ->
         val parts = names + (if (others == 1) listOf("1 ακόμη") else if (others > 1) listOf("$others ακόμη") else emptyList())
-        "Προσκλήθηκαν επίσης: ${parts.joinToString(", ")}." + if (others > 0) " Στον χάρτη βλέπετε μόνο όσους είναι φίλοι σας." else ""
+        "Προσκλήθηκαν επίσης: ${parts.joinToString(", ")}." + (if (names.isNotEmpty()) " Όσοι φίλοι σας από αυτούς αποδεχτούν βλέπουν επίσης τη διαδρομή σας ζωντανά και κρατούν αντίγραφο στο ιστορικό τους." else "") + if (others > 0) " Στον χάρτη βλέπετε μόνο όσους είναι φίλοι σας." else ""
     }
     multiwalkStart = "Έναρξη πολλαπλής βόλτας"
     runTogetherDeclined = { name -> "Ο/Η $name δεν μπορεί να συμμετάσχει τώρα." }
