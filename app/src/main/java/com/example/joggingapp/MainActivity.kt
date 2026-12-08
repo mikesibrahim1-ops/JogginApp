@@ -2037,15 +2037,16 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
                     }
                 }
                 val bearing = bearingDeg(points[0], points[1])
+                val bubbleMap = this
                 val startM = org.osmdroid.views.overlay.Marker(this).apply {
                     position = org.osmdroid.util.GeoPoint(points.first().lat, points.first().lon)
                     setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_CENTER)
-                    icon = makeStartArrowDrawable(context, bearing); title = "Start"
+                    icon = makeStartArrowDrawable(context, bearing); title = "Start"; infoWindow = MarkerBubble(bubbleMap)
                 }
                 val endM = org.osmdroid.views.overlay.Marker(this).apply {
                     position = org.osmdroid.util.GeoPoint(points.last().lat, points.last().lon)
                     setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_CENTER)
-                    icon = makeFinishFlagDrawable(context); title = "Finish"
+                    icon = makeFinishFlagDrawable(context); title = "Finish"; infoWindow = MarkerBubble(bubbleMap)
                 }
                 overlays.addAll(lines + startM + endM)
                 post { zoomToBoundingBox(org.osmdroid.util.BoundingBox(

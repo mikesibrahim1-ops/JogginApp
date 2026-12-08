@@ -381,6 +381,7 @@ fun JogMap(
                     android.graphics.Color.parseColor("#FB8C00"))
                 title = b.view.user.displayName.ifBlank { "Buddy" }
                 snippet = buddyUpdatedLabel(loc.at)
+                infoWindow = MarkerBubble(mapView)
             })
         }
         mapView.post { mapView.invalidate() }
