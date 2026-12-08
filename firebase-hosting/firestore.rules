@@ -150,7 +150,9 @@ service cloud.firestore {
                    && request.resource.data.keys().hasOnly(['appId', 'recoveryKey'])
                    && validId(request.resource.data.appId)
                    && ((!exists(/databases/$(database)/documents/users/$(request.resource.data.appId)/private/self)
-                        && legacyUnclaimed(request.resource.data.appId))
+                        && legacyUnclaimed(request.resource.data.appId)
+                        // Audit run-4: a deleted (retired) App ID is never free to claim again.
+                        && !exists(/databases/$(database)/documents/retired/$(request.resource.data.appId)))
                        || selfDoc(request.resource.data.appId).authUid == request.auth.uid
                        || recoveryMatches(request.resource.data.appId, request.resource.data.recoveryKey));
       allow delete: if signedIn() && request.auth.uid == uid;

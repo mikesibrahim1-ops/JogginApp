@@ -550,7 +550,7 @@ fun JogApp(context: Context) {
     }
     val fgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         val ok = results[Manifest.permission.ACCESS_FINE_LOCATION] == true || results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (!ok) { pendingStart = false; return@rememberLauncherForActivityResult }
+        if (!ok) { pendingStart = false; BuddyLinkController.get(context).endWalkTogetherIfNotStarted(); return@rememberLauncherForActivityResult }
         if (pendingStart) { pendingStart = false; doStart() }
     }
     // Phone power saving can stop GPS with the screen off: warn before recording.
@@ -864,7 +864,7 @@ fun JogApp(context: Context) {
         ) {
             if (showPowerWarning) {
                 PowerSavingWarningDialog(onStartAnyway = { requestAndStart(warnPowerSaving = false) },
-                    onClose = { showPowerWarning = false })
+                    onClose = { showPowerWarning = false; buddyController.endWalkTogetherIfNotStarted() })
             }
             if (showSaverDialog) {
                 BatterySaverDialog(on = saveBattery,

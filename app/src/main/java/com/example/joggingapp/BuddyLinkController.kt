@@ -625,13 +625,7 @@ class BuddyLinkController(private val appContext: Context) {
         prevPendingCounts = BuddyTransitions.pendingSnapshot(newPending)
     }
 
-    private fun mayAlertRequest(linkId: String): Boolean {
-        val log = prefs.getStringSet(KEY_REQUEST_ALERTS, null).orEmpty()
-        val updated = BuddyTransitions.recordRequestAlert(log, linkId, System.currentTimeMillis())
-            ?: return false
-        prefs.edit().putStringSet(KEY_REQUEST_ALERTS, updated).apply()
-        return true
-    }
+    private fun mayAlertRequest(linkId: String): Boolean = mayAlertRequest(appContext, linkId)
 
     /**
      * Fire notifications when the accepted-buddy set changes (Req 7.2, 7.4):
@@ -982,10 +976,23 @@ class BuddyLinkController(private val appContext: Context) {
         }
     }
 
+    /** A walk together was agreed but tracking hasn't started here yet. */
+    val runTogetherWaitingToStart: Boolean
+        get() = runGroup.isNotEmpty() && runTogetherStartedAt == 0L &&
+            LiveActivityBus.state.value == LiveActivityState.IDLE
+
+    /** The user backed out of starting (warning closed, permission refused): end the walk together. */
+    fun endWalkTogetherIfNotStarted() {
+        if (!runTogetherWaitingToStart) return
+        runLog("start backed out — ending the walk together")
+        endRunTogether()
+    }
+
     /** Ends the walk together (activity over, or it never started). */
     fun endRunTogether() {
         if (runGroup.isEmpty() && runPartners.isEmpty()) return
         runLog("run together over")
+        runRouteDeadline = 0L
         runPartners = emptyMap(); runGroup = emptyMap(); runTogetherStartedAt = 0L
         runPartnerShareSeen = emptySet()
         runSession++
@@ -1212,6 +1219,16 @@ class BuddyLinkController(private val appContext: Context) {
             runLog("agreed — asking the app to start tracking (type=$activityType)")
             runRouteDeadline = now + 2 * BuddyConstants.RUN_INVITE_TTL_MS
             runStart = RunStart(activityType, now)
+            // SECURITY (audit run-4): if tracking never starts (power-saving warning closed,
+            // location permission refused...), the walk-only sharing must not stay on.
+            val session = runSession
+            scope.launch {
+                delay(runRouteDeadline - now)
+                if (session == runSession && runTogetherWaitingToStart) {
+                    runLog("tracking never started — ending the walk together")
+                    endRunTogether()
+                }
+            }
         } else {
             runLog("agreed — already tracking, sharing Route for this run")
             runTogetherStartedAt = now
@@ -1478,6 +1495,24 @@ class BuddyLinkController(private val appContext: Context) {
         private const val DELETE_TIMEOUT_MS = 60_000L
         // A partner fix written just before my tracking started still belongs to the run.
         private const val RUN_PARTNER_SAVE_SLACK_MS = 60_000L
+
+        /** Key used for push alerts that carry no linkId (older Cloud Function). */
+        const val PUSH_REQUEST_ALERT_KEY = "push"
+
+        /**
+         * The phone-side request alert cap, shared by the in-app path and the push path
+         * (BuddyFirebaseMessagingService), so a requester can't get past it while the app
+         * is closed. Counts [key] in jog_prefs; false once it has used up its alerts.
+         */
+        @Synchronized
+        fun mayAlertRequest(context: Context, key: String): Boolean {
+            val prefs = context.applicationContext.getSharedPreferences("jog_prefs", Context.MODE_PRIVATE)
+            val log = prefs.getStringSet(KEY_REQUEST_ALERTS, null).orEmpty()
+            val updated = BuddyTransitions.recordRequestAlert(log, key, System.currentTimeMillis())
+                ?: return false
+            prefs.edit().putStringSet(KEY_REQUEST_ALERTS, updated).apply()
+            return true
+        }
 
         @Volatile private var instance: BuddyLinkController? = null
 

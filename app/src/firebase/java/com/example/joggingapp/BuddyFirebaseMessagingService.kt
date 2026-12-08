@@ -45,7 +45,16 @@ class BuddyFirebaseMessagingService : FirebaseMessagingService() {
         // double alert. When backgrounded/killed, this is the only path and it runs.
         if (AppForeground.isForeground) return
         when (type) {
-            "request" -> BuddyNotifier.notifyRequestReceived(applicationContext)
+            // Same 2-per-24h cap as the in-app path: the requester controls reqCount and
+            // can delete and re-send, so the push path must count alerts too. A push without
+            // a linkId (older Cloud Function) counts against one shared key.
+            "request" -> {
+                val key = message.data["linkId"]?.takeIf { it.isNotBlank() }
+                    ?: BuddyLinkController.PUSH_REQUEST_ALERT_KEY
+                if (BuddyLinkController.mayAlertRequest(applicationContext, key)) {
+                    BuddyNotifier.notifyRequestReceived(applicationContext)
+                }
+            }
             "accepted" -> BuddyNotifier.notifyRequestAccepted(applicationContext, actorName)
             "unlinked" -> BuddyNotifier.notifyUnlinked(applicationContext, actorName)
             "cheer" -> BuddyNotifier.notifyCheerReceived(applicationContext, actorName)
