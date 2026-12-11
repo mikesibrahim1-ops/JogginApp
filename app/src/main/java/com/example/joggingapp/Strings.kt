@@ -159,6 +159,15 @@ class AppStrings {
     var shareApp: String = ""
     var shareAppWithFriends: String = ""
     var shareAppSubtitle: String = ""
+    // ── "Your data" privacy statement (Options pane) ──
+    var privacyTitle: String = ""
+    var privacyLead: String = ""
+    var privacyCollectsIntro: String = ""
+    /** (bold label, rest of the sentence) per bullet. */
+    var privacyPoints: List<Pair<String, String>> = emptyList()
+    var privacyNoTracking: String = ""
+    var privacyWhy: String = ""
+    var privacyDelete: String = ""
     var backupRuns: String = ""
     var backupRunsSubtitle: String = ""
     var restoreRuns: String = ""
@@ -700,6 +709,17 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     shareApp = "Share App"
     shareAppWithFriends = "Share Joggin with friends"
     shareAppSubtitle = "Send a download link via WhatsApp, SMS, etc."
+    privacyTitle = "Your data"
+    privacyLead = "Joggin does not sell your data. Not to advertisers, not to data brokers, not to anyone."
+    privacyCollectsIntro = "The app only collects what it needs to work:"
+    privacyPoints = listOf(
+        "Your location and route:" to "to measure distance, pace, height and splits, and to draw your map.",
+        "Your username, buddies and shared location:" to "only when you use buddy features, and only shared with buddies you've accepted.",
+        "Cheers, invites and alerts:" to "so they can reach your buddies' phones.",
+    )
+    privacyNoTracking = "No adverts. No tracking. No analytics. No profiling."
+    privacyWhy = "Many free apps are paid for with your personal information. Joggin is made for people who don't want that trade."
+    privacyDelete = "You can remove your account data at any time with \"Delete my Buddy Link data\"."
     backupRuns = "Backup Runs"
     backupRunsSubtitle = "Export all runs as a JSON file for recovery"
     restoreRuns = "Restore Runs"
@@ -1272,6 +1292,17 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     shareApp = "Κοινοποίηση Εφαρμογής"
     shareAppWithFriends = "Μοιραστείτε το Joggin με φίλους"
     shareAppSubtitle = "Στείλτε σύνδεσμο λήψης μέσω WhatsApp, SMS κ.λπ."
+    privacyTitle = "Τα δεδομένα σας"
+    privacyLead = "Το Joggin δεν πουλά τα δεδομένα σας. Ούτε σε διαφημιστές, ούτε σε μεσίτες δεδομένων, ούτε σε κανέναν."
+    privacyCollectsIntro = "Η εφαρμογή συλλέγει μόνο ό,τι χρειάζεται για να λειτουργήσει:"
+    privacyPoints = listOf(
+        "Την τοποθεσία και τη διαδρομή σας:" to "για τη μέτρηση απόστασης, ρυθμού, υψομέτρου και χρόνων ανά χιλιόμετρο, και για να σχεδιάσει τον χάρτη σας.",
+        "Το όνομα χρήστη, τους φίλους σας και την κοινή τοποθεσία:" to "μόνο όταν χρησιμοποιείτε τις λειτουργίες φίλων, και μόνο με φίλους που έχετε αποδεχτεί.",
+        "Ενθαρρύνσεις, προσκλήσεις και ειδοποιήσεις:" to "για να φτάνουν στα τηλέφωνα των φίλων σας.",
+    )
+    privacyNoTracking = "Χωρίς διαφημίσεις. Χωρίς παρακολούθηση. Χωρίς αναλύσεις. Χωρίς προφίλ."
+    privacyWhy = "Πολλές δωρεάν εφαρμογές πληρώνονται με τα προσωπικά σας στοιχεία. Το Joggin φτιάχτηκε για όσους δεν θέλουν αυτή την ανταλλαγή."
+    privacyDelete = "Μπορείτε να διαγράψετε τα δεδομένα του λογαριασμού σας ανά πάσα στιγμή με το «Διαγραφή των δεδομένων μου Buddy Link»."
     backupRuns = "Αντίγραφο Ασφαλείας"
     backupRunsSubtitle = "Εξαγωγή όλων των δραστηριοτήτων σε αρχείο JSON"
     restoreRuns = "Επαναφορά Δραστηριοτήτων"
