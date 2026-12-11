@@ -8,6 +8,7 @@ import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /** jog_prefs key for the Options-pane "Voice coaching" switch (default off). */
 const val PREF_VOICE_COACH = "voice_coach"
@@ -45,6 +46,9 @@ class VoiceCoach(private val context: Context, private val language: Language) {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var waiting: ((AppStrings) -> String)? = null
+    /** Cues queued but not finished yet; music focus is held while this is above zero. */
+    private val pending = AtomicInteger(0)
+    private val cueId = AtomicInteger(0)
     /** Strings actually used for cues — English if the engine lacks the app language. */
     var strings: AppStrings = stringsFor(language); private set
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -75,9 +79,9 @@ class VoiceCoach(private val context: Context, private val language: Language) {
             engine.setAudioAttributes(attrs)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) = abandonFocus()
+                override fun onDone(utteranceId: String?) = cueFinished()
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) = abandonFocus()
+                override fun onError(utteranceId: String?) = cueFinished()
             })
             ready = true
             waiting?.let { speak(it(strings)) }
@@ -96,11 +100,20 @@ class VoiceCoach(private val context: Context, private val language: Language) {
             AppLogger.log(context, LogCategory.SERVICE, "Voice coach: cue skipped (TTS not ready)")
             return
         }
-        requestFocus()
-        engine.speak(text, TextToSpeech.QUEUE_ADD, null, "cue-${System.currentTimeMillis()}")
+        // Keep the music ducked until the LAST queued cue ends: a km cue is often followed
+        // straight away by the route-compare cue, and dropping focus after the first one
+        // let the music swell back over the second.
+        if (pending.getAndIncrement() == 0) requestFocus()
+        if (engine.speak(text, TextToSpeech.QUEUE_ADD, null, "cue-${cueId.incrementAndGet()}") == TextToSpeech.ERROR)
+            cueFinished() // rejected: no callback will come, so don't leave the music ducked
+    }
+
+    private fun cueFinished() {
+        if (pending.decrementAndGet() <= 0) { pending.set(0); abandonFocus() }
     }
 
     fun shutdown() {
+        pending.set(0)
         abandonFocus()
         tts?.stop(); tts?.shutdown()
         tts = null; ready = false; waiting = null
