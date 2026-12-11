@@ -115,6 +115,25 @@ struct AppStrings {
     func restored(_ n: Int) -> String { t("Restored \(n) run(s)", "Επαναφέρθηκαν \(n) διαδρομές") }
     var restoreFailed: String { t("Failed to restore — invalid file", "Η επαναφορά απέτυχε — μη έγκυρο αρχείο") }
 
+    // Medals
+    var tabMedals: String { t("Medals", "Μετάλλια") }
+    func medalsEarned(_ n: Int, of total: Int) -> String { t("\(n) of \(total) earned", "\(n) από \(total) κερδισμένα") }
+    var newMedal: String { t("New medal!", "Νέο μετάλλιο!") }
+    func earnedOn(_ d: Date) -> String {
+        t("Earned \(d.formatted(date: .abbreviated, time: .omitted))", "Κερδήθηκε \(d.formatted(date: .abbreviated, time: .omitted))")
+    }
+    var hillsNote: String { t("Each 100 m climbed adds 1 km to the total-distance medals.", "Κάθε 100 μ ανάβασης προσθέτει 1 χλμ στα μετάλλια συνολικής απόστασης.") }
+    func category(_ c: MedalCategory) -> String {
+        switch c {
+        case .walking: t("🚶 Walking", "🚶 Περπάτημα")
+        case .running: t("🏃 Running", "🏃 Τρέξιμο")
+        case .cycling: t("🚴 Cycling", "🚴 Ποδήλατο")
+        case .climbing: t("⛰️ Climbing", "⛰️ Ανάβαση")
+        case .streaks: t("📅 Streaks", "📅 Σερί")
+        case .special: t("✨ Special", "✨ Ειδικά")
+        }
+    }
+
     // Voice coach cues (CoachCues in VoiceCoach.kt).
     func coachKmCue(km: Int, total: String, split: String) -> String {
         lang == .greek

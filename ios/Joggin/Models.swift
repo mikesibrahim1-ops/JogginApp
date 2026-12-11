@@ -41,6 +41,10 @@ struct SavedRoute: Codable, Identifiable, Equatable {
     var manual: Bool? = nil
     /// The partner's name on an activity done together (Android).
     var buddyName: String? = nil
+    /// Every type a blended Android activity counts as; nil = just activityType.
+    var activityTypes: [Int]? = nil
+    /// When the activity was first shared (ms); earns Social Butterfly.
+    var sharedAt: Int64? = nil
 
     var mode: ActivityMode { ActivityMode(rawValue: activityType) ?? .walk }
     var date: Date { Date(timeIntervalSince1970: Double(timestamp) / 1000) }

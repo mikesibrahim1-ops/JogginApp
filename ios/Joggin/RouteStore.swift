@@ -31,6 +31,12 @@ final class RouteStore: ObservableObject {
         save()
     }
 
+    func markShared(_ route: SavedRoute) {
+        guard let i = routes.firstIndex(where: { $0.id == route.id }), routes[i].sharedAt == nil else { return }
+        routes[i].sharedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        save()
+    }
+
     /// Adds the routes not already here (matched by id). Returns how many were added.
     func importRoutes(_ incoming: [SavedRoute]) -> Int {
         let have = Set(routes.map(\.id))

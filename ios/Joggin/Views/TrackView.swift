@@ -8,6 +8,7 @@ struct TrackView: View {
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var newMedals: [MedalProgress] = []
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -32,6 +33,9 @@ struct TrackView: View {
             .padding()
         }
         .onAppear { tracker.startPreview() }
+        .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
+            NewMedalsSheet(s: s, medals: newMedals).presentationDetents([.medium])
+        }
     }
 
     private var statsCard: some View {
@@ -86,7 +90,11 @@ struct TrackView: View {
 
     private var finishButton: some View {
         bigButton(s.finish, .red) {
-            if let route = tracker.finish() { store.add(route) }
+            guard let route = tracker.finish() else { return }
+            let before = Set(Medals.evaluate(store.routes).filter { $0.earned != nil }.map(\.id))
+            store.add(route)
+            let won = Medals.evaluate(store.routes).filter { $0.earned != nil && !before.contains($0.id) }
+            if !won.isEmpty { newMedals = won }
         }
     }
 

@@ -13,6 +13,7 @@ struct JogginApp: App {
             TabView {
                 TrackView(s: s).tabItem { Label(s.tabTrack, systemImage: "figure.run") }
                 HistoryView(s: s).tabItem { Label(s.tabHistory, systemImage: "clock.arrow.circlepath") }
+                MedalsView(s: s).tabItem { Label(s.tabMedals, systemImage: "medal") }
                 OptionsView(s: s).tabItem { Label(s.tabOptions, systemImage: "gearshape") }
             }
             .environmentObject(store)

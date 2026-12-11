@@ -105,6 +105,7 @@ struct RouteDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ShareLink(item: s.shareText(route))
+                .simultaneousGesture(TapGesture().onEnded { store.markShared(route) })
             Button(s.rename) { newTitle = route.title ?? ""; renaming = true }
         }
         .alert(s.rename, isPresented: $renaming) {
