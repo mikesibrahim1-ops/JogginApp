@@ -11,9 +11,18 @@ enum ExerciseType: String, Codable, CaseIterable, Identifiable {
     var activityMode: Int? { self == .WALKING ? 0 : self == .RUNNING ? 1 : nil }
     var emoji: String {
         switch self {
-        case .SITUPS: "🧎"; case .PUSHUPS: "💪"; case .SQUATS: "🏋️"; case .BICEP_CURLS: "💪"
-        case .TRICEP_DIPS: "🙆"; case .LUNGES: "🦵"; case .CRUNCHES: "🤸"; case .BURPEES: "🤾"
-        case .JUMPING_JACKS: "⭐"; case .PLANK_SECONDS: "🧘"; case .WALKING: "🚶"; case .RUNNING: "🏃"
+        case .SITUPS: return "🧎"
+        case .PUSHUPS: return "💪"
+        case .SQUATS: return "🏋️"
+        case .BICEP_CURLS: return "💪"
+        case .TRICEP_DIPS: return "🙆"
+        case .LUNGES: return "🦵"
+        case .CRUNCHES: return "🤸"
+        case .BURPEES: return "🤾"
+        case .JUMPING_JACKS: return "⭐"
+        case .PLANK_SECONDS: return "🧘"
+        case .WALKING: return "🚶"
+        case .RUNNING: return "🏃"
         }
     }
 }
@@ -81,15 +90,18 @@ enum Targets {
         let nowMs = ms(now)
         return targets.map { t in
             let start = max(ms(periodStart(t.period, now: now, calendar: cal)), t.createdAt)
-            let current: Float
+            var current: Float = 0
             if let mode = t.type.activityMode {
-                current = Float(routes
-                    .filter { $0.manual != true && ($0.timestamp >= start && $0.timestamp <= nowMs)
-                        && ($0.activityTypes ?? [$0.activityType]).contains(mode) }
-                    .reduce(0) { $0 + $1.distanceKm })
+                var km: Double = 0
+                for r in routes where r.manual != true && r.timestamp >= start && r.timestamp <= nowMs {
+                    let types: [Int] = r.activityTypes ?? [r.activityType]
+                    if types.contains(mode) { km += r.distanceKm }
+                }
+                current = Float(km)
             } else {
-                current = Float(repLog.filter { $0.type == t.type && $0.timestamp >= start && $0.timestamp <= nowMs }
-                    .reduce(0) { $0 + $1.count })
+                var reps: Int = 0
+                for e in repLog where e.type == t.type && e.timestamp >= start && e.timestamp <= nowMs { reps += e.count }
+                current = Float(reps)
             }
             return TargetProgress(target: t, current: max(current, 0))
         }
