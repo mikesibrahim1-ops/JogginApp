@@ -62,7 +62,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2630,6 +2633,30 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             )
         }
         } // end Share App + Backup/Restore
+
+        // ── Your data (privacy statement, read-only) ──────────────────────────
+        CollapsibleSection(title = S.privacyTitle, leadingEmoji = "🔒") {
+            val body = c.onSecondary.copy(alpha = 0.9f)
+            Text(S.privacyLead, fontSize = 13.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Text(S.privacyCollectsIntro, fontSize = 12.sp, color = body)
+            S.privacyPoints.forEach { (label, rest) ->
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    Text("•", fontSize = 12.sp, color = body, modifier = Modifier.padding(end = 6.dp))
+                    Text(buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(label) }
+                        append(" "); append(rest)
+                    }, fontSize = 12.sp, color = body)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(S.privacyNoTracking, fontSize = 12.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Text(S.privacyWhy, fontSize = 12.sp, color = body)
+            Spacer(Modifier.height(10.dp))
+            Text(S.privacyDelete, fontSize = 12.sp, color = body)
+        }
 
         // Language picker dialog — opened by the 🌐 icon on the version-number row
         // (the standalone Language section was collapsed into that icon). Uses the pane's
