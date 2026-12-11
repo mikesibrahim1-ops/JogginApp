@@ -28,8 +28,8 @@ jobs:
       - name: Build and test
         timeout-minutes: 20
         run: |
-          # -quiet keeps the live log short; a hung test is stopped after 60 s.
-          xcodebuild test -quiet -project Joggin.xcodeproj -scheme Joggin \
+          # A hung test is stopped after 60 s.
+          xcodebuild test -project Joggin.xcodeproj -scheme Joggin \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
