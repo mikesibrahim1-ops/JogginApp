@@ -72,6 +72,49 @@ struct AppStrings {
           "Πολλές δωρεάν εφαρμογές πληρώνονται με τα προσωπικά σας στοιχεία. Το Joggin φτιάχτηκε για όσους δεν θέλουν αυτή την ανταλλαγή.")
     }
 
+    // Records and trends
+    var statsTitle: String { t("Records & Trends", "Ρεκόρ & Τάσεις") }
+    var records: String { t("Records", "Ρεκόρ") }
+    var trends: String { t("Trends", "Τάσεις") }
+    var fastest1k: String { t("Fastest 1 km", "Ταχύτερο 1 χλμ") }
+    var fastest5k: String { t("Fastest 5 km", "Ταχύτερα 5 χλμ") }
+    var longestDistance: String { t("Longest distance", "Μεγαλύτερη απόσταση") }
+    var longestTime: String { t("Longest time", "Μεγαλύτερη διάρκεια") }
+    var biggestClimb: String { t("Biggest climb", "Μεγαλύτερη ανάβαση") }
+    var noRecordYet: String { t("Not yet", "Όχι ακόμα") }
+    var thisWeek: String { t("This week", "Αυτή την εβδομάδα") }
+    var thisMonth: String { t("This month", "Αυτόν τον μήνα") }
+    var currentStreak: String { t("Current streak", "Τρέχον σερί") }
+    var longestStreak: String { t("Longest streak", "Μεγαλύτερο σερί") }
+    var last8Weeks: String { t("Last 8 weeks", "Τελευταίες 8 εβδομάδες") }
+    func days(_ n: Int) -> String { lang == .greek ? (n == 1 ? "1 μέρα" : "\(n) μέρες") : (n == 1 ? "1 day" : "\(n) days") }
+    var height: String { t("Height", "Υψόμετρο") }
+    var done: String { t("Done", "Τέλος") }
+
+    // Activity detail
+    var rename: String { t("Rename", "Μετονομασία") }
+    var cancel: String { t("Cancel", "Άκυρο") }
+    var save: String { t("Save", "Αποθήκευση") }
+    var share: String { t("Share", "Κοινοποίηση") }
+    var with: String { t("With", "Με") }
+    func shareText(_ r: SavedRoute) -> String {
+        let km = String(format: "%.2f", r.distanceKm)
+        let pace = RunMath.pace(km: r.distanceKm, sec: r.durationSec)
+        return t("\(r.mode.emoji) \(km) km in \(RunMath.clock(r.durationSec)) (\(pace) /km) on Joggin",
+                 "\(r.mode.emoji) \(km) χλμ σε \(RunMath.clock(r.durationSec)) (\(pace) /χλμ) στο Joggin")
+    }
+
+    // Backup (same file format as Android, so runs can move between phones)
+    var backup: String { t("Backup", "Αντίγραφο ασφαλείας") }
+    var backupRuns: String { t("Backup Runs", "Αντίγραφο διαδρομών") }
+    var restoreRuns: String { t("Restore Runs", "Επαναφορά διαδρομών") }
+    var backupExplain: String {
+        t("Saves every activity as a JSON file. Backups from the Android Joggin can be restored here too.",
+          "Αποθηκεύει κάθε δραστηριότητα σε αρχείο JSON. Μπορείς να επαναφέρεις εδώ και αντίγραφα από το Joggin για Android.")
+    }
+    func restored(_ n: Int) -> String { t("Restored \(n) run(s)", "Επαναφέρθηκαν \(n) διαδρομές") }
+    var restoreFailed: String { t("Failed to restore — invalid file", "Η επαναφορά απέτυχε — μη έγκυρο αρχείο") }
+
     // Voice coach cues (CoachCues in VoiceCoach.kt).
     func coachKmCue(km: Int, total: String, split: String) -> String {
         lang == .greek

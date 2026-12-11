@@ -1,9 +1,11 @@
+import Charts
 import MapKit
 import SwiftUI
 
 struct HistoryView: View {
     let s: AppStrings
     @EnvironmentObject private var store: RouteStore
+    @State private var showStats = false
 
     var body: some View {
         NavigationStack {
@@ -22,6 +24,11 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle(s.tabHistory)
+            .toolbar {
+                Button { showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
+                    .accessibilityLabel(s.statsTitle)
+            }
+            .sheet(isPresented: $showStats) { StatsView(s: s) }
             .navigationDestination(for: String.self) { id in
                 if let r = store.routes.first(where: { $0.id == id }) { RouteDetailView(s: s, route: r) }
             }
@@ -47,9 +54,13 @@ struct HistoryView: View {
 struct RouteDetailView: View {
     let s: AppStrings
     let route: SavedRoute
+    @EnvironmentObject private var store: RouteStore
+    @State private var renaming = false
+    @State private var newTitle = ""
 
     var body: some View {
         let km = route.distanceKm, sec = route.durationSec
+        let profile = RunStats.heightProfile(route.points)
         List {
             Section {
                 Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
@@ -67,6 +78,19 @@ struct RouteDetailView: View {
                 LabeledContent(s.pace, value: RunMath.pace(km: km, sec: sec))
                 if let gain = route.elevGain { LabeledContent(s.climb, value: String(format: "%.0f m", gain)) }
                 LabeledContent(s.calories, value: String(format: "%.0f kcal", route.calories))
+                if let buddy = route.buddyName, !buddy.isEmpty { LabeledContent(s.with, value: buddy) }
+            }
+            if !profile.isEmpty {
+                Section(s.height) {
+                    let low = profile.map(\.alt).min()!, high = profile.map(\.alt).max()!
+                    Chart(Array(profile.enumerated()), id: \.offset) { _, p in
+                        AreaMark(x: .value("km", p.km), yStart: .value("m", low - 2), yEnd: .value("m", p.alt))
+                            .foregroundStyle(.green.opacity(0.25))
+                        LineMark(x: .value("km", p.km), y: .value("m", p.alt)).foregroundStyle(.green)
+                    }
+                    .chartYScale(domain: (low - 2)...(max(high, low + 10) + 2))
+                    .frame(height: 150)
+                }
             }
             let splits = RunMath.kmSplitsSec(route.points)
             if !splits.isEmpty {
@@ -79,5 +103,14 @@ struct RouteDetailView: View {
         }
         .navigationTitle(route.title ?? s.modeLabel(route.mode))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ShareLink(item: s.shareText(route))
+            Button(s.rename) { newTitle = route.title ?? ""; renaming = true }
+        }
+        .alert(s.rename, isPresented: $renaming) {
+            TextField(s.modeLabel(route.mode), text: $newTitle)
+            Button(s.cancel, role: .cancel) {}
+            Button(s.save) { store.rename(route, to: newTitle) }
+        }
     }
 }

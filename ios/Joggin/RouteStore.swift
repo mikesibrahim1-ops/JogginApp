@@ -24,6 +24,22 @@ final class RouteStore: ObservableObject {
         save()
     }
 
+    func rename(_ route: SavedRoute, to title: String) {
+        guard let i = routes.firstIndex(where: { $0.id == route.id }) else { return }
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        routes[i].title = t.isEmpty ? nil : String(t.prefix(60))
+        save()
+    }
+
+    /// Adds the routes not already here (matched by id). Returns how many were added.
+    func importRoutes(_ incoming: [SavedRoute]) -> Int {
+        let have = Set(routes.map(\.id))
+        let new = incoming.filter { !have.contains($0.id) && $0.points.count >= 2 }
+        routes = (routes + new).sorted { $0.timestamp > $1.timestamp }
+        save()
+        return new.count
+    }
+
     private func save() {
         guard let data = try? JSONEncoder().encode(routes) else { return }
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

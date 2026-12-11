@@ -37,6 +37,10 @@ struct SavedRoute: Codable, Identifiable, Equatable {
     var title: String? = nil
     var elevGain: Float? = nil
     var elevLoss: Float? = nil
+    /// Set by Android on hand-drawn routes; they don't count for records.
+    var manual: Bool? = nil
+    /// The partner's name on an activity done together (Android).
+    var buddyName: String? = nil
 
     var mode: ActivityMode { ActivityMode(rawValue: activityType) ?? .walk }
     var date: Date { Date(timeIntervalSince1970: Double(timestamp) / 1000) }
