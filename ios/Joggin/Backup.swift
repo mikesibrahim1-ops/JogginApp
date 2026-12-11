@@ -1,25 +1,28 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Backup files in the Android app's format (BackupData in RouteStorage.kt), so runs can move
-/// between an Android phone and an iPhone. Only routes are read and written here; a Buddy Link
-/// identity in an Android backup is ignored.
+/// Backup files in the Android app's v3 format (BackupData in RouteStorage.kt), so runs and
+/// exercise targets can move between an Android phone and an iPhone. A Buddy Link identity
+/// in an Android backup is ignored.
 enum Backup {
-    private struct Envelope: Codable {
-        var version: Int
-        var routes: [SavedRoute]?
+    struct Contents: Codable, Equatable {
+        var version: Int = 3
+        var routes: [SavedRoute]? = []
+        var exerciseTargets: [ExerciseTarget]? = []
+        var repLog: [RepLogEntry]? = []
+        var completedTargets: [CompletedTarget]? = []
     }
 
-    static func export(_ routes: [SavedRoute]) throws -> Data {
-        try JSONEncoder().encode(Envelope(version: 3, routes: routes))
+    static func export(routes: [SavedRoute], targets: [ExerciseTarget], repLog: [RepLogEntry],
+                       completed: [CompletedTarget]) throws -> Data {
+        try JSONEncoder().encode(Contents(routes: routes, exerciseTargets: targets, repLog: repLog, completedTargets: completed))
     }
 
-    /// Accepts the v2/v3 envelope or a v1 bare array. Nil when the file is neither.
-    static func parse(_ data: Data) -> [SavedRoute]? {
+    /// Accepts the v2/v3 envelope or a v1 bare array of routes. Nil when the file is neither.
+    static func parse(_ data: Data) -> Contents? {
         let d = JSONDecoder()
-        if let routes = try? d.decode([SavedRoute].self, from: data) { return routes }
-        if let env = try? d.decode(Envelope.self, from: data) { return env.routes ?? [] }
-        return nil
+        if let routes = try? d.decode([SavedRoute].self, from: data) { return Contents(version: 1, routes: routes) }
+        return try? d.decode(Contents.self, from: data)
     }
 }
 

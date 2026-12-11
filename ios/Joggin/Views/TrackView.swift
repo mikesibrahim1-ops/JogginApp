@@ -5,6 +5,7 @@ struct TrackView: View {
     let s: AppStrings
     @EnvironmentObject private var tracker: RunTracker
     @EnvironmentObject private var store: RouteStore
+    @EnvironmentObject private var targets: TargetStore
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
@@ -93,6 +94,7 @@ struct TrackView: View {
             guard let route = tracker.finish() else { return }
             let before = Set(Medals.evaluate(store.routes).filter { $0.earned != nil }.map(\.id))
             store.add(route)
+            targets.recordCompletions(routes: store.routes)
             let won = Medals.evaluate(store.routes).filter { $0.earned != nil && !before.contains($0.id) }
             if !won.isEmpty { newMedals = won }
         }

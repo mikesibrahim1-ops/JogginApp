@@ -7,6 +7,7 @@ struct OptionsView: View {
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @AppStorage("appearance") private var appearance = 0
     @EnvironmentObject private var store: RouteStore
+    @EnvironmentObject private var targets: TargetStore
     @State private var exporting = false
     @State private var importing = false
     @State private var exportDoc: BackupDocument?
@@ -24,6 +25,17 @@ struct OptionsView: View {
                 } footer: { Text(s.voiceCoachExplain) }
 
                 Section {
+                    NavigationLink {
+                        TargetsView(s: s)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("🎯 \(s.exerciseTargets)")
+                            Text(s.exerciseTargetsSubtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Section {
                     Picker(s.appearance, selection: $appearance) {
                         Text(s.system).tag(0); Text(s.light).tag(1); Text(s.dark).tag(2)
                     }
@@ -31,12 +43,13 @@ struct OptionsView: View {
 
                 Section {
                     Button("💾 \(s.backupRuns)") {
-                        if let data = try? Backup.export(store.routes) {
+                        if let data = try? Backup.export(routes: store.routes, targets: targets.targets,
+                                                         repLog: targets.repLog, completed: targets.completed) {
                             exportDoc = BackupDocument(data: data)
                             exporting = true
                         }
                     }
-                    .disabled(store.routes.isEmpty)
+                    .disabled(store.routes.isEmpty && targets.targets.isEmpty)
                     Button("📂 \(s.restoreRuns)") { importing = true }
                     if let restoreMessage { Text(restoreMessage).font(.footnote).foregroundStyle(.secondary) }
                 } header: { Text(s.backup) } footer: { Text(s.backupExplain) }
@@ -56,8 +69,11 @@ struct OptionsView: View {
                 guard case let .success(url) = result else { return }
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
-                if let data = try? Data(contentsOf: url), let routes = Backup.parse(data) {
-                    restoreMessage = s.restored(store.importRoutes(routes))
+                if let data = try? Data(contentsOf: url), let b = Backup.parse(data) {
+                    let runs = store.importRoutes(b.routes ?? [])
+                    let ex = targets.importData(targets: b.exerciseTargets ?? [], repLog: b.repLog ?? [],
+                                                completed: b.completedTargets ?? [])
+                    restoreMessage = ex > 0 ? s.restoredWithExercise(runs, ex) : s.restored(runs)
                 } else {
                     restoreMessage = s.restoreFailed
                 }

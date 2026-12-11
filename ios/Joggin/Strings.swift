@@ -115,6 +115,65 @@ struct AppStrings {
     func restored(_ n: Int) -> String { t("Restored \(n) run(s)", "Επαναφέρθηκαν \(n) διαδρομές") }
     var restoreFailed: String { t("Failed to restore — invalid file", "Η επαναφορά απέτυχε — μη έγκυρο αρχείο") }
 
+    // Exercise targets (Android wording)
+    var exerciseTargets: String { t("Exercise Targets", "Στόχοι Άσκησης") }
+    var exerciseTargetsSubtitle: String { t("Set at-home goals and track your progress", "Ορίστε στόχους στο σπίτι και παρακολουθήστε την πρόοδό σας") }
+    var exerciseTargetsEmpty: String {
+        t("No targets yet. Add one to start tracking your at-home exercises and distance goals.",
+          "Δεν υπάρχουν στόχοι ακόμη. Προσθέστε έναν για να παρακολουθείτε τις ασκήσεις σας και τους στόχους απόστασης.")
+    }
+    func exType(_ e: ExerciseType) -> String {
+        switch e {
+        case .SITUPS: t("Sit-ups", "Κοιλιακοί")
+        case .PUSHUPS: t("Push-ups", "Κάμψεις")
+        case .SQUATS: t("Squats", "Καθίσματα")
+        case .BICEP_CURLS: t("Bicep curls", "Κάμψεις δικεφάλων")
+        case .TRICEP_DIPS: t("Tricep dips", "Βυθίσεις τρικεφάλων")
+        case .LUNGES: t("Lunges", "Προβολές")
+        case .CRUNCHES: t("Crunches", "Αναδιπλώσεις")
+        case .BURPEES: "Burpees"
+        case .JUMPING_JACKS: t("Jumping jacks", "Αναπηδήσεις")
+        case .PLANK_SECONDS: t("Plank (seconds)", "Σανίδα (δευτερόλεπτα)")
+        case .WALKING: t("Walking", "Περπάτημα")
+        case .RUNNING: t("Running", "Τρέξιμο")
+        }
+    }
+    func exPeriod(_ p: TargetPeriod) -> String {
+        switch p {
+        case .DAILY: t("Daily", "Ημερήσιο")
+        case .WEEKLY: t("Weekly", "Εβδομαδιαίο")
+        case .MONTHLY: t("Monthly", "Μηνιαίο")
+        }
+    }
+    var exAddTarget: String { t("Add target", "Προσθήκη στόχου") }
+    var exNewTarget: String { t("New target", "Νέος στόχος") }
+    var exExerciseLabel: String { t("Exercise", "Άσκηση") }
+    var exPeriodLabel: String { t("Period", "Περίοδος") }
+    var exAmountReps: String { t("Target reps", "Στόχος επαναλήψεων") }
+    var exAmountKm: String { t("Target distance (km)", "Στόχος απόστασης (χλμ)") }
+    var exLog: String { t("Log", "Καταγραφή") }
+    var exDeduct: String { t("Deduct", "Αφαίρεση") }
+    func exLogTitle(_ ex: String) -> String { t("Log \(ex)", "Καταγραφή: \(ex)") }
+    func exProgressReps(_ cur: Int, _ goal: Int) -> String { t("\(cur) / \(goal) reps", "\(cur) / \(goal) επαν.") }
+    func exProgressKm(_ cur: Float, _ goal: Float) -> String {
+        t(String(format: "%.2f / %g km", cur, goal), String(format: "%.2f / %g χλμ", cur, goal))
+    }
+    var exDone: String { t("Goal met! 🎉", "Ο στόχος επιτεύχθηκε! 🎉") }
+    var exAutoTracked: String { t("Auto-tracked from your runs", "Αυτόματη παρακολούθηση από τις δραστηριότητές σας") }
+    var exCongratsTitle: String { t("🎉 Target smashed!", "🎉 Ο στόχος κατακτήθηκε!") }
+    func exCongratsBody(_ ex: String) -> String { t("You completed your \(ex) target. Nice work!", "Ολοκλήρωσες τον στόχο σου: \(ex). Μπράβο!") }
+    var exPersonalTargets: String { t("Personal Targets", "Προσωπικοί Στόχοι") }
+    var exPersonalTargetsEmpty: String {
+        t("No completed targets yet. Hit a target and it'll be recorded here with the date.",
+          "Δεν υπάρχουν ολοκληρωμένοι στόχοι ακόμη. Πέτυχε έναν στόχο και θα καταγραφεί εδώ με την ημερομηνία.")
+    }
+    func exAchievedOn(_ d: Date) -> String {
+        t("Achieved \(d.formatted(date: .abbreviated, time: .omitted))", "Επιτεύχθηκε \(d.formatted(date: .abbreviated, time: .omitted))")
+    }
+    func restoredWithExercise(_ runs: Int, _ ex: Int) -> String {
+        t("Restored \(runs) run(s) + \(ex) exercise item(s)", "Επαναφέρθηκαν \(runs) διαδρομές + \(ex) στοιχεία άσκησης")
+    }
+
     // Medals
     var tabMedals: String { t("Medals", "Μετάλλια") }
     func medalsEarned(_ n: Int, of total: Int) -> String { t("\(n) of \(total) earned", "\(n) από \(total) κερδισμένα") }

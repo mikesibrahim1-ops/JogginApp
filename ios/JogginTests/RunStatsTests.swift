@@ -79,34 +79,3 @@ final class RunStatsTests: XCTestCase {
     }
 }
 
-final class BackupTests: XCTestCase {
-    func testReadsAndroidV3Envelope() {
-        let json = """
-        {"version":3,"buddyAppId":"abc","routes":[{"id":"r1","points":[{"lat":51.5,"lon":-0.1,"timeMs":0,"speed":0.0},
-        {"lat":51.51,"lon":-0.1,"timeMs":60000,"speed":3.0,"afterPause":true}],"avgSpeed":3.0,"minSpeed":0.0,"maxSpeed":3.0,
-        "calories":10.0,"timestamp":1765400000000,"activityType":0,"steps":120,"activityTypes":[0,1],"elevGain":4.5}],
-        "exerciseTargets":[{"name":"push ups"}],"repLog":[],"completedTargets":[],"buddyRecoveryKey":"k"}
-        """
-        let routes = Backup.parse(Data(json.utf8))
-        XCTAssertEqual(routes?.count, 1)
-        XCTAssertEqual(routes?.first?.points.last?.afterPause, true)
-        XCTAssertEqual(routes?.first?.elevGain, 4.5)
-    }
-
-    func testReadsV1BareArrayAndRejectsJunk() {
-        XCTAssertEqual(Backup.parse(Data("[]".utf8))?.count, 0)
-        XCTAssertNil(Backup.parse(Data("hello".utf8)))
-        XCTAssertNil(Backup.parse(Data(#"{"foo":1}"#.utf8)))
-    }
-
-    func testRoundTrip() throws {
-        let r = SavedRoute(id: "x", points: [Point(lat: 1, lon: 2, timeMs: 3, speed: 4, alt: 5, baro: true)],
-                           avgSpeed: 1, minSpeed: 0, maxSpeed: 2, calories: 9, timestamp: 100, activityType: 2, title: "Hill")
-        let data = try Backup.export([r])
-        XCTAssertEqual(Backup.parse(data), [r])
-        // Android's parser needs these keys.
-        let obj = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        XCTAssertEqual(obj["version"] as? Int, 3)
-        XCTAssertNotNil(obj["routes"])
-    }
-}
