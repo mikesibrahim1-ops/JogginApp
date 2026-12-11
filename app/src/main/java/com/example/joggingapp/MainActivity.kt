@@ -2428,12 +2428,13 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             AppLogger.log(context, LogCategory.ERROR, "Restore failed: ${e.message}")
         }
     }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
     // heightIn(min = maxHeight) forces the scrolling Column to be at least as tall as the
     // pane viewport, so the single weighted Spacer below has bounded space to expand and can
-    // push the App-Theme-through-version block to the bottom; when content is taller than the
+    // push the App-Theme-through-About-me block down; when content is taller than the
     // viewport the Column grows past it and the whole pane scrolls as one unit.
-    Column(modifier = Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight).verticalScroll(rememberScrollState()).padding(24.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight).verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(S.options, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.onSecondary)
             // ✕ button: close pane AND clear any stale restore message
@@ -2722,122 +2723,6 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
             Text(S.privacyDelete, fontSize = 12.sp, color = body)
         }
 
-        // ── Version + language + manual update check (pinned at bottom, always ─
-        // visible, no longer a collapsible "App" section). The 🌐 icon opens the
-        // language picker; the 🔄 row runs a manual (non-throttled) update check.
-        run {
-            Spacer(Modifier.height(20.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp))
-            val updateScope = rememberCoroutineScope()
-            // null = idle, true = checking, false = done. Result text held separately.
-            var checking by remember { mutableStateOf(false) }
-            var resultText by remember { mutableStateOf<String?>(null) }
-            var availableVersion by remember { mutableStateOf<String?>(null) }
-
-            // Single bottom row: version number (white + bold, also the SECRET triple-tap
-            // debug-console target) pinned left, the 🔄 manual-update icon CENTRED, and the
-            // 🌐 language icon pinned right. Equal-weight spacers on each side of 🔄 keep it
-            // centred between the version and the language icon. c.onSecondary is
-            // Color.White on every theme (see JogginTheme), the near-white token for the label.
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    S.appVersionLabel(BuildConfig.VERSION_NAME),
-                    fontSize = 13.sp,
-                    color = c.onSecondary, // = Color.White across themes
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable {
-                        val now = System.currentTimeMillis()
-                        versionTapCount = if (now - lastVersionTapMs <= 1500L) versionTapCount + 1 else 1
-                        lastVersionTapMs = now
-                        if (versionTapCount >= 3) {
-                            versionTapCount = 0
-                            showDebugConsole = !showDebugConsole
-                            AppLogger.log(context, LogCategory.UI,
-                                "Debug console ${if (showDebugConsole) "revealed" else "hidden"} via version triple-tap")
-                        }
-                    }
-                )
-                Spacer(Modifier.weight(1f))
-                // 🔄 icon + label — runs the manual (non-throttled) update check. Centred by
-                // the equal-weight spacers either side; min 48dp gives a ≥48dp touch target.
-                // NOTE: no `color`/tint on the glyphs — a solid tint flattens a colour-emoji
-                // to a blank box on this device's font (other emoji here also set no colour).
-                // Sideload build only: the Play build updates through Play, so no 🔄 here.
-                if (BuildConfig.SELF_UPDATE) Column(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = !checking) {
-                            checking = true
-                            resultText = null
-                            availableVersion = null
-                            updateScope.launch {
-                                // Manual check is NON-throttled (persistTimestamp = false).
-                                val res = UpdateChecker.checkLatest(context, BuildConfig.VERSION_NAME, persistTimestamp = false)
-                                checking = false
-                                when {
-                                    res.failed -> resultText = S.updateCheckFailed
-                                    res.updateAvailable && res.latestVersion != null -> {
-                                        availableVersion = res.latestVersion
-                                        resultText = S.updateVersionAvailable(res.latestVersion)
-                                    }
-                                    else -> resultText = S.upToDate
-                                }
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text("🔄", fontSize = 20.sp)
-                    // Short label (full "Check for updates" overflowed the row in Greek);
-                    // single line with ellipsis as a guard for any future longer language.
-                    Text(if (checking) S.checkingIconLabel else S.updateIconLabel,
-                        fontSize = 10.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.weight(1f))
-                // 🌐 icon + label — opens the language picker (replaces the old Language section).
-                Column(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { showLanguagePicker = true }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text("🌐", fontSize = 20.sp)
-                    Text(S.language, fontSize = 10.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            // The result text is TEMPORARY: it expands below the row on a check and
-            // auto-dismisses after ~4s. When an update is actually available we keep it
-            // (and its tappable Update action) visible rather than hiding an actionable
-            // prompt — only the transient "up to date"/"failed" message auto-clears.
-            if (resultText != null && availableVersion == null) {
-                LaunchedEffect(resultText) {
-                    delay(4000L)
-                    resultText = null
-                }
-            }
-            resultText?.let { msg ->
-                Spacer(Modifier.height(10.dp))
-                Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
-                // Offer the Update action inline when a newer version was found.
-                if (availableVersion != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(c.primary)
-                        .clickable { UpdateChecker.openUpdate(context) }
-                        .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text(S.updateAction, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
-                    }
-                }
-            }
-        }
-
         CollapsibleSection(title = S.aboutMeTitle, leadingEmoji = "👋") {
             Text(S.aboutMeBody, fontSize = 13.sp, lineHeight = 19.sp, color = c.onSecondary)
         }
@@ -3020,7 +2905,124 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
         }
         } // end if (showDebugConsole)
     }
-    } // end BoxWithConstraints
+    } // end BoxWithConstraints (scrolling area)
+
+    // ── Version + language + manual update check: a FIXED footer under the scrolling
+    // area, so it is always visible at the very bottom of the pane. The 🌐 icon opens the
+    // language picker; the 🔄 icon runs a manual (non-throttled) update check.
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
+            Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(8.dp))
+            val updateScope = rememberCoroutineScope()
+            // null = idle, true = checking, false = done. Result text held separately.
+            var checking by remember { mutableStateOf(false) }
+            var resultText by remember { mutableStateOf<String?>(null) }
+            var availableVersion by remember { mutableStateOf<String?>(null) }
+
+            // Single bottom row: version number (white + bold, also the SECRET triple-tap
+            // debug-console target) pinned left, the 🔄 manual-update icon CENTRED, and the
+            // 🌐 language icon pinned right. Equal-weight spacers on each side of 🔄 keep it
+            // centred between the version and the language icon. c.onSecondary is
+            // Color.White on every theme (see JogginTheme), the near-white token for the label.
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    S.appVersionLabel(BuildConfig.VERSION_NAME),
+                    fontSize = 13.sp,
+                    color = c.onSecondary, // = Color.White across themes
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        val now = System.currentTimeMillis()
+                        versionTapCount = if (now - lastVersionTapMs <= 1500L) versionTapCount + 1 else 1
+                        lastVersionTapMs = now
+                        if (versionTapCount >= 3) {
+                            versionTapCount = 0
+                            showDebugConsole = !showDebugConsole
+                            AppLogger.log(context, LogCategory.UI,
+                                "Debug console ${if (showDebugConsole) "revealed" else "hidden"} via version triple-tap")
+                        }
+                    }
+                )
+                Spacer(Modifier.weight(1f))
+                // 🔄 icon + label — runs the manual (non-throttled) update check. Centred by
+                // the equal-weight spacers either side; min 48dp gives a ≥48dp touch target.
+                // NOTE: no `color`/tint on the glyphs — a solid tint flattens a colour-emoji
+                // to a blank box on this device's font (other emoji here also set no colour).
+                // Sideload build only: the Play build updates through Play, so no 🔄 here.
+                if (BuildConfig.SELF_UPDATE) Column(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = !checking) {
+                            checking = true
+                            resultText = null
+                            availableVersion = null
+                            updateScope.launch {
+                                // Manual check is NON-throttled (persistTimestamp = false).
+                                val res = UpdateChecker.checkLatest(context, BuildConfig.VERSION_NAME, persistTimestamp = false)
+                                checking = false
+                                when {
+                                    res.failed -> resultText = S.updateCheckFailed
+                                    res.updateAvailable && res.latestVersion != null -> {
+                                        availableVersion = res.latestVersion
+                                        resultText = S.updateVersionAvailable(res.latestVersion)
+                                    }
+                                    else -> resultText = S.upToDate
+                                }
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("🔄", fontSize = 20.sp)
+                    // Short label (full "Check for updates" overflowed the row in Greek);
+                    // single line with ellipsis as a guard for any future longer language.
+                    Text(if (checking) S.checkingIconLabel else S.updateIconLabel,
+                        fontSize = 10.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.weight(1f))
+                // 🌐 icon + label — opens the language picker (replaces the old Language section).
+                Column(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showLanguagePicker = true }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("🌐", fontSize = 20.sp)
+                    Text(S.language, fontSize = 10.sp, color = c.onSecondary, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            // The result text is TEMPORARY: it expands below the row on a check and
+            // auto-dismisses after ~4s. When an update is actually available we keep it
+            // (and its tappable Update action) visible rather than hiding an actionable
+            // prompt — only the transient "up to date"/"failed" message auto-clears.
+            if (resultText != null && availableVersion == null) {
+                LaunchedEffect(resultText) {
+                    delay(4000L)
+                    resultText = null
+                }
+            }
+            resultText?.let { msg ->
+                Spacer(Modifier.height(10.dp))
+                Text(msg, fontSize = 12.sp, color = c.onSecondary.copy(alpha = 0.85f))
+                // Offer the Update action inline when a newer version was found.
+                if (availableVersion != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(c.primary)
+                        .clickable { UpdateChecker.openUpdate(context) }
+                        .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Text(S.updateAction, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
+                    }
+                }
+            }
+        }
+    } // end pane Column
 }
 
 @Composable fun StatItem(value: String, label: String) { val c = JogginTheme.colors; Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.onBackground); Text(label, fontSize = 11.sp, color = c.textSecondary, textAlign = TextAlign.Center) } }
