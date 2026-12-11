@@ -26,8 +26,21 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: Build and test
+        timeout-minutes: 20
         run: |
-          xcodebuild test -project Joggin.xcodeproj -scheme Joggin \
+          # -quiet keeps the live log short; a hung test is stopped after 60 s.
+          xcodebuild test -quiet -project Joggin.xcodeproj -scheme Joggin \
             -destination "id=${{ steps.sim.outputs.udid }}" \
-            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning: .*Joggin|Test Case|Executed|BUILD|TEST" || true
-          test "${PIPESTATUS[0]}" -eq 0
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          echo "---- summary ----"
+          grep -E "error:|Test Case .*failed|Executed|TEST (SUCCEEDED|FAILED)" build.log | tail -n 40 || true
+          exit $code
+      - name: Keep the full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios/build.log
+          retention-days: 7
