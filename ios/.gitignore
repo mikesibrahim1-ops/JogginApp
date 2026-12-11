@@ -1,0 +1,5 @@
+Joggin.xcodeproj/
+build/
+DerivedData/
+*.xcuserstate
+

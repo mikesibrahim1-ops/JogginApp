@@ -1,0 +1,42 @@
+# XcodeGen spec: `xcodegen generate` (in this folder) writes Joggin.xcodeproj.
+# The .xcodeproj is not committed; this file is the source of truth.
+name: Joggin
+options:
+  bundleIdPrefix: uk.mariasmarket
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: ""
+targets:
+  Joggin:
+    type: application
+    platform: iOS
+    sources: [Joggin]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.mariasmarket.joggin
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Joggin/Info.plist
+        CODE_SIGN_STYLE: Automatic
+  JogginTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [JogginTests]
+    dependencies:
+      - target: Joggin
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Joggin:
+    build:
+      targets:
+        Joggin: all
+        JogginTests: [test]
+    test:
+      targets: [JogginTests]

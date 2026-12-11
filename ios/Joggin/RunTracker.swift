@@ -1,0 +1,163 @@
+import CoreLocation
+import CoreMotion
+import Foundation
+
+/// Records one activity: GPS through PointFilter, barometer heights, moving time,
+/// and the voice coach's kilometre cues. Keeps going with the screen off.
+@MainActor
+final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
+    enum State { case idle, running, paused }
+
+    @Published private(set) var state: State = .idle
+    @Published private(set) var points: [Point] = []
+    @Published private(set) var distanceM = 0.0
+    @Published private(set) var elapsedSec: Int64 = 0
+    @Published private(set) var climbM: Float = 0
+    @Published private(set) var authorization: CLAuthorizationStatus = .notDetermined
+    @Published private(set) var lastLocation: CLLocation?
+    @Published var mode: ActivityMode = .walk
+
+    var voiceOn = false
+    var language: AppLanguage = .english
+
+    private let manager = CLLocationManager()
+    private let altimeter = CMAltimeter()
+    private let coach = VoiceCoach()
+    private var filter = PointFilter()
+    private var baroAlt: Double?          // metres relative to the start, from the barometer
+    private var activeSince: Date?
+    private var banked: TimeInterval = 0   // moving time before the last pause
+    private var lastSplitSec: Int64 = 0
+    private var maxSpeed: Float = 0
+    private var minSpeed: Float = .greatestFiniteMagnitude
+    private var startedAt = Date()
+    private var resumedSincePause = false
+    private var ticker: Timer?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.activityType = .fitness
+        manager.distanceFilter = kCLDistanceFilterNone
+        manager.pausesLocationUpdatesAutomatically = false
+        authorization = manager.authorizationStatus
+    }
+
+    var canTrack: Bool { authorization == .authorizedWhenInUse || authorization == .authorizedAlways }
+
+    func requestPermission() { manager.requestWhenInUseAuthorization() }
+
+    /// Shows the blue dot before a run starts.
+    func startPreview() {
+        if canTrack { manager.startUpdatingLocation() } else { requestPermission() }
+    }
+
+    func start() {
+        guard canTrack else { requestPermission(); return }
+        points = []; distanceM = 0; elapsedSec = 0; climbM = 0
+        banked = 0; lastSplitSec = 0; maxSpeed = 0; minSpeed = .greatestFiniteMagnitude
+        filter = PointFilter(); baroAlt = nil; resumedSincePause = false
+        startedAt = Date(); activeSince = Date()
+        state = .running
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        manager.startUpdatingLocation()
+        if CMAltimeter.isRelativeAltitudeAvailable() {
+            altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
+                guard let m = data?.relativeAltitude.doubleValue else { return }
+                MainActor.assumeIsolated { self?.baroAlt = m }
+            }
+        }
+        startTicker()
+    }
+
+    func pause() {
+        guard state == .running else { return }
+        banked += Date().timeIntervalSince(activeSince ?? Date())
+        activeSince = nil
+        state = .paused
+        filter.resetAfterPause()
+    }
+
+    func resume() {
+        guard state == .paused else { return }
+        activeSince = Date()
+        resumedSincePause = true
+        state = .running
+    }
+
+    /// Ends the activity and returns it, or nil when there was nothing worth saving.
+    func finish() -> SavedRoute? {
+        if state == .running { pause() }
+        state = .idle
+        ticker?.invalidate(); ticker = nil
+        altimeter.stopRelativeAltitudeUpdates()
+        manager.allowsBackgroundLocationUpdates = false
+        coach.stop()
+        guard points.count >= 2 else { return nil }
+        let sec = RunMath.movingDurationSec(points)
+        let avg = sec > 0 ? Float(distanceM / Double(sec)) : 0
+        let elev = RunMath.elevation(points)
+        var finalMode = mode
+        if finalMode == .walk && avg * 3.6 > RunMath.walkRunThresholdKmh { finalMode = .run }
+        return SavedRoute(
+            id: UUID().uuidString, points: points, avgSpeed: avg,
+            minSpeed: minSpeed == .greatestFiniteMagnitude ? 0 : minSpeed, maxSpeed: maxSpeed,
+            calories: RunMath.calories(mode: finalMode, avgSpeedMs: avg, durationSec: sec),
+            timestamp: Int64(startedAt.timeIntervalSince1970 * 1000), activityType: finalMode.rawValue,
+            elevGain: elev?.gain, elevLoss: elev?.loss)
+    }
+
+    private func startTicker() {
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    private func tick() {
+        let live = activeSince.map { Date().timeIntervalSince($0) } ?? 0
+        elapsedSec = Int64(banked + live)
+    }
+
+    private func handle(_ loc: CLLocation) {
+        lastLocation = loc
+        guard state == .running else { return }
+        let fix = PointFilter.Fix(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude,
+                                  timeMs: Int64(loc.timestamp.timeIntervalSince1970 * 1000),
+                                  accuracyM: loc.horizontalAccuracy, speedMs: loc.speed)
+        guard case let .accepted(addedM, speed) = filter.offer(fix) else { return }
+
+        let alt: Double? = baroAlt ?? (loc.verticalAccuracy > 0 ? loc.altitude : nil)
+        let p = Point(lat: fix.lat, lon: fix.lon, timeMs: Int64(Date().timeIntervalSince1970 * 1000),
+                      speed: Float(speed), alt: alt, baro: alt == nil ? nil : (baroAlt != nil),
+                      afterPause: resumedSincePause && !points.isEmpty ? true : nil)
+        resumedSincePause = false
+        points.append(p)
+        if speed > 0 { maxSpeed = max(maxSpeed, Float(speed)); minSpeed = min(minSpeed, Float(speed)) }
+
+        let before = distanceM
+        distanceM += addedM
+        climbM = RunMath.elevation(points)?.gain ?? 0
+        tick()
+        if voiceOn, let km = VoiceCoach.kmCrossed(prevM: before, newM: distanceM) {
+            let split = elapsedSec - lastSplitSec
+            lastSplitSec = elapsedSec
+            coach.speak(VoiceCoach.kmCue(AppStrings(lang: language), km: km, elapsedSec: elapsedSec, splitSec: split), language: language)
+        }
+    }
+
+    // MARK: CLLocationManagerDelegate (delivered on the main thread, where the manager was made)
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        MainActor.assumeIsolated { locations.forEach { handle($0) } }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        MainActor.assumeIsolated {
+            authorization = manager.authorizationStatus
+            if canTrack { manager.startUpdatingLocation() }
+        }
+    }
+}

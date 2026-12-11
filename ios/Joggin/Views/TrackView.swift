@@ -1,0 +1,112 @@
+import MapKit
+import SwiftUI
+
+struct TrackView: View {
+    let s: AppStrings
+    @EnvironmentObject private var tracker: RunTracker
+    @EnvironmentObject private var store: RouteStore
+    @AppStorage("voiceCoach") private var voiceOn = false
+    @AppStorage("language") private var language = AppLanguage.english.rawValue
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Map(position: $camera) {
+                UserAnnotation()
+                ForEach(Array(RunMath.segments(tracker.points).enumerated()), id: \.offset) { _, seg in
+                    MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                        .stroke(.green, lineWidth: 5)
+                }
+            }
+            .mapControls { MapUserLocationButton(); MapCompass() }
+            .ignoresSafeArea(edges: .top)
+
+            VStack(spacing: 12) {
+                if !tracker.canTrack && tracker.authorization != .notDetermined {
+                    permissionCard
+                } else {
+                    if tracker.state != .idle { statsCard }
+                    controls
+                }
+            }
+            .padding()
+        }
+        .onAppear { tracker.startPreview() }
+    }
+
+    private var statsCard: some View {
+        let km = tracker.distanceM / 1000
+        return VStack(spacing: 8) {
+            HStack {
+                stat(String(format: "%.2f km", km), s.distance)
+                stat(RunMath.clock(tracker.elapsedSec), s.time)
+            }
+            HStack {
+                stat(RunMath.pace(km: km, sec: tracker.elapsedSec), s.pace)
+                stat(String(format: "%.0f m", tracker.climbM), s.climb)
+            }
+            if tracker.points.isEmpty {
+                Text(s.waitingForGps).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title2.monospacedDigit().bold())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch tracker.state {
+        case .idle:
+            VStack(spacing: 10) {
+                Picker("", selection: $tracker.mode) {
+                    ForEach(ActivityMode.allCases) { Text("\($0.emoji) \(s.modeLabel($0))").tag($0) }
+                }
+                .pickerStyle(.segmented)
+                bigButton(s.start, .green) {
+                    tracker.voiceOn = voiceOn
+                    tracker.language = AppLanguage(rawValue: language) ?? .english
+                    tracker.start()
+                }
+            }
+            .padding()
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        case .running:
+            HStack { bigButton(s.pause, .orange) { tracker.pause() }; finishButton }
+        case .paused:
+            HStack { bigButton(s.resume, .green) { tracker.resume() }; finishButton }
+        }
+    }
+
+    private var finishButton: some View {
+        bigButton(s.finish, .red) {
+            if let route = tracker.finish() { store.add(route) }
+        }
+    }
+
+    private func bigButton(_ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(color)
+    }
+
+    private var permissionCard: some View {
+        VStack(spacing: 10) {
+            Text(s.locationOff).multilineTextAlignment(.center)
+            Button(s.openSettings) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
