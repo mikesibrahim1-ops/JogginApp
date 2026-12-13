@@ -171,3 +171,34 @@ struct LiveWriteGate {
 
     mutating func reset() { last = nil }
 }
+
+/// Per-buddy cheer limits (CheerRateLimit on Android): 30 s apart, 20 a day. Anti-spam only.
+struct CheerRateLimit {
+    enum Decision: Equatable { case allowed, cooldown, dailyCap }
+    static let cooldownSec: TimeInterval = 30
+    static let dailyCap = 20
+
+    private var last: [String: Date] = [:]
+    private var today: [String: Int] = [:]
+    private var day = ""
+
+    mutating func decide(_ buddy: String, now: Date = Date()) -> Decision {
+        let key = Self.dayKey(now)
+        if key != day { day = key; today = [:] }
+        if let l = last[buddy], now.timeIntervalSince(l) < Self.cooldownSec { return .cooldown }
+        if today[buddy, default: 0] >= Self.dailyCap { return .dailyCap }
+        last[buddy] = now
+        today[buddy, default: 0] += 1
+        return .allowed
+    }
+
+    private static func dayKey(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+}
+
+/// Report reasons, stored lowercase as on Android.
+enum ReportReason: String, CaseIterable, Identifiable { case name, picture, harassment, other
+    var id: String { rawValue }
+}

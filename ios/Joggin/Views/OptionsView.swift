@@ -8,6 +8,10 @@ struct OptionsView: View {
     @AppStorage("appearance") private var appearance = 0
     @EnvironmentObject private var store: RouteStore
     @EnvironmentObject private var targets: TargetStore
+    @EnvironmentObject private var buddy: BuddyService
+    @AppStorage("buddyName") private var buddyName = ""
+    /// A Buddy Link identity found in a restored backup, waiting for the user's yes.
+    @State private var offeredBuddy: (appId: String, key: String?)?
     @State private var exporting = false
     @State private var importing = false
     @State private var exportDoc: BackupDocument?
@@ -44,7 +48,8 @@ struct OptionsView: View {
                 Section {
                     Button("💾 \(s.backupRuns)") {
                         if let data = try? Backup.export(routes: store.routes, targets: targets.targets,
-                                                         repLog: targets.repLog, completed: targets.completed) {
+                                                         repLog: targets.repLog, completed: targets.completed,
+                                                         buddyAppId: buddy.myId, buddyRecoveryKey: buddy.recoveryKeyForBackup) {
                             exportDoc = BackupDocument(data: data)
                             exporting = true
                         }
@@ -74,9 +79,20 @@ struct OptionsView: View {
                     let ex = targets.importData(targets: b.exerciseTargets ?? [], repLog: b.repLog ?? [],
                                                 completed: b.completedTargets ?? [])
                     restoreMessage = ex > 0 ? s.restoredWithExercise(runs, ex) : s.restored(runs)
+                    // As on Android: only offered when this phone has no Buddy Link identity yet.
+                    if let id = b.buddyAppId, !id.isEmpty, !buddy.hasIdentity { offeredBuddy = (id, b.buddyRecoveryKey) }
                 } else {
                     restoreMessage = s.restoreFailed
                 }
+            }
+            .alert(s.restoreBuddyTitle, isPresented: Binding(
+                get: { offeredBuddy != nil }, set: { if !$0 { offeredBuddy = nil } })) {
+                Button(s.restoreBuddyAdopt) {
+                    if let o = offeredBuddy { buddy.adoptFromBackup(appId: o.appId, recoveryKey: o.key, name: buddyName) }
+                }
+                Button(s.restoreBuddySkip, role: .cancel) {}
+            } message: {
+                Text(s.restoreBuddyBody(BuddyCode.format(String((offeredBuddy?.appId ?? "").prefix(8)))))
             }
             // Version and language stay pinned at the bottom, as on Android.
             .safeAreaInset(edge: .bottom) {

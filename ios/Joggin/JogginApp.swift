@@ -32,6 +32,23 @@ struct JogginApp: App {
             }
             // Buddy invite links: joggin://buddy/v1/<id>?exp=…
             .onOpenURL { url in Task { await buddy.openInvite(url.absoluteString, name: buddyName) } }
+            // A cheer from a buddy: a banner at the top for a few seconds.
+            .overlay(alignment: .top) {
+                if let cheer = buddy.cheerBanner {
+                    Text(cheer)
+                        .font(.headline)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(.green, in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(.top, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .task(id: cheer) {
+                            try? await Task.sleep(for: .seconds(4))
+                            withAnimation { buddy.cheerBanner = nil }
+                        }
+                }
+            }
+            .animation(.spring, value: buddy.cheerBanner)
             .alert(buddy.notice ?? "", isPresented: Binding(
                 get: { buddy.notice != nil }, set: { if !$0 { buddy.notice = nil } })) {
                 Button("OK", role: .cancel) {}

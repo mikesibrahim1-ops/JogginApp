@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Backup files in the Android app's v3 format (BackupData in RouteStorage.kt), so runs and
-/// exercise targets can move between an Android phone and an iPhone. A Buddy Link identity
-/// in an Android backup is ignored.
+/// exercise targets can move between an Android phone and an iPhone. The Buddy Link identity
+/// (App ID + recovery key) travels too, and is only taken on after the user agrees.
 enum Backup {
     struct Contents: Codable, Equatable {
         var version: Int = 3
@@ -11,11 +11,14 @@ enum Backup {
         var exerciseTargets: [ExerciseTarget]? = []
         var repLog: [RepLogEntry]? = []
         var completedTargets: [CompletedTarget]? = []
+        var buddyAppId: String? = nil
+        var buddyRecoveryKey: String? = nil
     }
 
     static func export(routes: [SavedRoute], targets: [ExerciseTarget], repLog: [RepLogEntry],
-                       completed: [CompletedTarget]) throws -> Data {
-        try JSONEncoder().encode(Contents(routes: routes, exerciseTargets: targets, repLog: repLog, completedTargets: completed))
+                       completed: [CompletedTarget], buddyAppId: String? = nil, buddyRecoveryKey: String? = nil) throws -> Data {
+        try JSONEncoder().encode(Contents(routes: routes, exerciseTargets: targets, repLog: repLog, completedTargets: completed,
+                                          buddyAppId: buddyAppId, buddyRecoveryKey: buddyRecoveryKey))
     }
 
     /// Accepts the v2/v3 envelope or a v1 bare array of routes. Nil when the file is neither.

@@ -11,7 +11,8 @@ import Foundation
 ///
 /// Stage 1: identity + session, requests by code or invite link, accept/decline/remove,
 /// the buddy list with the per-buddy share switch, and live position while sharing.
-/// Not yet: cheers, walk together, blocking, usernames, push alerts, route trail.
+/// Stage 2: cheers, block/unblock, report, delete my data, identity carried in backups.
+/// Not yet: walk together, usernames, push alerts, route trail.
 @MainActor
 final class BuddyService: ObservableObject {
     enum Status: Equatable { case off, connecting, on, failed(BuddyFailure) }
@@ -21,6 +22,13 @@ final class BuddyService: ObservableObject {
     @Published private(set) var incoming: [BuddyLink] = []
     @Published private(set) var outgoing: [BuddyLink] = []
     @Published var notice: String?
+    /// Who I have blocked: App ID -> the name they had when blocked.
+    @Published private(set) var blocked: [String: String] = [:]
+    /// A cheer just arrived; shown as a banner for a few seconds.
+    @Published var cheerBanner: String?
+
+    var activeBuddies: [BuddyView] { buddies.filter { blocked[$0.id] == nil } }
+    var invites: [BuddyLink] { incoming.filter { blocked[$0.a] == nil } }
 
     /// False when the build has no GoogleService-Info.plist (CI builds), so nothing touches Firebase.
     let available: Bool
@@ -46,6 +54,9 @@ final class BuddyService: ObservableObject {
     private var authorized = false
     private var pendingInvite: String?
     private var sessionTask: Task<Bool, Never>?
+    private var cheerLimit = CheerRateLimit()
+    private var seenCheers: Set<String> = []
+    private var cheerListener: ListenerRegistration?
 
     init() {
         available = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil
@@ -313,7 +324,7 @@ final class BuddyService: ObservableObject {
 
     private func maybeWrite(_ loc: CLLocation) {
         guard status == .on, authorized, let me = identity.appId,
-              buddies.contains(where: { $0.iShare }),
+              activeBuddies.contains(where: { $0.iShare }),
               gate.shouldWrite(loc) else { return }
         let at = loc.timestamp
         let data: [String: Any] = [
@@ -346,16 +357,170 @@ final class BuddyService: ObservableObject {
             .addSnapshotListener { [weak self] qs, _ in
                 MainActor.assumeIsolated { self?.outgoing = qs?.documents.map(Self.link) ?? [] }
             })
+        listeners.append(db.collection("users").document(me).collection("blocked")
+            .addSnapshotListener { [weak self] qs, _ in
+                MainActor.assumeIsolated {
+                    self?.blocked = Dictionary(uniqueKeysWithValues: (qs?.documents ?? []).map {
+                        ($0.documentID, $0.get("name") as? String ?? "")
+                    })
+                }
+            })
+        watchCheers(me)
     }
 
     private func stopListening() {
         listeners.forEach { $0.remove() }; listeners = []
         userListeners.values.forEach { $0.remove() }; userListeners = [:]
         locListeners.values.forEach { $0.remove() }; locListeners = [:]
+        cheerListener?.remove(); cheerListener = nil
         links = [:]; users = [:]; locations = [:]; visible = []
         reportedA = false; reportedB = false
-        buddies = []; incoming = []; outgoing = []
+        buddies = []; incoming = []; outgoing = []; blocked = [:]
     }
+
+    /// My cheer inbox: each cheer is shown once, then deleted (TTL is the backstop).
+    private func watchCheers(_ me: String) {
+        cheerListener = db.collection("cheers").document(me).collection("inbox")
+            .order(by: "at")
+            .addSnapshotListener { [weak self] qs, err in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if err != nil {
+                        // A refused listener is dead for good: re-attach after a pause.
+                        self.cheerListener?.remove(); self.cheerListener = nil
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(BuddyConstants.listenerRetrySec))
+                            if self.status == .on, self.cheerListener == nil { self.watchCheers(me) }
+                        }
+                        return
+                    }
+                    for d in qs?.documents ?? [] {
+                        defer { d.reference.delete() }
+                        guard self.seenCheers.insert(d.documentID).inserted,
+                              let from = d.get("from") as? String, self.blocked[from] == nil,
+                              let at = (d.get("at") as? Timestamp)?.dateValue(),
+                              Date().timeIntervalSince(at) < BuddyConstants.staleSec else { continue }
+                        let name = (d.get("fromName") as? String).flatMap { $0.isEmpty ? nil : $0 }
+                            ?? self.users[from]?.displayName ?? "Buddy"
+                        self.cheerBanner = AppStrings.current.buddyCheerReceived(name)
+                    }
+                }
+            }
+    }
+
+    // MARK: Cheers, blocking, reports
+
+    /// Returns the message to show the sender.
+    func sendCheer(to v: BuddyView, name: String) -> String {
+        let s = AppStrings.current
+        switch cheerLimit.decide(v.id) {
+        case .cooldown: return s.buddyCheerCooldown
+        case .dailyCap: return s.buddyCheerDailyCap
+        case .allowed: break
+        }
+        let now = Date()
+        _ = db.collection("cheers").document(v.id).collection("inbox").addDocument(data: [
+            "from": identity.appId ?? "",
+            "fromName": String(name.prefix(200)),
+            "at": Timestamp(date: now),
+            "expireAt": Timestamp(date: now.addingTimeInterval(24 * 3600))
+        ])
+        return s.buddyCheerSent(v.name)
+    }
+
+    /// Blocking keeps the link, so unblocking brings the buddy back; the rules hide
+    /// location and cheers both ways while the block is there.
+    func block(_ appId: String, name: String) async throws {
+        guard let me = identity.appId else { throw BuddyFailure.unavailable }
+        try await db.collection("users").document(me).collection("blocked").document(appId)
+            .setData(["at": FieldValue.serverTimestamp(), "name": String(name.prefix(200))])
+    }
+
+    func unblock(_ appId: String) {
+        guard let me = identity.appId else { return }
+        db.collection("users").document(me).collection("blocked").document(appId).delete()
+    }
+
+    /// Blocks straight away, then files the report (one per pair, so a repeat replaces it).
+    func report(_ appId: String, name: String, reason: ReportReason) async -> String {
+        let s = AppStrings.current
+        guard let me = identity.appId else { return s.buddyUnavailable }
+        do { try await block(appId, name: name) } catch { return s.buddyUnavailable }
+        do {
+            try await db.collection("reports").document("\(me)_\(appId)").setData([
+                "from": me, "target": appId, "name": String(name.prefix(200)),
+                "reason": reason.rawValue, "at": FieldValue.serverTimestamp()
+            ])
+            return s.reportSent
+        } catch {
+            return s.reportFailed
+        }
+    }
+
+    // MARK: Delete my data (deleteAllMyData on Android)
+
+    /// Removes everything this App ID has on the server, retires the ID for good and
+    /// turns Buddy Link off. Any failure stops with ownership intact, so a retry can finish.
+    func deleteMyData() async -> Bool {
+        guard let me = identity.appId, await ensureSession() else { return false }
+        do {
+            let loc = db.collection("locations").document(me)
+            let user = db.collection("users").document(me)
+            try await deleteAll(loc.collection("trail"))
+            try await deleteAll(loc.collection("locReq"))
+            try await loc.delete()
+            try await deleteAll(db.collection("cheers").document(me).collection("inbox"))
+            try await deleteAll(db.collection("runSignals").document(me).collection("inbox"))
+            try await deleteAll(user.collection("blocked"))
+            try await user.collection("shared").document("photo").delete()
+            try await db.collection("profiles").document(me).delete()
+            try await deleteAll(db.collection("links").whereField("a", isEqualTo: me))
+            try await deleteAll(db.collection("links").whereField("b", isEqualTo: me))
+            // One write: the retired mark is what lets the rules delete the profile and free the username.
+            let handle = db.collection("handles").document(me)
+            let batch = db.batch()
+            batch.setData(["at": FieldValue.serverTimestamp()], forDocument: db.collection("retired").document(me))
+            if let key = try await handle.getDocument(source: .server).get("key") as? String {
+                batch.deleteDocument(db.collection("usernames").document(key))
+                batch.deleteDocument(handle)
+            }
+            batch.deleteDocument(user)
+            batch.deleteDocument(user.collection("private").document("self"))
+            try await batch.commit()
+            if let uid = Auth.auth().currentUser?.uid { try await db.collection("authMap").document(uid).delete() }
+        } catch {
+            return false
+        }
+        stopListening()
+        identity.reset()
+        enabledFlag = false
+        status = .off
+        return true
+    }
+
+    private func deleteAll(_ query: Query) async throws {
+        while true {
+            let docs = try await query.limit(to: 400).getDocuments(source: .server).documents
+            if docs.isEmpty { return }
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for d in docs { group.addTask { try await d.reference.delete() } }
+                try await group.waitForAll()
+            }
+        }
+    }
+
+    // MARK: Restore
+
+    /// Takes on the Buddy Link identity from a backup (after the user agreed). Only when
+    /// this phone has none yet, as on Android.
+    func adoptFromBackup(appId: String, recoveryKey: String?, name: String) {
+        guard identity.appId == nil else { return }
+        identity.adopt(appId: appId, recoveryKey: recoveryKey)
+        if enabledFlag { start(name: name) }
+    }
+
+    var hasIdentity: Bool { identity.appId != nil }
+    var recoveryKeyForBackup: String? { identity.recoveryKey }
 
     private func onLinks(_ qs: QuerySnapshot?, me: String) {
         guard let qs else { return }

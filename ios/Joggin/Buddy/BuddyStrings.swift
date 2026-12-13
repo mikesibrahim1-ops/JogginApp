@@ -13,7 +13,6 @@ extension AppStrings {
     var consentAgree: String { t("I understand, enable", "Κατάλαβα, ενεργοποίηση") }
     var consentDecline: String { t("Not now", "Όχι τώρα") }
     var yourName: String { t("Your name", "Το όνομά σας") }
-    var cancel: String { t("Cancel", "Άκυρο") }
     var buddyConnecting: String { t("Connecting…", "Σύνδεση…") }
 
     var buddyYourCode: String { t("Your Buddy code", "Ο κωδικός σας Buddy") }
@@ -80,6 +79,58 @@ extension AppStrings {
           "Ο/Η \(n) σας ενεργοποίησε. Ενεργοποιήστε για να βλέπετε ο ένας τον άλλο.")
     }
     var shareOff: String { t("Off: neither of you can see the other", "Ανενεργή: κανείς δεν βλέπει τον άλλο") }
+    // Stage 2: cheers, blocking, reports, delete, restore.
+    var buddyCheerButton: String { t("💪 Send a cheer", "💪 Στείλε ενθάρρυνση") }
+    func buddyCheerSent(_ n: String) -> String { t("💪 Cheer sent to \(n)!", "💪 Η ενθάρρυνση στάλθηκε στον/στην \(n)!") }
+    var buddyCheerCooldown: String { t("Hold on a moment before cheering again.", "Περίμενε λίγο πριν ενθαρρύνεις ξανά.") }
+    var buddyCheerDailyCap: String { t("You've sent plenty of cheers today.", "Έχεις στείλει αρκετές ενθαρρύνσεις σήμερα.") }
+    func buddyCheerReceived(_ n: String) -> String { t("💪 \(n) is cheering you on!", "💪 Ο/Η \(n) σε ενθαρρύνει!") }
+
+    var buddyBlocked: String { t("Blocked", "Αποκλεισμένοι") }
+    var buddyBlock: String { t("Block", "Αποκλεισμός") }
+    var buddyUnblock: String { t("Unblock", "Άρση αποκλεισμού") }
+    var buddyBlockConfirm: String {
+        t("Block them? They can't find you by username or send you requests, and a buddy won't see your location or cheers. You can unblock them at any time.",
+          "Να γίνει αποκλεισμός; Δεν θα μπορεί να σας βρει με το όνομα χρήστη ούτε να σας στείλει αίτημα, και ένας φίλος δεν θα βλέπει την τοποθεσία ή τα cheers σας. Μπορείτε να άρετε τον αποκλεισμό οποτεδήποτε.")
+    }
+    var reportAction: String { t("Report", "Αναφορά") }
+    func reportTitle(_ n: String) -> String { t("Report \(n)", "Αναφορά: \(n)") }
+    var reportExplain: String {
+        t("Choose a reason. The report goes to the developer and they are blocked straight away. They aren't told who reported them.",
+          "Επιλέξτε λόγο. Η αναφορά στέλνεται στον προγραμματιστή και γίνεται αμέσως αποκλεισμός. Δεν ενημερώνεται ποιος έκανε την αναφορά.")
+    }
+    func reportReason(_ r: ReportReason) -> String {
+        switch r {
+        case .name: t("Offensive name", "Προσβλητικό όνομα")
+        case .picture: t("Offensive picture", "Προσβλητική φωτογραφία")
+        case .harassment: t("Harassment or unwanted requests", "Παρενόχληση ή ανεπιθύμητα αιτήματα")
+        case .other: t("Something else", "Κάτι άλλο")
+        }
+    }
+    var reportSent: String { t("Report sent. They are now blocked.", "Η αναφορά στάλθηκε. Έγινε αποκλεισμός.") }
+    var reportFailed: String {
+        t("They are blocked, but the report wasn't sent. Check your connection and try again.",
+          "Έγινε αποκλεισμός, αλλά η αναφορά δεν στάλθηκε. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.")
+    }
+
+    var buddyDeleteData: String { t("Delete my Buddy Link data", "Διαγραφή των δεδομένων μου Buddy Link") }
+    var buddyDeleteConfirm: String {
+        t("Delete all your Buddy Link data (identity, links, shared location) and turn Buddy Link off? This can't be undone.",
+          "Διαγραφή όλων των δεδομένων Buddy Link (ταυτότητα, συνδέσεις, κοινόχρηστη τοποθεσία) και απενεργοποίηση του Buddy Link; Δεν αναιρείται.")
+    }
+    var buddyDeleteFailed: String {
+        t("Your Buddy Link data wasn't fully deleted. Check your connection, turn Buddy Link on and try again.",
+          "Τα δεδομένα σας Buddy Link δεν διαγράφηκαν πλήρως. Ελέγξτε τη σύνδεσή σας, ενεργοποιήστε το Buddy Link και δοκιμάστε ξανά.")
+    }
+
+    var restoreBuddyTitle: String { t("Restore Buddy Link too?", "Επαναφορά και του Buddy Link;") }
+    func restoreBuddyBody(_ id: String) -> String {
+        t("This backup also holds a Buddy Link account (\(id)). Restoring it brings back that account's buddies, and they will see your location whenever you share. Only do this if the backup is your own.",
+          "Αυτό το αντίγραφο περιέχει και λογαριασμό Buddy Link (\(id)). Με την επαναφορά επιστρέφουν οι φίλοι αυτού του λογαριασμού και θα βλέπουν την τοποθεσία σας όποτε τη μοιράζεστε. Κάντε το μόνο αν το αντίγραφο είναι δικό σας.")
+    }
+    var restoreBuddyAdopt: String { t("Restore buddies", "Επαναφορά φίλων") }
+    var restoreBuddySkip: String { t("Runs only", "Μόνο δραστηριότητες") }
+
     var buddyPermissionNeeded: String {
         t("Buddy Link needs location permission. Allow it in Settings, then turn Buddy Link on again.",
           "Ο Σύνδεσμος Φίλου χρειάζεται άδεια τοποθεσίας. Επιτρέψτε την στις Ρυθμίσεις και ενεργοποιήστε ξανά τον Σύνδεσμο Φίλου.")

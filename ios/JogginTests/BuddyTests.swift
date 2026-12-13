@@ -102,6 +102,33 @@ final class BuddyTests: XCTestCase {
         XCTAssertFalse(ident.isRestorePending)
     }
 
+    func testCheerRateLimit() {
+        var limit = CheerRateLimit()
+        let t0 = Date(timeIntervalSince1970: 1_765_000_000)
+        XCTAssertEqual(limit.decide("b1", now: t0), .allowed)
+        XCTAssertEqual(limit.decide("b1", now: t0.addingTimeInterval(10)), .cooldown)
+        XCTAssertEqual(limit.decide("b2", now: t0.addingTimeInterval(10)), .allowed)   // per buddy
+        var sent = 1
+        var t = t0
+        while sent < CheerRateLimit.dailyCap {
+            t = t.addingTimeInterval(31)
+            XCTAssertEqual(limit.decide("b1", now: t), .allowed)
+            sent += 1
+        }
+        XCTAssertEqual(limit.decide("b1", now: t.addingTimeInterval(31)), .dailyCap)
+    }
+
+    func testBackupCarriesBuddyIdentityLikeAndroid() throws {
+        let data = try Backup.export(routes: [], targets: [], repLog: [], completed: [],
+                                     buddyAppId: id, buddyRecoveryKey: String(repeating: "a", count: 64))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["buddyAppId"] as? String, id)                 // Android field names
+        XCTAssertEqual((json["buddyRecoveryKey"] as? String)?.count, 64)
+        let back = Backup.parse(data)
+        XCTAssertEqual(back?.buddyAppId, id)
+        XCTAssertNil(Backup.parse(try Backup.export(routes: [], targets: [], repLog: [], completed: []))?.buddyAppId)
+    }
+
     func testSha256MatchesRulesFormat() {
         XCTAssertEqual(BuddyIdentity.sha256Hex("abc"),
                        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")

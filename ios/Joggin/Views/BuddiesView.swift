@@ -11,6 +11,10 @@ struct BuddiesView: View {
     @State private var codeInput = ""
     @State private var codeMessage: String?
     @State private var removing: BuddyView?
+    @State private var blocking: BuddyView?
+    @State private var reporting: BuddyView?
+    @State private var confirmDelete = false
+    @State private var message: String?
 
     var body: some View {
         NavigationStack {
@@ -33,8 +37,12 @@ struct BuddiesView: View {
                     }
                     codeSection(id)
                     addSection
-                    if !buddy.incoming.isEmpty { invitesSection }
+                    if !buddy.invites.isEmpty { invitesSection }
                     buddiesSection
+                    if !buddy.blocked.isEmpty { blockedSection }
+                    Section {
+                        Button(s.buddyDeleteData, role: .destructive) { confirmDelete = true }
+                    }
                 }
             }
             .navigationTitle(s.tabBuddies)
@@ -46,6 +54,31 @@ struct BuddiesView: View {
                 get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
                 Button(s.buddyRemove, role: .destructive) { if let v = removing { buddy.remove(v.link) } }
                 Button(s.cancel, role: .cancel) {}
+            }
+            .confirmationDialog(s.buddyBlockConfirm, isPresented: Binding(
+                get: { blocking != nil }, set: { if !$0 { blocking = nil } }), titleVisibility: .visible) {
+                Button(s.buddyBlock, role: .destructive) {
+                    if let v = blocking { Task { do { try await buddy.block(v.id, name: v.name) } catch { message = s.buddyUnavailable } } }
+                }
+                Button(s.cancel, role: .cancel) {}
+            }
+            .confirmationDialog(reporting.map { s.reportTitle($0.name) } ?? "", isPresented: Binding(
+                get: { reporting != nil }, set: { if !$0 { reporting = nil } }), titleVisibility: .visible) {
+                ForEach(ReportReason.allCases) { r in
+                    Button(s.reportReason(r), role: .destructive) {
+                        if let v = reporting { Task { message = await buddy.report(v.id, name: v.name, reason: r) } }
+                    }
+                }
+                Button(s.cancel, role: .cancel) {}
+            } message: { Text(s.reportExplain) }
+            .confirmationDialog(s.buddyDeleteConfirm, isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button(s.buddyDeleteData, role: .destructive) {
+                    Task { let ok = await buddy.deleteMyData(); if !ok { message = s.buddyDeleteFailed } }
+                }
+                Button(s.cancel, role: .cancel) {}
+            }
+            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK", role: .cancel) {}
             }
         }
     }
@@ -95,7 +128,7 @@ struct BuddiesView: View {
 
     private var invitesSection: some View {
         Section(s.buddyInvites) {
-            ForEach(buddy.incoming, id: \.linkId) { link in
+            ForEach(buddy.invites, id: \.linkId) { link in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(s.buddyInviteFrom(link.fromName.isEmpty ? "?" : link.fromName)).bold()
                     HStack {
@@ -109,10 +142,10 @@ struct BuddiesView: View {
 
     private var buddiesSection: some View {
         Section(s.buddyBuddies) {
-            if buddy.buddies.isEmpty && buddy.outgoing.isEmpty {
+            if buddy.activeBuddies.isEmpty && buddy.outgoing.isEmpty {
                 Text(s.buddyNone).foregroundStyle(.secondary)
             }
-            ForEach(buddy.buddies) { v in
+            ForEach(buddy.activeBuddies) { v in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Circle().fill(v.isLive() ? .green : .gray).frame(width: 10, height: 10)
@@ -120,7 +153,14 @@ struct BuddiesView: View {
                         Spacer()
                         Text(v.isLive() ? s.buddyStatusSharing : s.buddyStatusUnavailable)
                             .font(.caption).foregroundStyle(.secondary)
+                        Menu {
+                            Button(s.buddyBlock, systemImage: "hand.raised") { blocking = v }
+                            Button(s.reportAction, systemImage: "flag") { reporting = v }
+                            Button(s.buddyRemove, systemImage: "person.badge.minus", role: .destructive) { removing = v }
+                        } label: { Image(systemName: "ellipsis.circle") }
                     }
+                    Button(s.buddyCheerButton) { message = buddy.sendCheer(to: v, name: name) }
+                        .buttonStyle(.bordered)
                     Toggle(s.shareSwitchLabel, isOn: Binding(get: { v.iShare }, set: { buddy.setShare(v, on: $0) }))
                     Text(v.bothShare ? s.shareBothOn : v.iShare ? s.shareWaiting(v.name)
                          : v.theyShare ? s.shareTheyAsk(v.name) : s.shareOff)
@@ -133,6 +173,18 @@ struct BuddiesView: View {
                     Text(BuddyCode.format(String(link.b.prefix(8)))).font(.body.monospaced())
                     Spacer()
                     Text(s.buddyStatusPending).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var blockedSection: some View {
+        Section(s.buddyBlocked) {
+            ForEach(buddy.blocked.sorted { $0.value < $1.value }, id: \.key) { entry in
+                HStack {
+                    Text(entry.value.isEmpty ? BuddyCode.format(String(entry.key.prefix(8))) : entry.value)
+                    Spacer()
+                    Button(s.buddyUnblock) { buddy.unblock(entry.key) }.buttonStyle(.bordered)
                 }
             }
         }

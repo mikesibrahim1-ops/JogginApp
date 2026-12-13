@@ -51,7 +51,7 @@ struct TrackView: View {
     }
 
     private var liveBuddies: [(id: String, name: String, coordinate: CLLocationCoordinate2D)] {
-        buddy.buddies.compactMap { v in
+        buddy.activeBuddies.compactMap { v in
             guard v.isLive(), let loc = v.location else { return nil }
             return (v.id, v.name, loc.coordinate)
         }
