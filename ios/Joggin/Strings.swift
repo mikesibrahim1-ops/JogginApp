@@ -10,7 +10,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 struct AppStrings {
     let lang: AppLanguage
 
-    private func t(_ en: String, _ el: String) -> String { lang == .greek ? el : en }
+    func t(_ en: String, _ el: String) -> String { lang == .greek ? el : en }
+
+    /// For code outside a view (the Buddy service's messages).
+    static var current: AppStrings {
+        AppStrings(lang: AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .english)
+    }
 
     var tabTrack: String { t("Track", "Καταγραφή") }
     var tabHistory: String { t("History", "Ιστορικό") }

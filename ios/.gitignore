@@ -3,3 +3,6 @@ build/
 DerivedData/
 *.xcuserstate
 
+# Firebase config: like app/google-services.json, kept out of the public repo
+Joggin/GoogleService-Info.plist
+SourcePackages/

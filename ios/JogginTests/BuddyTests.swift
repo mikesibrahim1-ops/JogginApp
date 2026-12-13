@@ -1,0 +1,109 @@
+import CoreLocation
+import XCTest
+@testable import Joggin
+
+final class BuddyTests: XCTestCase {
+    private let id = "0123456789abcdef0123456789abcdef"
+
+    func testInviteRoundTripBothForms() {
+        let now = Date(timeIntervalSince1970: 1_765_000_000)
+        XCTAssertEqual(BuddyInvite.parse(BuddyInvite.appLink(id, now: now), now: now), .valid(appId: id))
+        XCTAssertEqual(BuddyInvite.parse(BuddyInvite.httpsLink(id, now: now), now: now), .valid(appId: id))
+    }
+
+    func testInviteMatchesAndroidFormat() {
+        // Exactly what BuddyInvite.kt builds, so links cross between the two apps.
+        let now = Date(timeIntervalSince1970: 1_765_000_000)
+        XCTAssertEqual(BuddyInvite.appLink(id, now: now), "joggin://buddy/v1/\(id)?exp=1765604800000")
+        XCTAssertEqual(BuddyInvite.parse("https://joggin-a69a7.web.app/buddy?id=\(id)&exp=1765604800000&app=play", now: now),
+                       .valid(appId: id))
+    }
+
+    func testInviteExpiredAndMalformed() {
+        let later = Date(timeIntervalSince1970: 1_765_000_000 + 8 * 24 * 3600)
+        let link = BuddyInvite.appLink(id, now: Date(timeIntervalSince1970: 1_765_000_000))
+        XCTAssertEqual(BuddyInvite.parse(link, now: later), .expired)
+        XCTAssertEqual(BuddyInvite.parse("joggin://buddy/v1/\(id)"), .malformed)        // no exp
+        XCTAssertEqual(BuddyInvite.parse("joggin://other/v1/\(id)?exp=9999999999999"), .malformed)
+        XCTAssertEqual(BuddyInvite.parse("mailto:x@y.z"), .malformed)
+    }
+
+    func testCodeFormatAndNormalize() {
+        XCTAssertEqual(BuddyCode.format(id), "0123 4567 89ab cdef 0123 4567 89ab cdef")
+        XCTAssertEqual(BuddyCode.normalize("0123 4567-89AB cdef 0123 4567 89ab cdef"), id)
+        XCTAssertTrue(BuddyCode.isValid(id))
+        XCTAssertFalse(BuddyCode.isValid("xyz"))
+        XCTAssertFalse(BuddyCode.isValid(String(id.dropLast()) + "g"))
+    }
+
+    func testLinkIdIsSortedPair() {
+        XCTAssertEqual(buddyLinkId("b", "a"), "a_b")
+        XCTAssertEqual(buddyLinkId("a", "b"), "a_b")
+    }
+
+    func testDecisionsMatchAndroid() {
+        XCTAssertEqual(BuddyLinkDecisions.inviteAction(me: "me", state: .accepted, b: "x"), .alreadyConnected)
+        XCTAssertEqual(BuddyLinkDecisions.inviteAction(me: "me", state: .pending, b: "me"), .acceptExisting)
+        XCTAssertEqual(BuddyLinkDecisions.inviteAction(me: "me", state: .pending, b: "other"), .sendRequest)
+        XCTAssertEqual(BuddyLinkDecisions.inviteAction(me: "me", state: nil, b: nil), .sendRequest)
+        XCTAssertEqual(BuddyLinkDecisions.requestAction(nil), .createNew)
+        XCTAssertEqual(BuddyLinkDecisions.requestAction(.declined), .recreatePending)
+        XCTAssertEqual(BuddyLinkDecisions.requestAction(.removed), .recreatePending)
+        XCTAssertEqual(BuddyLinkDecisions.requestAction(.pending), .bumpExisting)
+        XCTAssertEqual(BuddyLinkState.parse("weird"), .pending)
+        XCTAssertNil(BuddyLinkState.parse(nil))
+    }
+
+    func testBuddyViewLiveOnlyWhenBothShareAndFresh() {
+        let now = Date()
+        let link = BuddyLink(linkId: "a_b", a: "a", b: "b", state: .accepted, shareA: now, shareB: now)
+        var v = BuddyView(user: BuddyUser(appId: "b", sharing: true), link: link,
+                          location: BuddyLocation(lat: 51, lon: 0, at: now.addingTimeInterval(-60)),
+                          iShare: link.iShare("a"), theyShare: link.theyShare("a"))
+        XCTAssertTrue(v.isLive(now: now))
+        v.location?.at = now.addingTimeInterval(-16 * 60)
+        XCTAssertFalse(v.isLive(now: now))
+        v.location?.at = now
+        v.theyShare = false
+        XCTAssertFalse(v.isLive(now: now))
+    }
+
+    func testLiveWriteGate() {
+        var gate = LiveWriteGate()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        func at(_ sec: Double, north m: Double) -> CLLocation {
+            CLLocation(coordinate: .init(latitude: 51.5 + m / 111_320, longitude: 0), altitude: 0,
+                       horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: t0.addingTimeInterval(sec))
+        }
+        XCTAssertTrue(gate.shouldWrite(at(0, north: 0)))      // first fix
+        XCTAssertFalse(gate.shouldWrite(at(5, north: 50)))    // under 10 s
+        XCTAssertFalse(gate.shouldWrite(at(20, north: 3)))    // moved under 10 m
+        XCTAssertTrue(gate.shouldWrite(at(25, north: 30)))    // moved enough
+        XCTAssertTrue(gate.shouldWrite(at(90, north: 30)))    // heartbeat while still
+    }
+
+    func testIdentityRecoveryKeyFlow() {
+        let d = UserDefaults(suiteName: "buddy-test-\(UUID().uuidString)")!
+        let ident = BuddyIdentity(defaults: d)
+        let appId = ident.ensureId()
+        XCTAssertTrue(appId.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil)
+        XCTAssertEqual(ident.ensureId(), appId)
+        let key = ident.ensureRecoveryKey()
+        XCTAssertTrue(BuddyIdentity.isValidKey(key))
+        let next = ident.newPendingRecoveryKey()
+        ident.promotePendingRecoveryKey()
+        XCTAssertEqual(ident.recoveryKey, next)
+        XCTAssertNil(ident.pendingRecoveryKey)
+        ident.adopt(appId: id, recoveryKey: "bad")
+        XCTAssertEqual(ident.appId, id)
+        XCTAssertNil(ident.recoveryKey)
+        XCTAssertTrue(ident.isRestorePending)
+        XCTAssertNotEqual(ident.replaceRefusedId(), id)
+        XCTAssertFalse(ident.isRestorePending)
+    }
+
+    func testSha256MatchesRulesFormat() {
+        XCTAssertEqual(BuddyIdentity.sha256Hex("abc"),
+                       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+}

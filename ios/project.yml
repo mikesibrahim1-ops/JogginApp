@@ -5,9 +5,14 @@ options:
   bundleIdPrefix: uk.mariasmarket
   deploymentTarget:
     iOS: "17.0"
+packages:
+  # Buddy Link talks to the same Firebase project as the Android app.
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 13.3.0
 settings:
   base:
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "0.2"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: ""
@@ -16,8 +21,14 @@ targets:
     type: application
     platform: iOS
     sources: [Joggin]
+    dependencies:
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFirestore
     settings:
       base:
+        OTHER_LDFLAGS: ["-ObjC"]
         PRODUCT_BUNDLE_IDENTIFIER: uk.mariasmarket.joggin
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO

@@ -5,8 +5,10 @@ struct JogginApp: App {
     @StateObject private var store = RouteStore()
     @StateObject private var tracker = RunTracker()
     @StateObject private var targets = TargetStore()
+    @StateObject private var buddy = BuddyService()
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @AppStorage("appearance") private var appearance = 0   // 0 system, 1 light, 2 dark
+    @AppStorage("buddyName") private var buddyName = ""
 
     var body: some Scene {
         WindowGroup {
@@ -14,14 +16,26 @@ struct JogginApp: App {
             TabView {
                 TrackView(s: s).tabItem { Label(s.tabTrack, systemImage: "figure.run") }
                 HistoryView(s: s).tabItem { Label(s.tabHistory, systemImage: "clock.arrow.circlepath") }
+                BuddiesView(s: s).tabItem { Label(s.tabBuddies, systemImage: "person.2") }
                 MedalsView(s: s).tabItem { Label(s.tabMedals, systemImage: "medal") }
                 OptionsView(s: s).tabItem { Label(s.tabOptions, systemImage: "gearshape") }
             }
             .environmentObject(store)
             .environmentObject(tracker)
             .environmentObject(targets)
+            .environmentObject(buddy)
             .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
             .tint(.green)
+            .onAppear {
+                buddy.attach(to: tracker)
+                buddy.resume(name: buddyName)
+            }
+            // Buddy invite links: joggin://buddy/v1/<id>?exp=…
+            .onOpenURL { url in Task { await buddy.openInvite(url.absoluteString, name: buddyName) } }
+            .alert(buddy.notice ?? "", isPresented: Binding(
+                get: { buddy.notice != nil }, set: { if !$0 { buddy.notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
         }
     }
 }

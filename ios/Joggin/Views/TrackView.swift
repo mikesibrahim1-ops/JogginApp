@@ -6,6 +6,7 @@ struct TrackView: View {
     @EnvironmentObject private var tracker: RunTracker
     @EnvironmentObject private var store: RouteStore
     @EnvironmentObject private var targets: TargetStore
+    @EnvironmentObject private var buddy: BuddyService
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
@@ -18,6 +19,16 @@ struct TrackView: View {
                 ForEach(Array(RunMath.segments(tracker.points).enumerated()), id: \.offset) { _, seg in
                     MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                         .stroke(.green, lineWidth: 5)
+                }
+                // Buddies who share with me (both switches on) and have a fresh position.
+                ForEach(liveBuddies, id: \.id) { b in
+                    Annotation(b.name, coordinate: b.coordinate) {
+                        Text(String(b.name.prefix(1)).uppercased())
+                            .font(.headline).foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(.blue))
+                            .overlay(Circle().stroke(.white, lineWidth: 2))
+                    }
                 }
             }
             .mapControls { MapUserLocationButton(); MapCompass() }
@@ -36,6 +47,13 @@ struct TrackView: View {
         .onAppear { tracker.startPreview() }
         .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
             NewMedalsSheet(s: s, medals: newMedals).presentationDetents([.medium])
+        }
+    }
+
+    private var liveBuddies: [(id: String, name: String, coordinate: CLLocationCoordinate2D)] {
+        buddy.buddies.compactMap { v in
+            guard v.isLive(), let loc = v.location else { return nil }
+            return (v.id, v.name, loc.coordinate)
         }
     }
 
