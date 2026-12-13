@@ -52,6 +52,7 @@ struct HistoryView: View {
 }
 
 struct RouteDetailView: View {
+    static let partnerColours: [Color] = [.blue, .purple, .orange, .pink]
     let s: AppStrings
     let route: SavedRoute
     @EnvironmentObject private var store: RouteStore
@@ -67,6 +68,12 @@ struct RouteDetailView: View {
                     ForEach(Array(RunMath.segments(route.points).enumerated()), id: \.offset) { _, seg in
                         MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                             .stroke(.green, lineWidth: 5)
+                    }
+                    // Walked together: each partner's route, dotted, as on Android.
+                    ForEach(Array(route.partnerRoutes.enumerated()), id: \.offset) { i, p in
+                        MapPolyline(coordinates: p.points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                            .stroke(Self.partnerColours[i % Self.partnerColours.count],
+                                    style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 8]))
                     }
                 }
                 .frame(height: 280)

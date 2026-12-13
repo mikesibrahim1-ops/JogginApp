@@ -5,10 +5,17 @@ struct JogginApp: App {
     @StateObject private var store = RouteStore()
     @StateObject private var tracker = RunTracker()
     @StateObject private var targets = TargetStore()
-    @StateObject private var buddy = BuddyService()
+    @StateObject private var buddy: BuddyService
+    @StateObject private var walk: WalkTogether
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @AppStorage("appearance") private var appearance = 0   // 0 system, 1 light, 2 dark
     @AppStorage("buddyName") private var buddyName = ""
+
+    init() {
+        let b = BuddyService()
+        _buddy = StateObject(wrappedValue: b)
+        _walk = StateObject(wrappedValue: WalkTogether(buddy: b))
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -24,10 +31,12 @@ struct JogginApp: App {
             .environmentObject(tracker)
             .environmentObject(targets)
             .environmentObject(buddy)
+            .environmentObject(walk)
             .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
             .tint(.green)
             .onAppear {
                 buddy.attach(to: tracker)
+                walk.attach(to: tracker)
                 buddy.resume(name: buddyName)
             }
             // Buddy invite links: joggin://buddy/v1/<id>?exp=…
@@ -49,6 +58,17 @@ struct JogginApp: App {
                 }
             }
             .animation(.spring, value: buddy.cheerBanner)
+            // A buddy's walk-together invite.
+            .alert(walk.incoming.map { s.runInviteTitle($0.activityType, $0.fromName) } ?? "",
+                   isPresented: Binding(get: { walk.incoming != nil }, set: { _ in })) {
+                Button(s.runAccept) { if let i = walk.incoming { walk.accept(i.inviteId) } }
+                Button(s.runNotNow, role: .cancel) { walk.decline() }
+            } message: {
+                if let i = walk.incoming {
+                    let g = walk.groupInfo(i)
+                    Text(s.runInviteBody(i.fromName) + (i.group.isEmpty ? "" : "\n\n" + s.runAlsoInvited(g.names, g.others)))
+                }
+            }
             .alert(buddy.notice ?? "", isPresented: Binding(
                 get: { buddy.notice != nil }, set: { if !$0 { buddy.notice = nil } })) {
                 Button("OK", role: .cancel) {}

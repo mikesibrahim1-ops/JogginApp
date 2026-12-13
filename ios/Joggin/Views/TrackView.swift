@@ -7,6 +7,8 @@ struct TrackView: View {
     @EnvironmentObject private var store: RouteStore
     @EnvironmentObject private var targets: TargetStore
     @EnvironmentObject private var buddy: BuddyService
+    @EnvironmentObject private var walk: WalkTogether
+    @State private var inviting = false
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
@@ -19,6 +21,11 @@ struct TrackView: View {
                 ForEach(Array(RunMath.segments(tracker.points).enumerated()), id: \.offset) { _, seg in
                     MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                         .stroke(.green, lineWidth: 5)
+                }
+                // Walk together: each partner's route so far, dotted.
+                ForEach(partnerLines, id: \.id) { line in
+                    MapPolyline(coordinates: line.coords)
+                        .stroke(.blue, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 8]))
                 }
                 // Buddies who share with me (both switches on) and have a fresh position.
                 ForEach(liveBuddies, id: \.id) { b in
@@ -35,6 +42,7 @@ struct TrackView: View {
             .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 12) {
+                walkCard
                 if !tracker.canTrack && tracker.authorization != .notDetermined {
                     permissionCard
                 } else {
@@ -45,13 +53,44 @@ struct TrackView: View {
             .padding()
         }
         .onAppear { tracker.startPreview() }
-        .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
+        .sheet(isPresented: $inviting) {
+            WalkInviteSheet(s: s, picked: [], type: tracker.mode.rawValue)
+        }
+        .alert(walk.notice ?? "", isPresented: Binding(get: { walk.notice != nil }, set: { if !$0 { walk.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        }        .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
             NewMedalsSheet(s: s, medals: newMedals).presentationDetents([.medium])
         }
     }
 
+    private var partnerLines: [(id: String, coords: [CLLocationCoordinate2D])] {
+        walk.trails.compactMap { id, pts -> (id: String, coords: [CLLocationCoordinate2D])? in
+            pts.count >= 2 ? (id, pts.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }) : nil
+        }
+    }
+
+    /// Walk together: who I'm waiting on (with Cancel), or who I'm walking with.
+    @ViewBuilder private var walkCard: some View {
+        if let o = walk.outgoing {
+            HStack {
+                ProgressView()
+                Text(o.invitees.count == 1 ? s.runWaiting(o.invitees[0].name) : s.runWaitingGroup(o.joined.count, o.pending.count))
+                    .font(.subheadline)
+                Spacer()
+                Button(s.cancel) { walk.cancelInvite() }.buttonStyle(.bordered)
+            }
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        } else if walk.active {
+            Text("👥 " + s.runWalkingWith(walk.group.values.sorted().joined(separator: ", ")))
+                .font(.subheadline.bold())
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+        }
+    }
+
     private var liveBuddies: [(id: String, name: String, coordinate: CLLocationCoordinate2D)] {
-        buddy.activeBuddies.compactMap { v in
+        buddy.activeBuddies.compactMap { v -> (id: String, name: String, coordinate: CLLocationCoordinate2D)? in
             guard v.isLive(), let loc = v.location else { return nil }
             return (v.id, v.name, loc.coordinate)
         }
@@ -97,6 +136,10 @@ struct TrackView: View {
                     tracker.language = AppLanguage(rawValue: language) ?? .english
                     tracker.start()
                 }
+                if buddy.status == .on && !buddy.activeBuddies.isEmpty && walk.outgoing == nil {
+                    Button("👥 \(s.runInvite(tracker.mode.rawValue))") { inviting = true }
+                        .buttonStyle(.bordered)
+                }
             }
             .padding()
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -109,7 +152,8 @@ struct TrackView: View {
 
     private var finishButton: some View {
         bigButton(s.finish, .red) {
-            guard let route = tracker.finish() else { return }
+            guard let finished = tracker.finish() else { walk.end(); return }
+            let route = walk.finish(finished)
             let before = Set(Medals.evaluate(store.routes).filter { $0.earned != nil }.map(\.id))
             store.add(route)
             targets.recordCompletions(routes: store.routes)

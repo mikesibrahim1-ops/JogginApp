@@ -5,6 +5,8 @@ struct BuddiesView: View {
     let s: AppStrings
     @EnvironmentObject private var buddy: BuddyService
     @EnvironmentObject private var tracker: RunTracker
+    @EnvironmentObject private var walk: WalkTogether
+    @State private var invitePick: Set<String>?
     @AppStorage("buddyName") private var name = ""
     @State private var showConsent = false
     @State private var codeShown = false
@@ -76,6 +78,9 @@ struct BuddiesView: View {
                     Task { let ok = await buddy.deleteMyData(); if !ok { message = s.buddyDeleteFailed } }
                 }
                 Button(s.cancel, role: .cancel) {}
+            }
+            .sheet(isPresented: Binding(get: { invitePick != nil }, set: { if !$0 { invitePick = nil } })) {
+                WalkInviteSheet(s: s, picked: invitePick ?? [], type: tracker.mode.rawValue)
             }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -159,14 +164,21 @@ struct BuddiesView: View {
                             Button(s.buddyRemove, systemImage: "person.badge.minus", role: .destructive) { removing = v }
                         } label: { Image(systemName: "ellipsis.circle") }
                     }
-                    Button(s.buddyCheerButton) { message = buddy.sendCheer(to: v, name: name) }
-                        .buttonStyle(.bordered)
+                    HStack {
+                        Button(s.buddyCheerButton) { message = buddy.sendCheer(to: v, name: name) }
+                            .buttonStyle(.bordered)
+                        Button("👥 \(s.runInvite(tracker.mode.rawValue))") { openInvite([v.id]) }
+                            .buttonStyle(.bordered)
+                    }
                     Toggle(s.shareSwitchLabel, isOn: Binding(get: { v.iShare }, set: { buddy.setShare(v, on: $0) }))
                     Text(v.bothShare ? s.shareBothOn : v.iShare ? s.shareWaiting(v.name)
                          : v.theyShare ? s.shareTheyAsk(v.name) : s.shareOff)
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .swipeActions { Button(s.buddyRemove, role: .destructive) { removing = v } }
+            }
+            if buddy.activeBuddies.count > 1 {
+                Button("👥 \(s.multiwalkStart)") { openInvite([]) }
             }
             ForEach(buddy.outgoing, id: \.linkId) { link in
                 HStack {
@@ -175,6 +187,15 @@ struct BuddiesView: View {
                     Text(s.buddyStatusPending).font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    /// Opens the invite sheet, or says why an invite can't go now.
+    private func openInvite(_ ids: Set<String>) {
+        switch ids.first.flatMap({ walk.blockReason($0) }) ?? walk.blockReason("") {
+        case .waitingOnThis?, .otherInviteOut?: message = s.runBlockOther
+        case .busy?: message = s.runBlockBusy
+        case nil: invitePick = ids
         }
     }
 

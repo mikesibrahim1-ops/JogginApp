@@ -45,9 +45,27 @@ struct SavedRoute: Codable, Identifiable, Equatable {
     var activityTypes: [Int]? = nil
     /// When the activity was first shared (ms); earns Social Butterfly.
     var sharedAt: Int64? = nil
+    /// Walk together (Android field names): one partner's route, or a multiwalk's routes.
+    var buddyPoints: [Point]? = nil
+    var partnerAppId: String? = nil
+    var groupRoutes: [PartnerRoute]? = nil
+
+    /// Everyone walked with, from either form (partnerRoutes() on Android).
+    var partnerRoutes: [PartnerRoute] {
+        if let g = groupRoutes?.filter({ $0.points.count >= 2 }), !g.isEmpty { return g }
+        if let b = buddyPoints, b.count >= 2 { return [PartnerRoute(appId: partnerAppId, name: buddyName ?? "", points: b)] }
+        return []
+    }
 
     var mode: ActivityMode { ActivityMode(rawValue: activityType) ?? .walk }
     var date: Date { Date(timeIntervalSince1970: Double(timestamp) / 1000) }
     var distanceKm: Double { RunMath.distanceKm(points) }
     var durationSec: Int64 { RunMath.movingDurationSec(points) }
+}
+
+/// A partner's route saved with an activity done together.
+struct PartnerRoute: Codable, Equatable {
+    var appId: String?
+    var name: String
+    var points: [Point]
 }

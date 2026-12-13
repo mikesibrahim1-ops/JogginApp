@@ -131,6 +131,74 @@ extension AppStrings {
     var restoreBuddyAdopt: String { t("Restore buddies", "Επαναφορά φίλων") }
     var restoreBuddySkip: String { t("Runs only", "Μόνο δραστηριότητες") }
 
+    // Stage 3: walk together / multiwalk.
+    func runInvite(_ type: Int) -> String {
+        switch type {
+        case 1: t("Invite to a run", "Πρόσκληση για τρέξιμο")
+        case 2: t("Invite to a ride", "Πρόσκληση για ποδήλατο")
+        default: t("Invite to a walk", "Πρόσκληση για περπάτημα")
+        }
+    }
+    func runPickTitle(_ type: Int) -> String {
+        switch type {
+        case 1: t("Who do you want to run with?", "Με ποιον θέλετε να τρέξετε;")
+        case 2: t("Who do you want to ride with?", "Με ποιον θέλετε να κάνετε ποδήλατο;")
+        default: t("Who do you want to walk with?", "Με ποιον θέλετε να περπατήσετε;")
+        }
+    }
+    func runInviteTitle(_ type: Int, _ n: String) -> String {
+        switch type {
+        case 1: t("\(n) wants to run together", "Ο/Η \(n) θέλει να τρέξετε μαζί")
+        case 2: t("\(n) wants to ride together", "Ο/Η \(n) θέλει να κάνετε ποδήλατο μαζί")
+        default: t("\(n) wants to walk together", "Ο/Η \(n) θέλει να περπατήσετε μαζί")
+        }
+    }
+    func runSendBody(_ n: String) -> String {
+        t("\(n) gets an invite. If they accept, the activity starts on both phones. \(n) sees your route live on their map until your activity ends, and their phone keeps a copy of it with that activity in their history. Buddies who already see your location can also see this route while the activity lasts.",
+          "Ο/Η \(n) θα λάβει πρόσκληση. Αν την αποδεχτεί, η δραστηριότητα ξεκινά και στα δύο τηλέφωνα. Ο/Η \(n) βλέπει τη διαδρομή σας ζωντανά στον χάρτη μέχρι να τελειώσει η δραστηριότητά σας, και το τηλέφωνό του/της κρατά ένα αντίγραφό της με εκείνη τη δραστηριότητα στο ιστορικό. Όσοι φίλοι βλέπουν ήδη την τοποθεσία σας μπορούν επίσης να δουν αυτή τη διαδρομή όσο διαρκεί η δραστηριότητα.")
+    }
+    func runInviteBody(_ n: String) -> String {
+        t("If you accept, your activity starts now. \(n) sees your route live on their map until your activity ends, and their phone keeps a copy of it with that activity in their history. Buddies who already see your location can also see this route while the activity lasts.",
+          "Αν αποδεχτείτε, η δραστηριότητά σας ξεκινά τώρα. Ο/Η \(n) βλέπει τη διαδρομή σας ζωντανά στον χάρτη μέχρι να τελειώσει η δραστηριότητά σας, και το τηλέφωνό του/της κρατά ένα αντίγραφό της με εκείνη τη δραστηριότητα στο ιστορικό. Όσοι φίλοι βλέπουν ήδη την τοποθεσία σας μπορούν επίσης να δουν αυτή τη διαδρομή όσο διαρκεί η δραστηριότητα.")
+    }
+    func runAlsoInvited(_ names: [String], _ others: Int) -> String {
+        let more = others == 1 ? [t("1 other", "1 ακόμη")] : others > 1 ? [t("\(others) others", "\(others) ακόμη")] : []
+        var text = t("Also invited: ", "Προσκλήθηκαν επίσης: ") + (names + more).joined(separator: ", ") + "."
+        if !names.isEmpty {
+            text += t(" Your buddies among them who accept also see your route live and keep a copy in their history.",
+                      " Όσοι φίλοι σας από αυτούς αποδεχτούν βλέπουν επίσης τη διαδρομή σας ζωντανά και κρατούν αντίγραφο στο ιστορικό τους.")
+        }
+        if others > 0 { text += t(" You only see people on the map who are your buddies.", " Στον χάρτη βλέπετε μόνο όσους είναι φίλοι σας.") }
+        return text
+    }
+    var runNobody: String {
+        t("You have no buddies to invite yet. Add one with their Buddy code.",
+          "Δεν έχετε ακόμη φίλους για πρόσκληση. Προσθέστε έναν με τον κωδικό Buddy του.")
+    }
+    var runBlockOther: String {
+        t("You already have an invite out. Wait for the answer, or cancel it first.",
+          "Έχετε ήδη στείλει πρόσκληση. Περιμένετε την απάντηση ή ακυρώστε την πρώτα.")
+    }
+    var runBlockBusy: String { t("Finish your current activity first.", "Ολοκληρώστε πρώτα την τρέχουσα δραστηριότητα.") }
+    var runSend: String { t("Send invite", "Αποστολή πρόσκλησης") }
+    func runSendTo(_ n: Int) -> String { t("Send to \(n)", "Αποστολή σε \(n)") }
+    func runMaxPicked(_ n: Int) -> String { t("Up to \(n) buddies in one multiwalk.", "Έως \(n) φίλοι σε μία πολλαπλή βόλτα.") }
+    var runAccept: String { t("Accept and start", "Αποδοχή και έναρξη") }
+    var runNotNow: String { t("Not now", "Όχι τώρα") }
+    func runWaiting(_ n: String) -> String { t("Waiting for \(n)…", "Αναμονή για τον/την \(n)…") }
+    func runWaitingGroup(_ joined: Int, _ waiting: Int) -> String {
+        joined == 0 ? t("Waiting for \(waiting) buddies…", "Αναμονή για \(waiting) φίλους…")
+            : t("\(joined) joined · waiting for \(waiting)", "\(joined) μπήκαν · αναμονή για \(waiting)")
+    }
+    var multiwalkStart: String { t("Start a multiwalk", "Έναρξη πολλαπλής βόλτας") }
+    func runDeclined(_ n: String) -> String { t("\(n) can't join right now.", "Ο/Η \(n) δεν μπορεί να συμμετάσχει τώρα.") }
+    func runNoAnswer(_ n: String) -> String { t("\(n) didn't answer.", "Ο/Η \(n) δεν απάντησε.") }
+    var runSendFailed: String {
+        t("The invite couldn't be sent. Check your connection and try again.",
+          "Η πρόσκληση δεν στάλθηκε. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.")
+    }
+    func runWalkingWith(_ names: String) -> String { t("Together with \(names)", "Μαζί με \(names)") }
+
     var buddyPermissionNeeded: String {
         t("Buddy Link needs location permission. Allow it in Settings, then turn Buddy Link on again.",
           "Ο Σύνδεσμος Φίλου χρειάζεται άδεια τοποθεσίας. Επιτρέψτε την στις Ρυθμίσεις και ενεργοποιήστε ξανά τον Σύνδεσμο Φίλου.")

@@ -305,19 +305,59 @@ final class BuddyService: ObservableObject {
         }
     }
 
-    /// The per-buddy switch: they see each other only when both sides are on.
+    /// The per-buddy switch: they see each other only when both sides are on. Set by the
+    /// user, so a walk together ending no longer undoes it.
     func setShare(_ view: BuddyView, on: Bool) {
-        guard let me = identity.appId else { return }
-        let field = view.link.a == me ? "shareA" : "shareB"
+        Self.tempShares.remove(view.link.linkId)
         Task {
-            do {
-                try await db.collection("links").document(view.link.linkId).updateData([
-                    field: on ? FieldValue.serverTimestamp() : FieldValue.delete(),
-                    "updatedAt": FieldValue.serverTimestamp()
-                ])
-                if on { gate.reset() }   // send a fresh position straight away
-            } catch { notice = AppStrings.current.buddyFailure(map(error)) }
+            if !(await setShareRaw(linkId: view.link.linkId, a: view.link.a, on: on)) {
+                notice = AppStrings.current.buddyUnavailable
+            }
         }
+    }
+
+    /// My side of a link's share switch. True once the server has it.
+    func setShareRaw(linkId: String, a: String, on: Bool) async -> Bool {
+        guard let me = identity.appId else { return false }
+        do {
+            try await db.collection("links").document(linkId).updateData([
+                (a == me ? "shareA" : "shareB"): on ? FieldValue.serverTimestamp() : FieldValue.delete(),
+                "updatedAt": FieldValue.serverTimestamp()
+            ])
+            if on { gate.reset() }   // send a fresh position straight away
+            return true
+        } catch { return false }
+    }
+
+    /// Links whose switch is on only for the current walk together (Android's key, kept
+    /// until the switch-off reaches the server so a walk ending offline is retried).
+    static var tempShares: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "buddy_run_shares_temporary") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "buddy_run_shares_temporary") }
+    }
+
+    // MARK: Route mode (trail points, only during a walk together on the iPhone)
+
+    /// When on, each position also goes to my trail, which partners draw as a line.
+    private(set) var routeMode = UserDefaults.standard.bool(forKey: "buddy_run_route_temporary")
+
+    func setRouteMode(_ on: Bool) async -> Bool {
+        do {
+            try await updateMyUser(["shareMode": on ? "route" : "ping"])
+            routeMode = on
+            UserDefaults.standard.set(on, forKey: "buddy_run_route_temporary")
+            return true
+        } catch { return false }
+    }
+
+    /// Deletes my trail points, so Route for this walk shows this walk only, not older ones.
+    func clearMyTrail() async -> Bool {
+        guard let me = identity.appId else { return false }
+        do {
+            try await deleteAll(db.collection("locations").document(me).collection("trail")
+                .whereField("at", isLessThan: Timestamp(date: Date())))
+            return true
+        } catch { return false }
     }
 
     // MARK: Live position
@@ -332,8 +372,16 @@ final class BuddyService: ObservableObject {
             "at": Timestamp(date: at),
             "expireAt": Timestamp(date: at.addingTimeInterval(BuddyConstants.retentionSec))
         ]
-        db.collection("locations").document(me).setData(data)
+        // One batch, so an offline trail point isn't held back behind the fix's ack.
+        let ref = db.collection("locations").document(me)
+        let batch = db.batch()
+        batch.setData(data, forDocument: ref)
+        if routeMode { batch.setData(data, forDocument: ref.collection("trail").document()) }
+        batch.commit()
     }
+
+    /// Accepted, unblocked buddy by App ID.
+    func buddyView(_ appId: String) -> BuddyView? { activeBuddies.first { $0.id == appId } }
 
     // MARK: Listening (observeBuddies / observePendingRequests on Android)
 
