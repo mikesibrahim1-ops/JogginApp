@@ -42,6 +42,7 @@ struct BuddiesView: View {
                     addSection
                     if !buddy.invites.isEmpty { invitesSection }
                     buddiesSection
+                    ShareLinkSection(s: s)
                     if !buddy.blocked.isEmpty { blockedSection }
                     Section {
                         Button(s.buddyDeleteData, role: .destructive) { confirmDelete = true }

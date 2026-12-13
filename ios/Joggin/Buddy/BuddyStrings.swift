@@ -254,6 +254,33 @@ extension AppStrings {
     }
     var buddyLocationAskWait: String { t("Asked recently. Try again in a couple of minutes.", "Ζητήθηκε πρόσφατα. Δοκιμάστε ξανά σε λίγα λεπτά.") }
 
+    // Live web link (people without the app).
+    var shareLiveTitle: String { t("Share my location", "Κοινή χρήση τοποθεσίας") }
+    var shareLiveCreate: String { t("Create share link", "Δημιουργία συνδέσμου") }
+    var shareLiveLabelHint: String { t("Optional label (e.g. Evening run)", "Προαιρετική ετικέτα (π.χ. Βραδινό τρέξιμο)") }
+    func shareLiveRemaining(_ r: String) -> String { t("Link active for \(r)", "Σύνδεσμος ενεργός για \(r)") }
+    var shareLiveStop: String { t("Stop sharing", "Διακοπή κοινής χρήσης") }
+    var shareLiveCopy: String { t("Copy link", "Αντιγραφή συνδέσμου") }
+    var shareLiveShareSubject: String { t("My location on Joggin", "Η τοποθεσία μου στο Joggin") }
+    func shareLiveShareBody(_ url: String) -> String { t("See where I am: \(url)", "Δες πού βρίσκομαι: \(url)") }
+    var shareLiveSharePill: String { t("Share", "Κοινοποίηση") }
+    var shareWarnTitle: String { t("This link is one-way", "Αυτός ο σύνδεσμος είναι μονόδρομος") }
+    var shareWarnBody: String {
+        t("Anyone who gets this link can see your location for up to 1 hour, and you will not see theirs. It shows where you are now, follows you only while an activity is running, and otherwise changes when you send a new ping. Send it only to someone you know and trust. You can stop it at any time.",
+          "Όποιος λάβει τον σύνδεσμο μπορεί να βλέπει την τοποθεσία σας για έως 1 ώρα, χωρίς εσείς να βλέπετε τη δική του. Δείχνει πού βρίσκεστε τώρα, σας ακολουθεί μόνο όσο τρέχει μια δραστηριότητα και αλλιώς αλλάζει όταν στέλνετε νέο στίγμα. Στείλτε τον μόνο σε άτομο που γνωρίζετε και εμπιστεύεστε. Μπορείτε να τον διακόψετε όποτε θέλετε.")
+    }
+    var shareLinkPing: String { t("Send new ping", "Νέο στίγμα") }
+    var shareLinkPingSent: String { t("Ping sent", "Το στίγμα στάλθηκε") }
+    var shareLinkPingFailed: String {
+        t("Couldn't send the ping. Check location and connection.", "Δεν στάλθηκε το στίγμα. Ελέγξτε την τοποθεσία και τη σύνδεση.")
+    }
+    var shareLinkCopied: String { t("Link copied", "Ο σύνδεσμος αντιγράφηκε") }
+    var shareLinkStopped: String { t("Sharing stopped", "Η κοινή χρήση διακόπηκε") }
+    var shareLinkCreateFailed: String {
+        t("Couldn't create the link, try again", "Δεν ήταν δυνατή η δημιουργία του συνδέσμου, δοκιμάστε ξανά")
+    }
+    var shareLinkStopFailed: String { t("Couldn't stop sharing, try again", "Δεν ήταν δυνατή η διακοπή, δοκιμάστε ξανά") }
+
     var buddyPermissionNeeded: String {
         t("Buddy Link needs location permission. Allow it in Settings, then turn Buddy Link on again.",
           "Ο Σύνδεσμος Φίλου χρειάζεται άδεια τοποθεσίας. Επιτρέψτε την στις Ρυθμίσεις και ενεργοποιήστε ξανά τον Σύνδεσμο Φίλου.")

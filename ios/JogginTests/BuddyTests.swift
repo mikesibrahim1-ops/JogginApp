@@ -129,6 +129,18 @@ final class BuddyTests: XCTestCase {
         XCTAssertNil(Backup.parse(try Backup.export(routes: [], targets: [], repLog: [], completed: []))?.buddyAppId)
     }
 
+    func testWebLinkTokenAndUrl() {
+        let t = LiveWebLink.newToken()
+        XCTAssertEqual(t.count, 22)                                     // same shape as ShareToken.kt
+        XCTAssertNotNil(t.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression))
+        XCTAssertNotEqual(t, LiveWebLink.newToken())
+        XCTAssertEqual(LiveWebLink.url("abc"), "https://joggin-a69a7.web.app/s?t=abc")
+        let now = Date()
+        XCTAssertEqual(LiveWebLink.remaining(until: now.addingTimeInterval(-5), now: now), 0)
+        XCTAssertEqual(ShareLinkSection.minutes(3600), "1 h 0 min")
+        XCTAssertEqual(ShareLinkSection.minutes(47 * 60 + 30), "47 min")
+    }
+
     func testSha256MatchesRulesFormat() {
         XCTAssertEqual(BuddyIdentity.sha256Hex("abc"),
                        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")

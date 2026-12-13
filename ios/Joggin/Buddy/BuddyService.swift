@@ -66,6 +66,8 @@ final class BuddyService: ObservableObject {
     private var lastAnswerAt: Date?
     private var lastAskAt: [String: Date] = [:]
     private weak var tracker: RunTracker?
+    private var shareGate = LiveWriteGate()
+    private var sharePingWaiting = false
 
     init() {
         available = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil
@@ -82,7 +84,7 @@ final class BuddyService: ObservableObject {
             .store(in: &bag)
         tracker.$lastLocation
             .compactMap { $0 }
-            .sink { [weak self] loc in self?.lastLocation = loc; self?.maybeWrite(loc) }
+            .sink { [weak self] loc in self?.lastLocation = loc; self?.maybeWrite(loc); self?.mirrorShare(loc) }
             .store(in: &bag)
     }
 
@@ -847,6 +849,115 @@ final class BuddyService: ObservableObject {
             let f = map(error)
             return f == .permission ? .success(nil) : .failure(f)
         }
+    }
+
+    // MARK: Live web link (for people without the app)
+
+    struct ActiveShare: Equatable { var token: String; var expiresMs: Int64; var label: String?
+        var expires: Date { Date(timeIntervalSince1970: Double(expiresMs) / 1000) }
+        var url: String { LiveWebLink.url(token) }
+    }
+
+    /// The link that is live now, if any (Android's jog_prefs keys).
+    var activeShare: ActiveShare? {
+        let d = UserDefaults.standard
+        guard let token = d.string(forKey: "buddy_share_token") else { return nil }
+        let share = ActiveShare(token: token, expiresMs: Int64(d.double(forKey: "buddy_share_expires_at")),
+                                label: d.string(forKey: "buddy_share_label"))
+        return share.expires > Date() ? share : nil
+    }
+
+    private func saveShare(_ s: ActiveShare?) {
+        let d = UserDefaults.standard
+        d.set(s?.token, forKey: "buddy_share_token")
+        d.set(s.map { Double($0.expiresMs) }, forKey: "buddy_share_expires_at")
+        d.set(s?.label, forKey: "buddy_share_label")
+        objectWillChange.send()
+    }
+
+    /// Exactly the same Timestamp every time for the same ms, as the rules compare expiresAt.
+    private static func timestamp(ms: Int64) -> Timestamp {
+        Timestamp(seconds: ms / 1000, nanoseconds: Int32((ms % 1000) * 1_000_000))
+    }
+
+    /// Makes the link and sends the first position. False if it couldn't be made.
+    func createShareLink(label: String?) async -> Bool {
+        guard status == .on, let me = identity.appId else { return false }
+        let token = LiveWebLink.newToken()
+        let expiresMs = Int64((Date().timeIntervalSince1970 + LiveWebLink.lifetimeSec) * 1000)
+        let expires = Self.timestamp(ms: expiresMs)
+        let shownLabel = label.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        do {
+            // The owner record first: the share's create rule checks the caller owns the token.
+            try await db.collection("shareOwners").document(token).setData([
+                "ownerAppId": me, "createdAt": FieldValue.serverTimestamp(), "expiresAt": expires
+            ])
+            var data: [String: Any] = ["expiresAt": expires, "revoked": false]
+            if let shownLabel { data["label"] = shownLabel }
+            try await db.collection("shares").document(token).setData(data)
+        } catch { return false }
+        saveShare(ActiveShare(token: token, expiresMs: expiresMs, label: shownLabel))
+        shareGate.reset()
+        _ = await pingShareLink()
+        return true
+    }
+
+    /// Sends one position to the link now. False if none could be sent within 15 s.
+    func pingShareLink() async -> Bool {
+        guard activeShare != nil else { return false }
+        if let loc = lastLocation, Date().timeIntervalSince(loc.timestamp) < 120 {
+            return await writeShareFix(loc)
+        }
+        // No fresh fix: the next one goes out.
+        sharePingWaiting = true
+        tracker?.startPreview()
+        return true
+    }
+
+    /// While an activity runs, the link follows me (same 10 s / 10 m / 60 s rule as buddies).
+    private func mirrorShare(_ loc: CLLocation) {
+        guard activeShare != nil else { return }
+        let recording = tracker.map { $0.state != .idle } ?? false
+        if sharePingWaiting {
+            sharePingWaiting = false
+            Task { _ = await writeShareFix(loc) }
+        } else if recording, shareGate.shouldWrite(loc) {
+            Task { _ = await writeShareFix(loc) }
+        }
+    }
+
+    private func writeShareFix(_ loc: CLLocation) async -> Bool {
+        guard let share = activeShare else { return false }
+        var data: [String: Any] = [
+            "lat": loc.coordinate.latitude, "lon": loc.coordinate.longitude,
+            "at": Timestamp(date: loc.timestamp),
+            "expiresAt": Self.timestamp(ms: share.expiresMs)   // unchanged: the rules make it write-once
+        ]
+        if let label = share.label { data["label"] = label }
+        let ref = db.collection("shares").document(share.token)
+        // Offline the write would only queue: don't leave the user waiting.
+        return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            let once = ResumeOnce(cont)
+            ref.setData(data, merge: true) { err in once.resume(err == nil) }
+            Task {
+                try? await Task.sleep(for: .seconds(15))
+                once.resume(false)
+            }
+        }
+    }
+
+    /// Stops the link: revoked first so viewers lose it at once. The owner record stays as a
+    /// tombstone, so nobody can register the same token again.
+    func stopShareLink() async -> Bool {
+        guard let token = UserDefaults.standard.string(forKey: "buddy_share_token") else { return true }
+        let ref = db.collection("shares").document(token)
+        do {
+            if activeShare != nil { try await ref.updateData(["revoked": true]) }
+        } catch { return false }
+        saveShare(nil)
+        try? await ref.delete()
+        return true
     }
 
     // MARK: Helpers

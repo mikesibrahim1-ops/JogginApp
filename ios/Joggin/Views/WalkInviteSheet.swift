@@ -17,7 +17,7 @@ struct WalkInviteSheet: View {
                 }
                 .pickerStyle(.segmented)
 
-                Section(s.runPickTitle(type)) {
+                Section {
                     if buddy.activeBuddies.isEmpty { Text(s.runNobody).foregroundStyle(.secondary) }
                     ForEach(buddy.activeBuddies) { v in
                         Button {
@@ -31,6 +31,8 @@ struct WalkInviteSheet: View {
                             }
                         }
                     }
+                } header: {
+                    Text(s.runPickTitle(type))
                 } footer: {
                     if picked.count >= RunTogether.maxInvitees { Text(s.runMaxPicked(RunTogether.maxInvitees)) }
                 }

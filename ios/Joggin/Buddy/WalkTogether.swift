@@ -424,7 +424,7 @@ final class WalkTogether: ObservableObject {
 }
 
 /// Resumes a continuation exactly once (the write's answer or the timeout, whichever is first).
-private final class ResumeOnce: @unchecked Sendable {
+final class ResumeOnce: @unchecked Sendable {
     private var cont: CheckedContinuation<Bool, Never>?
     private let lock = NSLock()
     init(_ cont: CheckedContinuation<Bool, Never>) { self.cont = cont }

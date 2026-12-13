@@ -1,3 +1,4 @@
+import Security
 import CoreLocation
 import Foundation
 
@@ -201,4 +202,27 @@ struct CheerRateLimit {
 /// Report reasons, stored lowercase as on Android.
 enum ReportReason: String, CaseIterable, Identifiable { case name, picture, harassment, other
     var id: String { rawValue }
+}
+
+/// The live web link for people without the app (S2 on Android): a random token, a public
+/// page at joggin-a69a7.web.app/s?t=<token>, live for 1 hour, stoppable at any time.
+enum LiveWebLink {
+    static let lifetimeSec: TimeInterval = 3600
+
+    /// 16 random bytes as unpadded URL-safe base64: 22 characters of [A-Za-z0-9_-] (ShareToken.kt).
+    static func newToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func url(_ token: String) -> String { "https://joggin-a69a7.web.app/s?t=\(token)" }
+
+    /// "47 min" / "1 h 0 min" style time left; never negative.
+    static func remaining(until expires: Date, now: Date = Date()) -> TimeInterval {
+        max(0, expires.timeIntervalSince(now))
+    }
 }
