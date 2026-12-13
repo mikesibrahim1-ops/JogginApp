@@ -30,19 +30,17 @@ _Written 2026-12-13 00:19, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 - Earlier (round 4): a `reduce` inside `Float(...)` stalled the Swift type checker 15+ min; keep sums as plain loops.
 
 ## What's left over
-- CI run 49044896024 (commit df1d7d6: stages 3, 4 + web link) was in progress at writing time: result not known. Stages 1+2 PASSED (run 49043753784, 43 tests).
+- CI: all stages PASS. Run 49044896024 (commit df1d7d6: stages 1-4 + web link) succeeded, 55 tests, 0 failures. Stages 1+2 alone passed earlier (run 49043753784, 43 tests).
 - Nothing that talks to Firebase has been tested (CI has no plist). All Buddy Link behaviour is untested on a real device.
 - Branch `ios-app` pushed, not merged. Working tree clean.
 - Not built on iOS: push alerts (need APNs key from a paid Apple Developer account uploaded to Firebase; until then invites, cheers and requests only arrive while the app is open), https universal links for invites (need paid account + associated domains).
 - Waiting on the user: Apple Developer account (~£79/yr) or a Mac with Xcode, to run on an iPhone.
-- A `ScheduleWakeup` fallback was set in-session to re-check CI; it does not carry over.
 
 ## What's next
-1. Check run 49044896024: `gh run view 49044896024 --log | Select-String ' error:|Executed \d+ tests, with|TEST '` (from the repo root). Fix any compile errors, push, repeat until green.
-2. Update memory `joggin-ios-app.md` with the result.
-3. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, ship a TestFlight build, then test with an Android phone: add by code, invite link, share switch both ways, cheer, walk together, multiwalk, username search, picture, web link.
-4. After that: create an APNs key, upload it to Firebase, add FirebaseMessaging + push handling; add associated domains for https invite links.
-5. Merge `ios-app` only after the user has tried and accepted it.
+1. Nothing to fix in CI. To re-check after a change: `gh run list --branch ios-app --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '` (from the repo root).
+2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, ship a TestFlight build, then test with an Android phone: add by code, invite link, share switch both ways, cheer, walk together, multiwalk, username search, picture, web link.
+3. After that: create an APNs key, upload it to Firebase, add FirebaseMessaging + push handling; add associated domains for https invite links.
+4. Merge `ios-app` only after the user has tried and accepted it.
 
 ## Key files and commands
 - Repo: `C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude`, branch `ios-app`, latest commit `df1d7d6`.
