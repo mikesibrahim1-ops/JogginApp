@@ -37,6 +37,7 @@ struct BuddiesView: View {
                         TextField(s.yourName, text: $name)
                             .onSubmit { buddy.updateName(name) }
                     }
+                    BuddyProfileSections(s: s)
                     codeSection(id)
                     addSection
                     if !buddy.invites.isEmpty { invitesSection }
@@ -153,12 +154,20 @@ struct BuddiesView: View {
             ForEach(buddy.activeBuddies) { v in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Circle().fill(v.isLive() ? .green : .gray).frame(width: 10, height: 10)
+                        avatar(buddy.photos[v.id], name: v.name, size: 34)
+                            .overlay(alignment: .bottomTrailing) {
+                                Circle().fill(v.isLive() ? .green : .gray).frame(width: 10, height: 10)
+                            }
                         Text(v.name).bold()
                         Spacer()
                         Text(v.isLive() ? s.buddyStatusSharing : s.buddyStatusUnavailable)
                             .font(.caption).foregroundStyle(.secondary)
                         Menu {
+                            if v.bothShare {
+                                Button(s.buddyRequestLocation, systemImage: "location") {
+                                    message = buddy.requestLocation(v) ? s.buddyLocationAsked : s.buddyLocationAskWait
+                                }
+                            }
                             Button(s.buddyBlock, systemImage: "hand.raised") { blocking = v }
                             Button(s.reportAction, systemImage: "flag") { reporting = v }
                             Button(s.buddyRemove, systemImage: "person.badge.minus", role: .destructive) { removing = v }

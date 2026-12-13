@@ -30,11 +30,7 @@ struct TrackView: View {
                 // Buddies who share with me (both switches on) and have a fresh position.
                 ForEach(liveBuddies, id: \.id) { b in
                     Annotation(b.name, coordinate: b.coordinate) {
-                        Text(String(b.name.prefix(1)).uppercased())
-                            .font(.headline).foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(.blue))
-                            .overlay(Circle().stroke(.white, lineWidth: 2))
+                        avatar(buddy.photos[b.id], name: b.name, size: 34)
                     }
                 }
             }

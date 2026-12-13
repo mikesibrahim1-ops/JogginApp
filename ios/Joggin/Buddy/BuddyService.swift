@@ -4,6 +4,7 @@ import FirebaseAuth
 import FirebaseCore
 import FirebaseFirestore
 import Foundation
+import UIKit
 
 /// Buddy Link on the iPhone, talking to the same Firestore as the Android app
 /// (FirebaseBuddyRepository.kt). Documents are keyed by our own App ID; the anonymous
@@ -26,6 +27,8 @@ final class BuddyService: ObservableObject {
     @Published private(set) var blocked: [String: String] = [:]
     /// A cheer just arrived; shown as a banner for a few seconds.
     @Published var cheerBanner: String?
+    /// Buddies' pictures (accepted, unblocked buddies who chose to show one).
+    @Published private(set) var photos: [String: UIImage] = [:]
 
     var activeBuddies: [BuddyView] { buddies.filter { blocked[$0.id] == nil } }
     var invites: [BuddyLink] { incoming.filter { blocked[$0.a] == nil } }
@@ -57,6 +60,12 @@ final class BuddyService: ObservableObject {
     private var cheerLimit = CheerRateLimit()
     private var seenCheers: Set<String> = []
     private var cheerListener: ListenerRegistration?
+    private var photoListeners: [String: ListenerRegistration] = [:]
+    private var locReqListener: ListenerRegistration?
+    private var lastLocation: CLLocation?
+    private var lastAnswerAt: Date?
+    private var lastAskAt: [String: Date] = [:]
+    private weak var tracker: RunTracker?
 
     init() {
         available = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil
@@ -67,12 +76,13 @@ final class BuddyService: ObservableObject {
 
     /// Follows the tracker so a fresh position goes to buddies while sharing.
     func attach(to tracker: RunTracker) {
+        self.tracker = tracker
         tracker.$authorization
             .sink { [weak self] a in self?.authorized = (a == .authorizedWhenInUse || a == .authorizedAlways) }
             .store(in: &bag)
         tracker.$lastLocation
             .compactMap { $0 }
-            .sink { [weak self] loc in self?.maybeWrite(loc) }
+            .sink { [weak self] loc in self?.lastLocation = loc; self?.maybeWrite(loc) }
             .store(in: &bag)
     }
 
@@ -414,6 +424,8 @@ final class BuddyService: ObservableObject {
                 }
             })
         watchCheers(me)
+        watchLocationRequests(me)
+        if photoShared, let jpeg = myPhoto { Task { _ = await uploadPhoto(jpeg) } }
     }
 
     private func stopListening() {
@@ -421,6 +433,8 @@ final class BuddyService: ObservableObject {
         userListeners.values.forEach { $0.remove() }; userListeners = [:]
         locListeners.values.forEach { $0.remove() }; locListeners = [:]
         cheerListener?.remove(); cheerListener = nil
+        photoListeners.values.forEach { $0.remove() }; photoListeners = [:]; photos = [:]
+        locReqListener?.remove(); locReqListener = nil
         links = [:]; users = [:]; locations = [:]; visible = []
         reportedA = false; reportedB = false
         buddies = []; incoming = []; outgoing = []; blocked = [:]
@@ -602,6 +616,7 @@ final class BuddyService: ObservableObject {
 
     private func watchUser(_ other: String) {
         guard userListeners[other] == nil, let me = identity.appId else { return }
+        watchPhoto(other)
         userListeners[other] = db.collection("users").document(other).addSnapshotListener { [weak self] s, _ in
             MainActor.assumeIsolated {
                 guard let self, let s, s.exists else { return }
@@ -646,6 +661,191 @@ final class BuddyService: ObservableObject {
                 self.locations[other] = BuddyLocation(lat: lat, lon: lon, at: at)
                 self.emit(me: me)
             }
+        }
+    }
+
+    // MARK: Pictures
+
+    /// My picture (base64 thumbnail), kept on the phone; shared only while photoShared is on.
+    var myPhoto: String? { UserDefaults.standard.string(forKey: "buddy_photo_jpeg") }
+    var photoShared: Bool { UserDefaults.standard.bool(forKey: "buddy_show_photo") }
+
+    /// New picture chosen (nil = removed). Returns false if the server didn't take it.
+    func setMyPhoto(_ jpeg: String?) async -> Bool {
+        UserDefaults.standard.set(jpeg, forKey: "buddy_photo_jpeg")
+        objectWillChange.send()
+        guard photoShared else { return true }
+        return await uploadPhoto(jpeg)
+    }
+
+    /// "Show my picture to others": off also removes it from the server.
+    func setPhotoShared(_ on: Bool) async -> Bool {
+        UserDefaults.standard.set(on, forKey: "buddy_show_photo")
+        objectWillChange.send()
+        return await uploadPhoto(on ? myPhoto : nil)
+    }
+
+    private func uploadPhoto(_ jpeg: String?) async -> Bool {
+        guard status == .on, let me = identity.appId else { return false }
+        let ref = db.collection("users").document(me).collection("shared").document("photo")
+        do {
+            if let jpeg { try await ref.setData(["jpeg": jpeg, "updatedAt": FieldValue.serverTimestamp()]) }
+            else { try await ref.delete() }
+            _ = await refreshPublicProfile()
+            return true
+        } catch { return false }
+    }
+
+    private func watchPhoto(_ other: String) {
+        guard photoListeners[other] == nil else { return }
+        photoListeners[other] = db.collection("users").document(other).collection("shared").document("photo")
+            .addSnapshotListener { [weak self] s, err in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if err != nil {
+                        // Refused (e.g. their Buddy Link is off): try again later.
+                        self.photoListeners.removeValue(forKey: other)?.remove()
+                        self.photos[other] = nil
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(5 * BuddyConstants.listenerRetrySec))
+                            if self.userListeners[other] != nil { self.watchPhoto(other) }
+                        }
+                        return
+                    }
+                    self.photos[other] = (s?.get("jpeg") as? String).flatMap(PhotoThumbnail.decode)
+                }
+            }
+    }
+
+    // MARK: Location requests
+
+    /// Ask a buddy's phone for a fresh position (at most every 2 minutes per buddy).
+    /// False when asked too recently.
+    func requestLocation(_ v: BuddyView) -> Bool {
+        guard let me = identity.appId else { return false }
+        if let last = lastAskAt[v.id], Date().timeIntervalSince(last) < 120 { return false }
+        lastAskAt[v.id] = Date()
+        db.collection("locations").document(v.id).collection("locReq").document(me)
+            .setData(["at": FieldValue.serverTimestamp()])
+        return true
+    }
+
+    /// A buddy asked where I am: answer with one fix while the app is open or recording,
+    /// at most once a minute whoever asks.
+    private func watchLocationRequests(_ me: String) {
+        locReqListener = db.collection("locations").document(me).collection("locReq")
+            .addSnapshotListener { [weak self] qs, _ in
+                MainActor.assumeIsolated {
+                    guard let self, let docs = qs?.documents, !docs.isEmpty else { return }
+                    docs.forEach { $0.reference.delete() }
+                    let open = UIApplication.shared.applicationState == .active
+                    let recording = self.tracker.map { $0.state != .idle } ?? false
+                    guard open || recording else { return }
+                    if let last = self.lastAnswerAt, Date().timeIntervalSince(last) < 60 { return }
+                    self.lastAnswerAt = Date()
+                    self.gate.reset()
+                    if let loc = self.lastLocation, Date().timeIntervalSince(loc.timestamp) < 120 {
+                        self.maybeWrite(loc)
+                    } else {
+                        self.tracker?.startPreview()   // the next fix goes out (gate was reset)
+                    }
+                }
+            }
+    }
+
+    // MARK: Usernames (permanent once claimed; public only while profiles/{me} exists)
+
+    /// My claimed username (nil if none) and whether I can be found by it.
+    func myUsername() async -> (name: String?, isPublic: Bool)? {
+        guard let me = identity.appId else { return nil }
+        do {
+            let handle = try await db.collection("handles").document(me).getDocument(source: .server)
+            let profile = try await db.collection("profiles").document(me).getDocument(source: .server)
+            let name = handle.get("name") as? String ?? profile.get("username") as? String ?? handle.get("key") as? String
+            return (name, profile.exists)
+        } catch { return nil }
+    }
+
+    enum UsernameResult: Equatable { case ok, taken, failed }
+
+    /// Claims the name (if not yet) and publishes the profile. A taken name fails the whole batch.
+    func goPublic(_ typed: String, stats: BadgeStats?) async -> UsernameResult {
+        guard let me = identity.appId, let key = Usernames.key(typed), Usernames.allowed(key) else { return .taken }
+        let handle = db.collection("handles").document(me)
+        do {
+            let mine = try await handle.getDocument(source: .server)
+            let claimed = mine.get("key") as? String
+            if let claimed, claimed != key { return .taken }   // a username is permanent
+            let shown = mine.get("name") as? String ?? Usernames.clean(typed)
+            let batch = db.batch()
+            if claimed == nil {
+                batch.setData(["appId": me], forDocument: db.collection("usernames").document(key))
+                batch.setData(["key": key, "name": shown], forDocument: handle)
+            }
+            batch.setData(profileData(shown, stats: stats), forDocument: db.collection("profiles").document(me))
+            try await batch.commit()
+            UserDefaults.standard.set(stats != nil, forKey: "buddy_show_stats")
+            return .ok
+        } catch {
+            let e = error as NSError
+            return e.domain == FirestoreErrorDomain && e.code == FirestoreErrorCode.permissionDenied.rawValue ? .taken : .failed
+        }
+    }
+
+    func goPrivate() async -> Bool {
+        guard let me = identity.appId else { return false }
+        do { try await db.collection("profiles").document(me).delete(); return true } catch { return false }
+    }
+
+    var statsShown: Bool { UserDefaults.standard.bool(forKey: "buddy_show_stats") }
+
+    /// Re-publishes my public profile when the picture or badge changed (only while public).
+    func refreshPublicProfile(stats: BadgeStats? = nil) async -> Bool {
+        guard let me = identity.appId else { return false }
+        let ref = db.collection("profiles").document(me)
+        do {
+            let p = try await ref.getDocument(source: .server)
+            guard let name = p.get("username") as? String else { return true }
+            let badge = stats ?? (statsShown ? BadgeStats.from(p.get("stats")) : nil)
+            try await ref.setData(profileData(name, stats: badge))
+            return true
+        } catch { return false }
+    }
+
+    func setStatsShown(_ on: Bool, stats: BadgeStats) async -> Bool {
+        UserDefaults.standard.set(on, forKey: "buddy_show_stats")
+        objectWillChange.send()
+        guard let me = identity.appId else { return false }
+        let ref = db.collection("profiles").document(me)
+        do {
+            let p = try await ref.getDocument(source: .server)
+            guard let name = p.get("username") as? String else { return true }
+            try await ref.setData(profileData(name, stats: on ? stats : nil))
+            return true
+        } catch { return false }
+    }
+
+    private func profileData(_ name: String, stats: BadgeStats?) -> [String: Any] {
+        var d: [String: Any] = ["username": name, "updatedAt": FieldValue.serverTimestamp()]
+        if photoShared, let jpeg = myPhoto { d["jpeg"] = jpeg }
+        if let stats { d["stats"] = stats.map }
+        return d
+    }
+
+    /// Looks up a public user by exact username. Unknown, private and blocking users all
+    /// read as "not found" (the rules refuse them alike).
+    func findPublic(_ typed: String) async -> Result<PublicProfile?, BuddyFailure> {
+        guard let key = Usernames.key(typed) else { return .success(nil) }
+        do {
+            guard let owner = try await db.collection("usernames").document(key).getDocument(source: .server)
+                .get("appId") as? String else { return .success(nil) }
+            let p = try await db.collection("profiles").document(owner).getDocument(source: .server)
+            guard let name = p.get("username") as? String else { return .success(nil) }
+            return .success(PublicProfile(appId: owner, username: name, jpeg: p.get("jpeg") as? String,
+                                          stats: BadgeStats.from(p.get("stats"))))
+        } catch {
+            let f = map(error)
+            return f == .permission ? .success(nil) : .failure(f)
         }
     }
 

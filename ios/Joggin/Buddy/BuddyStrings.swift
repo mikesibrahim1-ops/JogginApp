@@ -199,6 +199,61 @@ extension AppStrings {
     }
     func runWalkingWith(_ names: String) -> String { t("Together with \(names)", "Μαζί με \(names)") }
 
+    // Stage 4: usernames, pictures, location requests.
+    var usernameTitle: String { t("Username", "Όνομα χρήστη") }
+    var usernameHint: String { t("Choose a username", "Επιλέξτε όνομα χρήστη") }
+    var usernameRules: String {
+        t("3 to 20 letters, numbers or _. You can't change it later.", "3 έως 20 λατινικοί χαρακτήρες, αριθμοί ή _. Δεν αλλάζει αργότερα.")
+    }
+    var usernamePrivate: String { t("Private: nobody can find you by searching", "Ιδιωτικό: κανείς δεν μπορεί να σας βρει με αναζήτηση") }
+    var usernamePublic: String {
+        t("Public: anyone who types your username can find you", "Δημόσιο: όποιος πληκτρολογήσει το όνομά σας μπορεί να σας βρει")
+    }
+    var usernamePublicLabel: String { t("Public", "Δημόσιο") }
+    var usernameConfirmTitle: String { t("Go public?", "Να γίνει δημόσιο;") }
+    func usernameConfirmBody(_ n: String) -> String {
+        t("Anyone who types @\(n) will see that name and your initial, or your profile picture if Show my picture to others is on. They can send you a buddy request. Your location and activities are not shown. You can go private again at any time.",
+          "Όποιος πληκτρολογήσει @\(n) θα βλέπει αυτό το όνομα και το αρχικό σας, ή τη φωτογραφία προφίλ σας αν είναι ενεργή η επιλογή «Η φωτογραφία μου σε άλλους». Μπορεί να σας στείλει αίτημα φιλίας. Η τοποθεσία και οι δραστηριότητές σας δεν εμφανίζονται. Μπορείτε να το κάνετε ξανά ιδιωτικό όποτε θέλετε.")
+    }
+    var usernameConfirm: String { t("Go public", "Δημόσιο") }
+    func usernamePermanent(_ n: String) -> String {
+        t("@\(n) will be your username for good: you can't change it later.", "Το @\(n) θα είναι το μόνιμο όνομα χρήστη σας: δεν αλλάζει αργότερα.")
+    }
+    var usernameTaken: String { t("That username isn't available", "Αυτό το όνομα χρήστη δεν είναι διαθέσιμο") }
+    var usernameFailed: String {
+        t("Couldn't save. Check your connection and try again", "Η αποθήκευση απέτυχε. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά")
+    }
+    var usernameFindTitle: String { t("Find someone by username", "Εύρεση με όνομα χρήστη") }
+    var usernameSearch: String { t("Search", "Αναζήτηση") }
+    var usernameSearching: String { t("Searching…", "Αναζήτηση…") }
+    var usernameNotFound: String { t("No public user with that username", "Δεν υπάρχει δημόσιος χρήστης με αυτό το όνομα") }
+    var usernameIsYou: String { t("That's you", "Αυτός είστε εσείς") }
+    var usernameAddBuddy: String { t("Add buddy", "Προσθήκη φίλου") }
+    var usernameAlreadyBuddy: String { t("Already your buddy", "Είναι ήδη φίλος σας") }
+    var usernameRequestSent: String { t("Request sent", "Το αίτημα στάλθηκε") }
+    var statsBadgeSwitch: String { t("Show my stats badge", "Εμφάνιση του σήματος στατιστικών") }
+    var statsBadgeExplain: String {
+        t("Anyone who finds your username sees your total km, activities and achievements (walking and running only)",
+          "Όποιος βρει το όνομα χρήστη σας βλέπει τα συνολικά σας χλμ, δραστηριότητες και επιτεύγματα (μόνο περπάτημα και τρέξιμο)")
+    }
+    var statsBadgeTitle: String { t("Badge of honour", "Τιμητικό σήμα") }
+    var statsBadgeKm: String { t("km in total", "χλμ συνολικά") }
+    var statsBadgeActivities: String { t("activities", "δραστηριότητες") }
+    var statsBadgeAchievements: String { t("achievements", "επιτεύγματα") }
+    var buddyPhotoLabel: String { t("Show my picture to others", "Η φωτογραφία μου σε άλλους") }
+    var buddyPhotoExplain: String {
+        t("Buddies see your profile picture on their map, and so does anyone who finds your username while you are public. Off: they see your initial, and the picture is removed from the server.",
+          "Οι φίλοι βλέπουν τη φωτογραφία προφίλ σας στον χάρτη τους, όπως και όποιος βρει το όνομα χρήστη σας όσο είστε δημόσιοι. Απενεργοποιημένο: βλέπουν το αρχικό σας και η φωτογραφία αφαιρείται από τον διακομιστή.")
+    }
+    var buddyPhotoChoose: String { t("Choose picture", "Επιλογή φωτογραφίας") }
+    var buddyPhotoRemove: String { t("Remove picture", "Αφαίρεση φωτογραφίας") }
+    var buddyRequestLocation: String { t("Request location now", "Αίτηση τοποθεσίας τώρα") }
+    var buddyLocationAsked: String {
+        t("Asked. Their position updates if their app is open or recording.",
+          "Στάλθηκε. Η θέση ενημερώνεται αν η εφαρμογή τους είναι ανοιχτή ή καταγράφει.")
+    }
+    var buddyLocationAskWait: String { t("Asked recently. Try again in a couple of minutes.", "Ζητήθηκε πρόσφατα. Δοκιμάστε ξανά σε λίγα λεπτά.") }
+
     var buddyPermissionNeeded: String {
         t("Buddy Link needs location permission. Allow it in Settings, then turn Buddy Link on again.",
           "Ο Σύνδεσμος Φίλου χρειάζεται άδεια τοποθεσίας. Επιτρέψτε την στις Ρυθμίσεις και ενεργοποιήστε ξανά τον Σύνδεσμο Φίλου.")
