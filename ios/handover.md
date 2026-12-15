@@ -1,5 +1,5 @@
 # Handover: Joggin iPhone app (SwiftUI)
-_Updated 2026-12-15 17:57, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
+_Updated 2026-12-15 18:02, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
 
 ## Main goals
 - End goal: a separate iPhone version of Joggin that matches the Android app and works with Android users (same Firebase project, same backup format, same invite links).
@@ -54,7 +54,7 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
 - Push to a fully closed app: NO Cloud Functions are deployed on `joggin-a69a7` (`firebase functions:list` is empty), so Android doesn't have it either. Needs the Blaze plan + deploy (user's decision), an APNs key (paid Apple account), and an `apns` alert block in `functions/index.js` (it sends data-only messages today) plus FCM on iOS.
 - Universal links need, once there is a paid Apple account: put the real Team ID in place of `TEAMID` in `ios/apple-app-site-association.template`, copy it to `firebase-hosting/public/.well-known/apple-app-site-association` (no extension), then deploy hosting (ask the user first; live site). A free Apple ID cannot sign the associated-domains entitlement: remove the `CODE_SIGN_ENTITLEMENTS` line for a free-account build.
-- Android, found 12-15: `.well-known/assetlinks.json` lists only `com.example.joggingapp`, not the Play build `uk.mariasmarket.joggin`, so Play-build phones open invites through the web page. Fix needs the Play app-signing SHA-256 from Play Console.
+- Android `assetlinks.json`: branch `play-assetlinks` (off main, 445b161, pushed, NOT deployed) adds the Play build `uk.mariasmarket.joggin` with the debug key (24:0D…) and the upload key `joggin-release.jks` (45:60…), checked with keytool. Still missing: Google's Play app-signing SHA-256 (Play Console > Test and release > App integrity > App signing). On 12-15 Play Console only said "Complete account verifications to create apps", so no app and no key exist yet. Add it after the app is created and the first AAB uploaded; then deploy hosting (ask first).
 - Waiting on the user: Apple Developer account (~£79/yr) or a Mac with Xcode, to run on an iPhone.
 
 ## What's next
