@@ -1,10 +1,10 @@
 # Handover: Joggin iPhone app (SwiftUI)
-_Updated 2026-12-15 17:26, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
+_Updated 2026-12-15 17:52, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
 
 ## Main goals
 - End goal: a separate iPhone version of Joggin that matches the Android app and works with Android users (same Firebase project, same backup format, same invite links).
 - 2026-12-13: Buddy Link ported in 4 stages + live web link (all on `ios-app`, CI green, 55 tests).
-- 2026-12-15: Android features that were missing on iOS, each on its own stacked branch (below).
+- 2026-12-15: Android features that were missing on iOS, each on its own stacked branch (below). Every Android alert now has an iOS version, except push to a fully closed app.
 
 ## Rules
 - Each feature on its own branch; merge only after the user has tested and accepted it. Do NOT merge any iOS branch until the user has tried it on an iPhone.
@@ -12,48 +12,56 @@ _Updated 2026-12-15 17:26, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 - `GoogleService-Info.plist` stays out of the public repo (gitignored), like Android's `google-services.json`.
 - Match Android wording (EN + Greek) and Firestore document shapes exactly; `../firestore.rules` is the authority. No rules were changed for iOS.
 - Port Android's unit tests along with the logic, so both apps are checked against the same cases.
+- Ask before anything outward-facing or paid (Firebase Blaze, deploying Cloud Functions, Apple account).
 - Use they/them.
 
 ## Branch stack (each built on the one before; none merged)
-`ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom`
+`ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom` → `ios-steps` → `ios-local-alerts` → `ios-unlinked-online-alerts` → `ios-medal-alert`
 
 | Branch | Commit | What |
 |---|---|---|
 | ios-history-compare | d6abeae | `SameRoute.swift` (port of SameRoute.kt): 🥇/🥈 on History rows, "Same route" banner, gold/silver corner, earlier best dotted purple with Show/Hide (`show_old_route`). `Heights.swift` (heightColouring port) + ⛰ Height switch with key. `Views/RouteMapView.swift` shared map + full-screen map. |
 | ios-live-compare | 6da3b9a | `SameRoute.Live` (LiveRouteCompare port): checked at each whole km in `RunTracker`, banner at the top of the Track map, spoken after the km cue. `RunTracker.history` closure is set in `JogginApp` so walk-together starts get it too. |
-| ios-finish-summary | 3f84418 | `Views/SummaryView.swift` (SummaryScreen port) opens after Finish; new-medal sheet follows Done. No Steps row (iOS doesn't count steps). `HeightChart`, `CornerMedal`, `BuddyRouteLegend` are shared views. |
+| ios-finish-summary | 3f84418 | `Views/SummaryView.swift` (SummaryScreen port) opens after Finish; new-medal sheet follows Done. `HeightChart`, `CornerMedal`, `BuddyRouteLegend` are shared views. |
 | ios-hand-drawn | 65a88f3 | `ManualRoute.swift` (RouteDraft/build/hitTest port) + `Views/RouteEditorView.swift` (MapReader). ✍️ button in the History toolbar; By hand badge, ≈ figures, purple banner, dashed purple line, Edit. Share text says not GPS tracked. `RouteStore.saveManual` keeps date order. |
 | ios-pin-menu | a3f175a | Tap a buddy's picture on the Track map → bubble: name, "updated N min ago", 🤝 invite (`walk.invite`, says why when blocked), 💪 cheer. Map tap closes it; results show as a 2.5 s note. |
 | ios-locate-zoom | 4dce946 | Own locate button replaces `MapUserLocationButton`. First fix + locate → about 400 m across (≈ Android zoom 18); follows at the current zoom until the map is moved by hand. |
+| ios-steps | fec4282 | `CMPedometer` in `RunTracker` (counts banked across pauses), 👟 on the Track card, Steps row on the summary and detail, "Most steps" record, steps in share text. Motion permission text updated. |
+| ios-local-alerts | 3654b7a | `LocalAlerts.swift`: local notifications only while the app is not active: buddy request, accepted, cheer, walk invite, walk accepted, quiet "location shared". Lock-screen placeholder when previews are hidden. |
+| ios-unlinked-online-alerts | 928eb98 | `Buddy/BuddyTransitions.swift` (pure port of BuddyTransitions.kt + its tests) now decides all buddy alerts: re-requests within the cap, phone-side limit of 2 alerts per request per 24 h (UserDefaults `buddy_request_alert_log`), accepted waits 3 s for the name, new "Buddy unlinked" and "Buddy online". `BuddyLink.reqCount` added. |
+| ios-medal-alert | e0e05b8 | `MedalWatch.swift`: "Achievement unlocked 🏅" per newly earned medal after any change to saved activities (first look after launch is silent; Finish-sheet medals skipped). Shows as a banner even in the foreground; tap opens that medal on the Medals tab (TabView now has tags, Medals = 3). It is the app's only `UNUserNotificationCenter` delegate. Permission is asked at the first medal. |
 
-Tests added: `SameRouteTests.swift` (Android SameRouteTest cases + live compare + height colours + spoken text), `ManualRouteTests.swift` (Android ManualRouteTest cases incl. "counts for nothing" and backup round trip).
+Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`, steps in `RunStatsTests`, medal transitions in `MedalsTests`.
 
 ## Differences from Android (on purpose)
-- Hand-drawn routes: tap sets the start and adds points, drag moves a point, tap the line inserts a point once finished (Android uses press-and-hold). The ✍️ button is in History, not on the Track map. Edit keeps the route id (Android makes a new id to refresh its map-picture cache; iOS has none).
-- Summary: no Steps row.
+- Hand-drawn routes: tap sets the start and adds points, drag moves a point, tap the line inserts a point once finished (Android uses press-and-hold). The ✍️ button is in History, not on the Track map. Edit keeps the route id.
 - Live compare: the iOS "types" for a walk use distance / elapsed time for the walk→run check (Android averages point speeds).
+- Buddy alerts are posted only when the app isn't on screen (the in-app banners/alerts cover the foreground). iOS can't force alerts hidden on the lock screen; it shows the placeholder only when the user's previews setting hides them.
 
 ## What failed
-- CI 2026-12-15: `macos-26` jobs queued 15+ minutes; run 49593228154 was never given a machine ("The job was not acquired by Runner of type hosted"). Not a code fault. While queued, older runs were cancelled and the newest stacked branch pushed, so one run covers the whole stack.
+- CI 2026-12-15: macOS runners often queue 5-15 min; run 49593228154 was never given a machine ("not acquired by Runner"). Not a code fault. Pattern used: cancel the queued run and push the newest stacked branch so one run covers the stack (cancelled runs show as "failed" in watchers).
 - Earlier (still worth knowing): duplicate string names break the build (check `Strings.swift` and `Buddy/BuddyStrings.swift` first); `Section("title") {} footer: {}` doesn't exist; an enum named `ShareLink` hides SwiftUI's; a `reduce` inside `Float(...)` stalled the type checker.
 
+## CI results
+- Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
+- `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
+- Pending at 17:52: `ios-medal-alert` run (covers ios-unlinked-online-alerts too).
+
 ## What's left over
-- CI result for the stack is pending: run 49600536218 (`ios-locate-zoom`, macos-26) was in progress at 17:26. Nothing from 2026-12-15 has compiled yet, so expect possible small build errors (MapKit `MapReader`/`MapProxy.convert`, `onMapCameraChange`, map content builders).
-- Branch `ci-macos-15` (6176dcd, off ios-locate-zoom): test of running CI on `macos-15` with Xcode 26 selected (`xcode-select` the newest `/Applications/Xcode_26*.app`). If it passes and starts faster, move that workflow change onto the stack; if Xcode 26 isn't there, stay on macos-26.
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
-- Not on iOS yet: push alerts (need an APNs key from a paid Apple Developer account), https universal links (need paid account + associated domains), step counting, Android's buddy-focus zoom.
+- Push to a fully closed app: NO Cloud Functions are deployed on `joggin-a69a7` (`firebase functions:list` is empty), so Android doesn't have it either. Needs the Blaze plan + deploy (user's decision), an APNs key (paid Apple account), and an `apns` alert block in `functions/index.js` (it sends data-only messages today) plus FCM on iOS.
+- Not on iOS yet: https universal links (paid account + associated domains), Android's buddy-focus zoom from a notification tap.
 - Waiting on the user: Apple Developer account (~£79/yr) or a Mac with Xcode, to run on an iPhone.
 
 ## What's next
-1. Read the CI results: `gh run list --workflow "iOS build" --limit 4`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix build errors on the lowest branch they belong to and rebase the branches above, or fix on the top branch if simpler (say which).
-2. Decide macos-15 vs macos-26 from the `ci-macos-15` run.
-3. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route).
-4. Merge the stack only after the user has tried it and accepted it.
+1. Read the `ios-medal-alert` CI result: `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
+2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background).
+3. Merge the stack only after the user has tried it and accepted it.
 
 ## Key files and commands
 - Repo: `C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude`; iOS code in `ios/Joggin/` (Buddy code in `ios/Joggin/Buddy/`, screens in `ios/Joggin/Views/`), tests in `ios/JogginTests/`, XcodeGen spec `ios/project.yml` (no .xcodeproj committed; new files are picked up by folder).
-- Android sources ported from (`app/src/main/java/com/example/joggingapp/`): `SameRoute.kt`, `SameRouteViews.kt`, `Elevation.kt`, `ManualRoute.kt`, `RouteEditorScreen.kt`, `MarkerBubble.kt`, `MainActivity.kt` (SummaryScreen, RouteMap, buddy actions), `ForegroundLocationService.kt` (per-km compare), `Strings.kt`; Buddy Link from `FirebaseBuddyRepository.kt`, `BuddyLinkController.kt`, `RunTogether.kt`, `Usernames.kt`, `BuddyInvite.kt`.
+- Android sources ported from (`app/src/main/java/com/example/joggingapp/`): `SameRoute.kt`, `SameRouteViews.kt`, `Elevation.kt`, `ManualRoute.kt`, `RouteEditorScreen.kt`, `MarkerBubble.kt`, `MainActivity.kt` (SummaryScreen, RouteMap, buddy actions, step counter, achievement alerts), `ForegroundLocationService.kt` (per-km compare), `BuddyNotifier.kt`, `BuddyTransitions.kt`, `AchievementTransitions.kt`, `Strings.kt`; Buddy Link from `FirebaseBuddyRepository.kt`, `BuddyLinkController.kt`, `RunTogether.kt`, `Usernames.kt`, `BuddyInvite.kt`.
 - Firebase: project `joggin-a69a7`, iOS app "Joggin (iPhone)" `1:458512506238:ios:9bf73d5a2ffb0e507c272f`, bundle `uk.mariasmarket.joggin`. Config kept locally at `ios/Joggin/GoogleService-Info.plist` (gitignored).
-- CI: workflow "iOS build" (`.github/workflows/ios.yml`), runs on pushes touching `ios/**`; full log artifact `ios-build-log`. Add `[skip ci]` to a commit message to skip a run (used for this note).
+- CI: workflow "iOS build" (`.github/workflows/ios.yml`), runs on pushes touching `ios/**`; full log artifact `ios-build-log`. `[skip ci]` in a commit message skips a run (used for this note); `gh workflow run "iOS build" --ref <branch>` starts one by hand.
 - Version: MARKETING_VERSION 0.2.
 - Memory: `C:\Users\INFINITI\.claude\projects\C--Users-INFINITI\memory\joggin-ios-app.md`.
