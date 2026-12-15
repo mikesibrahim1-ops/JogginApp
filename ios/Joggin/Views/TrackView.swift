@@ -20,6 +20,33 @@ struct TrackView: View {
     /// A short note after a pin action, shown for a moment.
     @State private var pinMessage: String?
     @AppStorage("buddyName") private var buddyName = ""
+    /// The map keeps me in the middle until it is moved by hand.
+    @State private var following = true
+    /// The zoom to keep while following, as last left by the user or by locate().
+    @State private var followSpan: MKCoordinateSpan?
+    /// The first fix zooms in close, once.
+    @State private var zoomedOnce = false
+
+    /// About 400 m across: what zoom 18 shows on an Android phone of the same size.
+    private static let closeMetres: CLLocationDistance = 400
+
+    /// Centres on me at the close zoom and follows from there.
+    private func locate() {
+        following = true
+        guard let here = tracker.lastLocation?.coordinate else {
+            camera = .userLocation(fallback: .automatic)
+            return
+        }
+        let region = MKCoordinateRegion(center: here, latitudinalMeters: Self.closeMetres, longitudinalMeters: Self.closeMetres)
+        followSpan = region.span
+        withAnimation { camera = .region(region) }
+    }
+
+    /// Keeps me in the middle at the zoom the map is at now.
+    private func recentre(on here: CLLocationCoordinate2D) {
+        guard let span = followSpan else { return }
+        camera = .region(MKCoordinateRegion(center: here, span: span))
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -49,10 +76,32 @@ struct TrackView: View {
                     }
                 }
             }
-            .mapControls { MapUserLocationButton(); MapCompass() }
+            .mapControls { MapCompass() }
             // Tapping the map away from a bubble closes it.
             .onTapGesture { pinBuddy = nil }
+            .onMapCameraChange(frequency: .onEnd) { ctx in
+                // Moving the map by hand stops the follow until locate is tapped again.
+                if camera.positionedByUser { following = false }
+                followSpan = ctx.region.span
+            }
+            .onChange(of: tracker.lastLocation) { _, loc in
+                guard let loc else { return }
+                if !zoomedOnce { zoomedOnce = true; locate(); return }
+                if following && !camera.positionedByUser { recentre(on: loc.coordinate) }
+            }
             .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .topTrailing) {
+                // Our own locate button: back to me at the close zoom (Android V1.79 uses zoom 18).
+                Button(action: locate) {
+                    Image(systemName: following && !camera.positionedByUser ? "location.fill" : "location")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .accessibilityLabel(s.locateMe)
+                .padding(.trailing, 8)
+                .padding(.top, 110)
+            }
             .overlay(alignment: .top) {
                 if let pinMessage {
                     Text(pinMessage)

@@ -96,6 +96,8 @@ struct AppStrings {
     var height: String { t("Height", "Υψόμετρο") }
     var done: String { t("Done", "Τέλος") }
 
+    var locateMe: String { t("Show my location", "Η τοποθεσία μου") }
+
     // Same route and height colours (Android SameRouteViews.kt + V1.78 height switch).
     var sameRoute: String { t("Same route", "Ίδια διαδρομή") }
     func routeNewBest(_ d: String) -> String { t("New best, \(d) faster", "Νέο ρεκόρ, \(d) ταχύτερα") }
