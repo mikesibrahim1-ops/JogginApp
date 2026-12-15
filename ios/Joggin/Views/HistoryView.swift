@@ -62,6 +62,22 @@ struct HistoryView: View {
     }
 }
 
+/// Height against distance; draws nothing useful with an empty profile, so check first.
+struct HeightChart: View {
+    let profile: [(km: Double, alt: Double)]
+
+    var body: some View {
+        let low = profile.map(\.alt).min() ?? 0, high = profile.map(\.alt).max() ?? 0
+        Chart(Array(profile.enumerated()), id: \.offset) { _, p in
+            AreaMark(x: .value("km", p.km), yStart: .value("m", low - 2), yEnd: .value("m", p.alt))
+                .foregroundStyle(.green.opacity(0.25))
+            LineMark(x: .value("km", p.km), y: .value("m", p.alt)).foregroundStyle(.green)
+        }
+        .chartYScale(domain: (low - 2)...(max(high, low + 10) + 2))
+        .frame(height: 150)
+    }
+}
+
 struct RouteDetailView: View {
     static let partnerColours: [Color] = [.blue, .purple, .orange, .pink]
     let s: AppStrings
@@ -75,25 +91,7 @@ struct RouteDetailView: View {
     /// Whether the earlier best is drawn; remembered, as on Android.
     @AppStorage("show_old_route") private var showOld = true
 
-    /// Gold or silver triangle across the map's top-right corner; tap for its meaning.
-    @ViewBuilder private var cornerMedal: some View {
-        if let rank = result?.rank, rank <= 2 {
-            let meaning = rank == 1 ? s.medalGold : s.medalSilver
-            Button { medalNote = meaning } label: {
-                ZStack(alignment: .topTrailing) {
-                    Path { p in
-                        p.move(to: .zero); p.addLine(to: CGPoint(x: 64, y: 0))
-                        p.addLine(to: CGPoint(x: 64, y: 64)); p.closeSubpath()
-                    }
-                    .fill(rank == 1 ? Color(red: 1, green: 0.76, blue: 0.03) : Color(red: 0.69, green: 0.75, blue: 0.77))
-                    Text(rank == 1 ? "🥇" : "🥈").font(.title2).padding(.top, 3).padding(.trailing, 4)
-                }
-                .frame(width: 64, height: 64)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(meaning)
-        }
-    }
+    private var cornerMedal: some View { CornerMedal(s: s, rank: result?.rank) { medalNote = $0 } }
 
     var body: some View {
         let km = route.distanceKm, sec = route.durationSec
@@ -127,16 +125,7 @@ struct RouteDetailView: View {
                 if let buddy = route.buddyName, !buddy.isEmpty { LabeledContent(s.with, value: buddy) }
             }
             if !profile.isEmpty {
-                Section(s.height) {
-                    let low = profile.map(\.alt).min()!, high = profile.map(\.alt).max()!
-                    Chart(Array(profile.enumerated()), id: \.offset) { _, p in
-                        AreaMark(x: .value("km", p.km), yStart: .value("m", low - 2), yEnd: .value("m", p.alt))
-                            .foregroundStyle(.green.opacity(0.25))
-                        LineMark(x: .value("km", p.km), y: .value("m", p.alt)).foregroundStyle(.green)
-                    }
-                    .chartYScale(domain: (low - 2)...(max(high, low + 10) + 2))
-                    .frame(height: 150)
-                }
+                Section(s.height) { HeightChart(profile: profile) }
             }
             let splits = RunMath.kmSplitsSec(route.points)
             if !splits.isEmpty {

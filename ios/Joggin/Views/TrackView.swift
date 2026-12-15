@@ -13,6 +13,8 @@ struct TrackView: View {
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var newMedals: [MedalProgress] = []
+    @State private var pendingMedals: [MedalProgress] = []
+    @State private var summary: SavedRoute?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -60,7 +62,14 @@ struct TrackView: View {
         }
         .alert(walk.notice ?? "", isPresented: Binding(get: { walk.notice != nil }, set: { if !$0 { walk.notice = nil } })) {
             Button("OK", role: .cancel) {}
-        }        .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
+        }
+        .fullScreenCover(item: $summary, onDismiss: {
+            newMedals = pendingMedals
+            pendingMedals = []
+        }) { r in
+            SummaryView(s: s, route: r, language: AppLanguage(rawValue: language) ?? .english)
+        }
+        .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
             NewMedalsSheet(s: s, medals: newMedals).presentationDetents([.medium])
         }
     }
@@ -159,8 +168,9 @@ struct TrackView: View {
             let before = Set(Medals.evaluate(store.routes).filter { $0.earned != nil }.map(\.id))
             store.add(route)
             targets.recordCompletions(routes: store.routes)
-            let won = Medals.evaluate(store.routes).filter { $0.earned != nil && !before.contains($0.id) }
-            if !won.isEmpty { newMedals = won }
+            // The summary first; any new medals follow once it is closed.
+            pendingMedals = Medals.evaluate(store.routes).filter { $0.earned != nil && !before.contains($0.id) }
+            summary = route
         }
     }
 

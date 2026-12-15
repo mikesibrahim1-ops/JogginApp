@@ -112,6 +112,52 @@ struct RouteBanner: View {
     }
 }
 
+/// Gold or silver triangle across a map's top-right corner; tap passes on its meaning.
+/// Draws nothing for other ranks.
+struct CornerMedal: View {
+    let s: AppStrings
+    let rank: Int?
+    let onTap: (String) -> Void
+
+    var body: some View {
+        if let rank, rank == 1 || rank == 2 {
+            let meaning = rank == 1 ? s.medalGold : s.medalSilver
+            Button { onTap(meaning) } label: {
+                ZStack(alignment: .topTrailing) {
+                    Path { p in
+                        p.move(to: .zero); p.addLine(to: CGPoint(x: 64, y: 0))
+                        p.addLine(to: CGPoint(x: 64, y: 64)); p.closeSubpath()
+                    }
+                    .fill(rank == 1 ? Color(red: 1, green: 0.76, blue: 0.03) : Color(red: 0.69, green: 0.75, blue: 0.77))
+                    Text(rank == 1 ? "🥇" : "🥈").font(.title2).padding(.top, 3).padding(.trailing, 4)
+                }
+                .frame(width: 64, height: 64)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(meaning)
+        }
+    }
+}
+
+/// "••• Ana's route" under a map with walk-together dotted lines, one per partner in their colour.
+struct BuddyRouteLegend: View {
+    let s: AppStrings
+    let route: SavedRoute
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(route.partnerRoutes.enumerated()), id: \.offset) { i, p in
+                HStack(spacing: 6) {
+                    Text("•••").font(.footnote.bold())
+                        .foregroundStyle(RouteDetailView.partnerColours[i % RouteDetailView.partnerColours.count])
+                    Text(s.buddyRouteLegend(p.name.isEmpty ? s.buddyBuddies : p.name))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
 /// Which earlier activity was compared with, and Show / Hide for its dotted line.
 struct OldRouteLegend: View {
     let s: AppStrings

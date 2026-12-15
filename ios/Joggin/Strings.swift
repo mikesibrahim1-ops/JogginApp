@@ -136,6 +136,17 @@ struct AppStrings {
     var save: String { t("Save", "Αποθήκευση") }
     var share: String { t("Share", "Κοινοποίηση") }
     var with: String { t("With", "Με") }
+
+    // Finish summary (SummaryScreen on Android)
+    func complete(_ label: String) -> String { t("\(label) Complete", "\(label) — Ολοκληρώθηκε") }
+    var activity: String { t("Activity", "Δραστηριότητα") }
+    var avgSpeed: String { t("Avg Speed", "Μέση Ταχύτητα") }
+    var maxSpeed: String { t("Max Speed", "Μέγιστη Ταχύτητα") }
+    var minSpeed: String { t("Min Speed", "Ελάχιστη Ταχύτητα") }
+    var descent: String { t("Descent", "Κατάβαση") }
+    var hillBoost: String { t("Hill boost", "Μπόνους ανηφόρας") }
+    var kmh: String { t("km/h", "χλμ/ώρα") }
+    func buddyRouteLegend(_ name: String) -> String { t("\(name)'s route", "Διαδρομή: \(name)") }
     func shareText(_ r: SavedRoute) -> String {
         let km = String(format: "%.2f", r.distanceKm)
         let pace = RunMath.pace(km: r.distanceKm, sec: r.durationSec)
