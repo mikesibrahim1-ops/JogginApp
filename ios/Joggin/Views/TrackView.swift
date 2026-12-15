@@ -15,6 +15,11 @@ struct TrackView: View {
     @State private var newMedals: [MedalProgress] = []
     @State private var pendingMedals: [MedalProgress] = []
     @State private var summary: SavedRoute?
+    /// The buddy whose pin bubble is open.
+    @State private var pinBuddy: String?
+    /// A short note after a pin action, shown for a moment.
+    @State private var pinMessage: String?
+    @AppStorage("buddyName") private var buddyName = ""
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -30,14 +35,37 @@ struct TrackView: View {
                         .stroke(.blue, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 8]))
                 }
                 // Buddies who share with me (both switches on) and have a fresh position.
-                ForEach(liveBuddies, id: \.id) { b in
-                    Annotation(b.name, coordinate: b.coordinate) {
-                        avatar(buddy.photos[b.id], name: b.name, size: 34)
+                // Tap a buddy's picture for their bubble: invite and cheer (Android V1.79).
+                ForEach(liveBuddies, id: \.view.id) { b in
+                    Annotation(b.view.name, coordinate: b.loc.coordinate, anchor: .bottom) {
+                        VStack(spacing: 6) {
+                            if pinBuddy == b.view.id { pinBubble(b.view, updated: b.loc.at) }
+                            Button { pinBuddy = pinBuddy == b.view.id ? nil : b.view.id } label: {
+                                avatar(buddy.photos[b.view.id], name: b.view.name, size: 34)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(b.view.name)
+                        }
                     }
                 }
             }
             .mapControls { MapUserLocationButton(); MapCompass() }
+            // Tapping the map away from a bubble closes it.
+            .onTapGesture { pinBuddy = nil }
             .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .top) {
+                if let pinMessage {
+                    Text(pinMessage)
+                        .font(.subheadline).foregroundStyle(.white).multilineTextAlignment(.center)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.black.opacity(0.8), in: Capsule())
+                        .padding(.top, 64).padding(.horizontal, 24)
+                        .task(id: pinMessage) {
+                            try? await Task.sleep(for: .seconds(2.5))
+                            self.pinMessage = nil
+                        }
+                }
+            }
             // Ahead / behind on a repeated route, updated each km.
             .overlay(alignment: .top) {
                 if tracker.state != .idle, let d = tracker.routeDeltaSec {
@@ -100,11 +128,51 @@ struct TrackView: View {
         }
     }
 
-    private var liveBuddies: [(id: String, name: String, coordinate: CLLocationCoordinate2D)] {
-        buddy.activeBuddies.compactMap { v -> (id: String, name: String, coordinate: CLLocationCoordinate2D)? in
+    /// Buddies who share with me (both switches on) and have a fresh position.
+    private var liveBuddies: [(view: BuddyView, loc: BuddyLocation)] {
+        buddy.activeBuddies.compactMap { v -> (view: BuddyView, loc: BuddyLocation)? in
             guard v.isLive(), let loc = v.location else { return nil }
-            return (v.id, v.name, loc.coordinate)
+            return (v, loc)
         }
+    }
+
+    /// The bubble over a buddy's pin: name, how fresh the position is, then Invite and Cheer.
+    /// Each button closes the bubble and says what happened, as the Android toast does.
+    private func pinBubble(_ v: BuddyView, updated: Date) -> some View {
+        let mins = Int(Date().timeIntervalSince(updated) / 60)
+        let orange = Color(red: 0xFB / 255, green: 0x8C / 255, blue: 0x00 / 255)   // the buddy pin colour
+        return VStack(spacing: 6) {
+            VStack(spacing: 1) {
+                Text(v.name).font(.subheadline.bold())
+                Text(mins <= 0 ? s.buddyJustNow : s.buddyMinutesAgo(mins)).font(.caption).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.black)
+            Button {
+                pinBuddy = nil
+                switch walk.blockReason(v.id) {
+                case .waitingOnThis?: pinMessage = s.runWaiting(v.name)
+                case .otherInviteOut?: pinMessage = s.runBlockOther
+                case .busy?: pinMessage = s.runBlockBusy
+                case nil: walk.invite([v], type: tracker.mode.rawValue)
+                }
+            } label: {
+                Text("🤝 \(s.runInvite(tracker.mode.rawValue))").frame(maxWidth: .infinity, minHeight: 44)
+            }
+            Button {
+                pinBuddy = nil
+                // My name goes with the cheer: it is what the buddy is told.
+                pinMessage = buddy.sendCheer(to: v, name: buddyName)
+            } label: {
+                Text(s.buddyCheerButton).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .buttonStyle(PinButtonStyle(colour: orange))
+        .font(.subheadline)
+        .padding(10)
+        .frame(width: 230)
+        .background(.white, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.black.opacity(0.2)))
+        .shadow(radius: 4)
     }
 
     private var statsCard: some View {
@@ -192,5 +260,15 @@ struct TrackView: View {
         }
         .padding()
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// The orange buttons in a buddy pin's bubble (the pin colour on Android).
+private struct PinButtonStyle: ButtonStyle {
+    let colour: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .background(colour.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 8))
     }
 }

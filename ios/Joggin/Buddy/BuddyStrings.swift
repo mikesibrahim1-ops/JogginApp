@@ -80,6 +80,9 @@ extension AppStrings {
     }
     var shareOff: String { t("Off: neither of you can see the other", "Ανενεργή: κανείς δεν βλέπει τον άλλο") }
     // Stage 2: cheers, blocking, reports, delete, restore.
+    // A buddy's pin on the Track map (JogMap on Android).
+    var buddyJustNow: String { t("updated just now", "ενημερώθηκε μόλις τώρα") }
+    func buddyMinutesAgo(_ m: Int) -> String { t("updated \(m) min ago", "ενημερώθηκε πριν \(m) λεπτά") }
     var buddyCheerButton: String { t("💪 Send a cheer", "💪 Στείλε ενθάρρυνση") }
     func buddyCheerSent(_ n: String) -> String { t("💪 Cheer sent to \(n)!", "💪 Η ενθάρρυνση στάλθηκε στον/στην \(n)!") }
     var buddyCheerCooldown: String { t("Hold on a moment before cheering again.", "Περίμενε λίγο πριν ενθαρρύνεις ξανά.") }
