@@ -234,6 +234,7 @@ struct TrackView: View {
             HStack {
                 stat(RunMath.pace(km: km, sec: tracker.elapsedSec), s.pace)
                 stat(String(format: "%.0f m", tracker.climbM), s.climb)
+                stat("\(tracker.steps)", "👟 \(s.steps)")
             }
             if tracker.points.isEmpty {
                 Text(s.waitingForGps).font(.footnote).foregroundStyle(.secondary)

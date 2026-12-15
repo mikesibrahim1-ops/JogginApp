@@ -13,6 +13,8 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var distanceM = 0.0
     @Published private(set) var elapsedSec: Int64 = 0
     @Published private(set) var climbM: Float = 0
+    /// Steps while recording (paused time left out), from the phone's pedometer.
+    @Published private(set) var steps = 0
     @Published private(set) var authorization: CLAuthorizationStatus = .notDetermined
     @Published private(set) var lastLocation: CLLocation?
     @Published var mode: ActivityMode = .walk
@@ -25,6 +27,13 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private let manager = CLLocationManager()
     private let altimeter = CMAltimeter()
+    private let pedometer = CMPedometer()
+    /// Steps from earlier stretches, before the last pause.
+    private var bankedSteps = 0
+    /// Steps in the stretch since the last start or resume.
+    private var stretchSteps = 0
+    /// Bumped at each pause, so a late pedometer reading from an old stretch is ignored.
+    private var stretch = 0
     private let coach = VoiceCoach()
     private var filter = PointFilter()
     private var baroAlt: Double?          // metres relative to the start, from the barometer
@@ -84,13 +93,40 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 MainActor.assumeIsolated { self?.baroAlt = m }
             }
         }
+        steps = 0; bankedSteps = 0; stretchSteps = 0
+        startSteps()
         startTicker()
+    }
+
+    /// Counts steps from now until the next pause (Android reads its step counter only while tracking).
+    private func startSteps() {
+        guard CMPedometer.isStepCountingAvailable() else { return }
+        stretch += 1
+        stretchSteps = 0
+        let mine = stretch
+        pedometer.startUpdates(from: Date()) { [weak self] data, _ in
+            guard let n = data?.numberOfSteps.intValue else { return }
+            Task { @MainActor in
+                guard let self, self.stretch == mine, self.state == .running else { return }
+                self.stretchSteps = n
+                self.steps = self.bankedSteps + n
+            }
+        }
+    }
+
+    private func stopSteps() {
+        pedometer.stopUpdates()
+        stretch += 1
+        bankedSteps += stretchSteps
+        stretchSteps = 0
+        steps = bankedSteps
     }
 
     func pause() {
         guard state == .running else { return }
         banked += Date().timeIntervalSince(activeSince ?? Date())
         activeSince = nil
+        stopSteps()
         state = .paused
         filter.resetAfterPause()
     }
@@ -100,6 +136,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         activeSince = Date()
         resumedSincePause = true
         state = .running
+        startSteps()
     }
 
     /// Ends the activity and returns it, or nil when there was nothing worth saving.
@@ -123,7 +160,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             minSpeed: minSpeed == .greatestFiniteMagnitude ? 0 : minSpeed, maxSpeed: maxSpeed,
             calories: RunMath.calories(mode: finalMode, avgSpeedMs: avg, durationSec: sec),
             timestamp: Int64(startedAt.timeIntervalSince1970 * 1000), activityType: finalMode.rawValue,
-            elevGain: elev?.gain, elevLoss: elev?.loss)
+            steps: steps, elevGain: elev?.gain, elevLoss: elev?.loss)
     }
 
     private func startTicker() {

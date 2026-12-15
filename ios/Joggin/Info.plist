@@ -38,7 +38,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Joggin keeps measuring your activity while the screen is off or another app is open.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Joggin uses the barometer to measure how much you climb.</string>
+	<string>Joggin uses motion data to count your steps and the barometer to measure how much you climb.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

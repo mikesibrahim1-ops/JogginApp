@@ -38,6 +38,18 @@ final class RunStatsTests: XCTestCase {
         XCTAssertNil(RunStats.records([routes[0]], mode: .run).fastest5kMs)
     }
 
+    func testMostStepsSkipsZeroAndHandDrawn() {
+        var a = route("a", km: 2, start: day(2026, 12, 1)); a.steps = 2400
+        var b = route("b", km: 3, start: day(2026, 12, 2)); b.steps = 3100
+        var c = route("c", km: 9, start: day(2026, 12, 3), manual: true); c.steps = 9000
+        let d = route("d", km: 4, start: day(2026, 12, 4))          // no steps recorded
+        let r = RunStats.records([a, b, c, d], mode: .run)
+        XCTAssertEqual(r.mostSteps?.value, 3100)
+        XCTAssertEqual(r.mostSteps?.timestamp, b.timestamp)
+        XCTAssertNil(RunStats.records([d], mode: .run).mostSteps)
+        XCTAssertTrue(AppStrings(lang: .english).shareText(b).hasSuffix("👟 3100 steps"))
+    }
+
     func testFastWalkCountsAsRun() {
         var w = route("w", km: 1, start: day(2026, 12, 1), mode: .walk)
         w.avgSpeed = 2.5   // 9 km/h

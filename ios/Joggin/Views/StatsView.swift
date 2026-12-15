@@ -23,6 +23,7 @@ struct StatsView: View {
                     row(s.longestDistance, rec.longestKm.map { String(format: "%.2f km", $0.value) }, rec.longestKm?.timestamp)
                     row(s.longestTime, rec.longestDurationSec.map { RunMath.clock($0.value) }, rec.longestDurationSec?.timestamp)
                     row(s.biggestClimb, rec.biggestClimbM.map { String(format: "%.0f m", $0.value) }, rec.biggestClimbM?.timestamp)
+                    row(s.mostSteps, rec.mostSteps.map { "\($0.value)" }, rec.mostSteps?.timestamp)
                 }
                 Section(s.trends) {
                     LabeledContent(s.thisWeek, value: String(format: "%.1f km", tr.thisWeekKm))

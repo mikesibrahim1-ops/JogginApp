@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Shown after Finish, as SummaryScreen on Android: same-route result (spoken once when the
 /// voice coach is on), the map with medal corner and earlier best, the figures, the height
-/// graph, then Share and Done. Steps are left out: the iPhone app doesn't count them.
+/// graph, then Share and Done.
 struct SummaryView: View {
     let s: AppStrings
     let route: SavedRoute
@@ -89,6 +89,7 @@ struct SummaryView: View {
             row("↗  \(s.climb)", route.elevGain.map { String(format: "%.0f %@", $0, s.metres) } ?? "—")
             row("↘  \(s.descent)", route.elevLoss.map { String(format: "%.0f %@", $0, s.metres) } ?? "—")
             if boost > 0 { row("⛰  \(s.hillBoost)", String(format: "+%.2f km", boost)) }
+            row("👟  \(s.steps.prefix(1).uppercased() + s.steps.dropFirst())", "\(route.steps)")
             row("🔥  \(s.calories)", String(format: "%.0f kcal", route.calories))
         }
         .padding(20)

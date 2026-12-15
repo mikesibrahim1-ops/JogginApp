@@ -148,6 +148,7 @@ struct RouteDetailView: View {
                     LabeledContent(s.pace, value: RunMath.pace(km: km, sec: sec))
                     if let gain = route.elevGain { LabeledContent(s.climb, value: String(format: "%.0f m", gain)) }
                     LabeledContent(s.calories, value: String(format: "%.0f kcal", route.calories))
+                    if route.steps > 0 { Text(s.stepsCount(route.steps)) }
                 }
                 if let buddy = route.buddyName, !buddy.isEmpty { LabeledContent(s.with, value: buddy) }
             }

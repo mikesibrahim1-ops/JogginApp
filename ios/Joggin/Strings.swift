@@ -86,6 +86,9 @@ struct AppStrings {
     var longestDistance: String { t("Longest distance", "Μεγαλύτερη απόσταση") }
     var longestTime: String { t("Longest time", "Μεγαλύτερη διάρκεια") }
     var biggestClimb: String { t("Biggest climb", "Μεγαλύτερη ανάβαση") }
+    var mostSteps: String { t("Most steps", "Περισσότερα βήματα") }
+    var steps: String { t("steps", "βήματα") }
+    func stepsCount(_ n: Int) -> String { t("👟 \(n) steps", "👟 \(n) βήματα") }
     var noRecordYet: String { t("Not yet", "Όχι ακόμα") }
     var thisWeek: String { t("This week", "Αυτή την εβδομάδα") }
     var thisMonth: String { t("This month", "Αυτόν τον μήνα") }
@@ -189,8 +192,9 @@ struct AppStrings {
             return t("✍️ \(modeLabel(r.mode)) added by hand on Joggin: ≈ \(km) km in ≈ \(RunMath.clock(r.durationSec)). Drawn on the map, not tracked by GPS.",
                      "✍️ \(modeLabel(r.mode)) με το χέρι στο Joggin: ≈ \(km) χλμ σε ≈ \(RunMath.clock(r.durationSec)). Σχεδιασμένη στον χάρτη, χωρίς καταγραφή GPS.")
         }
-        return t("\(r.mode.emoji) \(km) km in \(RunMath.clock(r.durationSec)) (\(pace) /km) on Joggin",
-                 "\(r.mode.emoji) \(km) χλμ σε \(RunMath.clock(r.durationSec)) (\(pace) /χλμ) στο Joggin")
+        let text = t("\(r.mode.emoji) \(km) km in \(RunMath.clock(r.durationSec)) (\(pace) /km) on Joggin",
+                     "\(r.mode.emoji) \(km) χλμ σε \(RunMath.clock(r.durationSec)) (\(pace) /χλμ) στο Joggin")
+        return r.steps > 0 ? "\(text). \(stepsCount(r.steps))" : text
     }
 
     // Backup (same file format as Android, so runs can move between phones)

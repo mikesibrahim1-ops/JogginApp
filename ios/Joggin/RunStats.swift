@@ -10,6 +10,7 @@ struct PersonalRecords {
     var longestKm: RecordEntry<Double>?
     var longestDurationSec: RecordEntry<Int64>?
     var biggestClimbM: RecordEntry<Float>?
+    var mostSteps: RecordEntry<Int>?
 }
 
 struct Trends {
@@ -39,7 +40,8 @@ enum RunStats {
             fastest5kMs: best({ RunMath.fastestSplitMs($0.points, targetKm: 5) }, lowerIsBetter: true),
             longestKm: best({ r -> Double? in let d = r.distanceKm; return d > 0 ? d : nil }, lowerIsBetter: false),
             longestDurationSec: best({ r -> Int64? in let s = r.durationSec; return s > 0 ? s : nil }, lowerIsBetter: false),
-            biggestClimbM: best({ r -> Float? in (r.elevGain ?? 0) > 0 ? r.elevGain : nil }, lowerIsBetter: false))
+            biggestClimbM: best({ r -> Float? in (r.elevGain ?? 0) > 0 ? r.elevGain : nil }, lowerIsBetter: false),
+            mostSteps: best({ r -> Int? in r.steps > 0 ? r.steps : nil }, lowerIsBetter: false))
     }
 
     static func trends(_ all: [SavedRoute], now: Date, calendar cal: Calendar, weeks: Int = 8) -> Trends {
