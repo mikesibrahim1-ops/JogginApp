@@ -18,7 +18,8 @@ enum MedalTransitions {
 /// "Achievement unlocked" notifications, as on Android: one per medal newly earned after
 /// any change to the saved activities (a share earning Social Butterfly, a restore, …).
 /// Medals the Finish sheet already showed are not announced again. Shown as a banner even
-/// with the app open; tapping one opens the Medals tab on that medal.
+/// with the app open; tapping one opens the Medals tab on that medal. Also routes a
+/// "buddy online" tap to the Track map, focused on that buddy.
 @MainActor
 final class MedalWatch: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let category = "medal"
@@ -28,6 +29,17 @@ final class MedalWatch: NSObject, ObservableObject, UNUserNotificationCenterDele
     @Published var tab = 0
     /// A medal to open on the Medals tab (from a notification tap).
     @Published var openMedalId: String?
+    /// A buddy to show on the Track map ("buddy online" tap or "Show on map"); the nonce
+    /// changes on every request so asking again re-centres (Android BuddyFocusBus).
+    private(set) var focusBuddyId: String?
+    @Published private(set) var focusNonce = 0
+    static let buddyKey = "buddyId"
+
+    func focusBuddy(_ id: String) {
+        focusBuddyId = id
+        tab = 0
+        focusNonce += 1
+    }
 
     private var prevEarned: Set<String>?
     /// Already shown on screen (the Finish sheet), so not announced again.
@@ -76,11 +88,15 @@ final class MedalWatch: NSObject, ObservableObject, UNUserNotificationCenterDele
     /// A medal alert opens that medal; any other alert just opens the app.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler done: @escaping () -> Void) {
-        let id = response.notification.request.content.userInfo[Self.medalKey] as? String
+        let info = response.notification.request.content.userInfo
+        let medal = info[Self.medalKey] as? String
+        let buddy = info[Self.buddyKey] as? String
         Task { @MainActor in
-            if let id {
+            if let medal {
                 self.tab = MedalWatch.medalsTab
-                self.openMedalId = id
+                self.openMedalId = medal
+            } else if let buddy {
+                self.focusBuddy(buddy)
             }
             done()
         }

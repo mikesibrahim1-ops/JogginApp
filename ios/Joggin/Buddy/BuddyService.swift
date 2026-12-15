@@ -662,8 +662,10 @@ final class BuddyService: ObservableObject {
         prevBuddyIds = BuddyTransitions.buddySnapshot(buddies)
         prevBuddies = buddies
         let unblocked = activeBuddies
-        for case let .cameOnline(_, name) in BuddyTransitions.onlineEvents(prevOnline, unblocked) {
-            LocalAlerts.post(.online, title: s.buddyNotifOnlineTitle, body: s.buddyNotifOnlineBody(name))
+        for case let .cameOnline(id, name) in BuddyTransitions.onlineEvents(prevOnline, unblocked) {
+            // Tapping it shows them on the map (MedalWatch routes the tap).
+            LocalAlerts.post(.online, title: s.buddyNotifOnlineTitle, body: s.buddyNotifOnlineBody(name),
+                             userInfo: [MedalWatch.buddyKey: id])
         }
         prevOnline = BuddyTransitions.onlineSnapshot(unblocked)
     }

@@ -267,6 +267,7 @@ extension AppStrings {
     }
     var buddyPhotoChoose: String { t("Choose picture", "Επιλογή φωτογραφίας") }
     var buddyPhotoRemove: String { t("Remove picture", "Αφαίρεση φωτογραφίας") }
+    var buddyShowOnMap: String { t("Show on map", "Εμφάνιση στον χάρτη") }
     var buddyRequestLocation: String { t("Request location now", "Αίτηση τοποθεσίας τώρα") }
     var buddyLocationAsked: String {
         t("Asked. Their position updates if their app is open or recording.",

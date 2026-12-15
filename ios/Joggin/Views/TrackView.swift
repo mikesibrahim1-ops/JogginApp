@@ -27,6 +27,11 @@ struct TrackView: View {
     @State private var followSpan: MKCoordinateSpan?
     /// The first fix zooms in close, once.
     @State private var zoomedOnce = false
+    /// A buddy the map follows ("buddy online" tap or "Show on map") until the map is moved
+    /// by hand or locate is tapped.
+    @State private var focused: String?
+    /// About 1.6 km across: Android's zoom 16 for a focused buddy.
+    private static let buddyMetres: CLLocationDistance = 1600
 
     /// About 400 m across: what zoom 18 shows on an Android phone of the same size.
     private static let closeMetres: CLLocationDistance = 400
@@ -34,6 +39,7 @@ struct TrackView: View {
     /// Centres on me at the close zoom and follows from there.
     private func locate() {
         following = true
+        focused = nil
         guard let here = tracker.lastLocation?.coordinate else {
             camera = .userLocation(fallback: .automatic)
             return
@@ -41,6 +47,24 @@ struct TrackView: View {
         let region = MKCoordinateRegion(center: here, latitudinalMeters: Self.closeMetres, longitudinalMeters: Self.closeMetres)
         followSpan = region.span
         withAnimation { camera = .region(region) }
+    }
+
+    /// Starts following a buddy; they come into view as soon as they have a fresh position.
+    private func focus(on id: String) {
+        focused = id
+        following = false
+        zoomedOnce = true       // the first fix mustn't pull the map back to me
+        pinBuddy = nil
+        guard let loc = focusedLocation else { return }
+        let c = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+        let region = MKCoordinateRegion(center: c, latitudinalMeters: Self.buddyMetres, longitudinalMeters: Self.buddyMetres)
+        followSpan = region.span
+        withAnimation { camera = .region(region) }
+    }
+
+    private var focusedLocation: BuddyLocation? {
+        guard let focused else { return nil }
+        return liveBuddies.first { $0.view.id == focused }?.loc
     }
 
     /// Keeps me in the middle at the zoom the map is at now.
@@ -82,13 +106,22 @@ struct TrackView: View {
             .onTapGesture { pinBuddy = nil }
             .onMapCameraChange(frequency: .onEnd) { ctx in
                 // Moving the map by hand stops the follow until locate is tapped again.
-                if camera.positionedByUser { following = false }
+                if camera.positionedByUser { following = false; focused = nil }
                 followSpan = ctx.region.span
             }
             .onChange(of: tracker.lastLocation) { _, loc in
                 guard let loc else { return }
                 if !zoomedOnce { zoomedOnce = true; locate(); return }
                 if following && !camera.positionedByUser { recentre(on: loc.coordinate) }
+            }
+            // Show a buddy: on request, and again each time their position moves.
+            .onChange(of: medalWatch.focusNonce) { _, _ in
+                if let id = medalWatch.focusBuddyId { focus(on: id) }
+            }
+            .onChange(of: focusedLocation) { old, loc in
+                guard let loc, !camera.positionedByUser else { return }
+                if old == nil, let id = focused { focus(on: id); return }   // first position: zoom in
+                recentre(on: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon))
             }
             .ignoresSafeArea(edges: .top)
             .overlay(alignment: .topTrailing) {

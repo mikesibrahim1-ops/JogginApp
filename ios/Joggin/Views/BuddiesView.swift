@@ -6,6 +6,7 @@ struct BuddiesView: View {
     @EnvironmentObject private var buddy: BuddyService
     @EnvironmentObject private var tracker: RunTracker
     @EnvironmentObject private var walk: WalkTogether
+    @EnvironmentObject private var medalWatch: MedalWatch
     @State private var invitePick: Set<String>?
     @AppStorage("buddyName") private var name = ""
     @State private var showConsent = false
@@ -164,6 +165,9 @@ struct BuddiesView: View {
                         Text(v.isLive() ? s.buddyStatusSharing : s.buddyStatusUnavailable)
                             .font(.caption).foregroundStyle(.secondary)
                         Menu {
+                            if v.isLive() {
+                                Button(s.buddyShowOnMap, systemImage: "map") { medalWatch.focusBuddy(v.id) }
+                            }
                             if v.bothShare {
                                 Button(s.buddyRequestLocation, systemImage: "location") {
                                     message = buddy.requestLocation(v) ? s.buddyLocationAsked : s.buddyLocationAskWait

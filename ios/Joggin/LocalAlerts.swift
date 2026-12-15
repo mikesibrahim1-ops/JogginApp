@@ -27,13 +27,14 @@ enum LocalAlerts {
     }
 
     /// Posts only when the app isn't on screen: in the app the banner or alert already shows.
-    static func post(_ kind: Kind, title: String, body: String, quiet: Bool = false) {
+    static func post(_ kind: Kind, title: String, body: String, quiet: Bool = false, userInfo: [String: String] = [:]) {
         guard UIApplication.shared.applicationState != .active else { return }
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
         c.categoryIdentifier = category
         c.threadIdentifier = "buddy"
+        c.userInfo = userInfo
         if !quiet { c.sound = .default }
         // A location answer is low-key, like Android's low-importance channel.
         c.interruptionLevel = quiet ? .passive : .active
