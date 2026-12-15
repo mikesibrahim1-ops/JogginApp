@@ -137,6 +137,39 @@ struct AppStrings {
     var share: String { t("Share", "Κοινοποίηση") }
     var with: String { t("With", "Με") }
 
+    // Hand-drawn routes (ManualRoute / RouteEditorScreen on Android)
+    var manualButton: String { t("Add a route by hand", "Προσθήκη διαδρομής με το χέρι") }
+    var manualAddTitle: String { t("Add a route", "Νέα διαδρομή") }
+    var manualEditTitle: String { t("Edit route", "Επεξεργασία διαδρομής") }
+    var manualHintStart: String { t("Tap the map to set your start.", "Πατήστε στον χάρτη για την αφετηρία.") }
+    var manualHintDraw: String {
+        t("Tap to add points. Drag a point to move it.\nTap the green start to close a loop.",
+          "Πατήστε για νέα σημεία. Σύρετε ένα σημείο για μετακίνηση.\nΠατήστε την πράσινη αφετηρία για κλειστή διαδρομή.")
+    }
+    var manualHintFinished: String {
+        t("Drag a point to move it. Tap the line to add a point.",
+          "Σύρετε ένα σημείο για μετακίνηση. Πατήστε τη γραμμή για νέο σημείο.")
+    }
+    var manualHintSelected: String { t("Delete this point, or tap the map to deselect.", "Διαγράψτε το σημείο ή πατήστε τον χάρτη για αποεπιλογή.") }
+    var manualUndo: String { t("Undo", "Αναίρεση") }
+    var manualDeletePoint: String { t("Delete point", "Διαγραφή σημείου") }
+    var manualFinish: String { t("Finished", "Τέλος") }
+    var manualAddMore: String { t("Add points", "Νέα σημεία") }
+    var manualWhen: String { t("When", "Πότε") }
+    var manualRoughTime: String { t("Rough time", "Χρόνος περίπου") }
+    var manualHours: String { t("Hours", "Ώρες") }
+    var manualMinutes: String { t("Mins", "Λεπτά") }
+    var manualNotCounted: String {
+        t("Saved as added by hand. It does not count towards achievements, targets, records or medals.",
+          "Αποθηκεύεται ως χειροκίνητη. Δεν μετράει σε επιτεύγματα, στόχους, ρεκόρ ή μετάλλια.")
+    }
+    var manualDiscard: String { t("Discard your changes to this route?", "Απόρριψη των αλλαγών στη διαδρομή;") }
+    var manualDiscardYes: String { t("Discard", "Απόρριψη") }
+    var manualKeepEditing: String { t("Keep editing", "Συνέχεια") }
+    var manualBadge: String { t("By hand", "Με το χέρι") }
+    var manualBanner: String { t("ADDED BY HAND • not tracked by GPS", "ΠΡΟΣΤΕΘΗΚΕ ΜΕ ΤΟ ΧΕΡΙ • χωρίς καταγραφή GPS") }
+    var manualEditRoute: String { t("Edit", "Αλλαγή") }
+
     // Finish summary (SummaryScreen on Android)
     func complete(_ label: String) -> String { t("\(label) Complete", "\(label) — Ολοκληρώθηκε") }
     var activity: String { t("Activity", "Δραστηριότητα") }
@@ -150,6 +183,10 @@ struct AppStrings {
     func shareText(_ r: SavedRoute) -> String {
         let km = String(format: "%.2f", r.distanceKm)
         let pace = RunMath.pace(km: r.distanceKm, sec: r.durationSec)
+        if r.manual == true {
+            return t("✍️ \(modeLabel(r.mode)) added by hand on Joggin: ≈ \(km) km in ≈ \(RunMath.clock(r.durationSec)). Drawn on the map, not tracked by GPS.",
+                     "✍️ \(modeLabel(r.mode)) με το χέρι στο Joggin: ≈ \(km) χλμ σε ≈ \(RunMath.clock(r.durationSec)). Σχεδιασμένη στον χάρτη, χωρίς καταγραφή GPS.")
+        }
         return t("\(r.mode.emoji) \(km) km in \(RunMath.clock(r.durationSec)) (\(pace) /km) on Joggin",
                  "\(r.mode.emoji) \(km) χλμ σε \(RunMath.clock(r.durationSec)) (\(pace) /χλμ) στο Joggin")
     }

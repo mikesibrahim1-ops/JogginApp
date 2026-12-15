@@ -32,8 +32,11 @@ struct RouteMapView: View {
                     }
                 } else {
                     ForEach(Array(RunMath.segments(route.points).enumerated()), id: \.offset) { _, seg in
+                        // A hand-drawn route is dashed purple, so it never passes for a GPS track.
                         MapPolyline(coordinates: seg.map(Self.coord))
-                            .stroke(.green, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                            .stroke(route.manual == true ? RouteEditorView.ink : .green,
+                                    style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round,
+                                                       dash: route.manual == true ? [10, 7] : []))
                     }
                 }
                 if let first = route.points.first, let last = route.points.last, route.points.count >= 2 {

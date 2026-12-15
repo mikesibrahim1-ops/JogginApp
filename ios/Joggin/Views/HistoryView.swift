@@ -6,6 +6,7 @@ struct HistoryView: View {
     let s: AppStrings
     @EnvironmentObject private var store: RouteStore
     @State private var showStats = false
+    @State private var drawing = false
     /// Gold (1) / silver (2) on repeated routes, worked out off the main thread.
     @State private var medals: [String: Int] = [:]
 
@@ -27,10 +28,15 @@ struct HistoryView: View {
             }
             .navigationTitle(s.tabHistory)
             .toolbar {
+                Button { drawing = true } label: { Text("✍️") }
+                    .accessibilityLabel(s.manualButton)
                 Button { showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
                     .accessibilityLabel(s.statsTitle)
             }
             .sheet(isPresented: $showStats) { StatsView(s: s) }
+            .fullScreenCover(isPresented: $drawing) {
+                RouteEditorView(s: s, existing: nil) { store.saveManual($0, replacing: nil) }
+            }
             .task(id: store.routes.map(\.id)) {
                 let routes = store.routes
                 medals = await Task.detached(priority: .utility) { SameRoute.medals(routes) }.value
@@ -52,11 +58,16 @@ struct HistoryView: View {
                     }
                 }
                 Text(r.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                if r.manual == true {
+                    Text("✍️ \(s.manualBadge)").font(.caption.bold()).foregroundStyle(RouteEditorView.ink)
+                }
             }
             Spacer()
+            // Hand-drawn figures are only rough.
+            let approx = r.manual == true ? "≈ " : ""
             VStack(alignment: .trailing) {
-                Text(String(format: "%.2f km", r.distanceKm)).font(.headline.monospacedDigit())
-                Text(RunMath.clock(r.durationSec)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(approx + String(format: "%.2f km", r.distanceKm)).font(.headline.monospacedDigit())
+                Text(approx + RunMath.clock(r.durationSec)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
     }
@@ -83,6 +94,7 @@ struct RouteDetailView: View {
     let s: AppStrings
     let route: SavedRoute
     @EnvironmentObject private var store: RouteStore
+    @State private var editing = false
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var result: RouteResult?
@@ -95,8 +107,20 @@ struct RouteDetailView: View {
 
     var body: some View {
         let km = route.distanceKm, sec = route.durationSec
-        let profile = RunStats.heightProfile(route.points)
+        let manual = route.manual == true
+        let approx = manual ? "≈ " : ""
+        let profile = manual ? [] : RunStats.heightProfile(route.points)
         List {
+            if manual {
+                Section {
+                    Text("✍️ \(s.manualBanner)")
+                        .font(.footnote.bold()).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(RouteEditorView.ink, in: RoundedRectangle(cornerRadius: 12))
+                        .listRowInsets(EdgeInsets())
+                }
+                .listRowBackground(Color.clear)
+            }
             if let result {
                 Section { RouteBanner(s: s, deltaSec: result.deltaSec).listRowInsets(EdgeInsets()) }
                     .listRowBackground(Color.clear)
@@ -117,17 +141,20 @@ struct RouteDetailView: View {
                 if let result { OldRouteLegend(s: s, best: result.best, shown: $showOld) }
             }
             Section {
-                LabeledContent(s.distance, value: String(format: "%.2f km", km))
-                LabeledContent(s.time, value: RunMath.clock(sec))
-                LabeledContent(s.pace, value: RunMath.pace(km: km, sec: sec))
-                if let gain = route.elevGain { LabeledContent(s.climb, value: String(format: "%.0f m", gain)) }
-                LabeledContent(s.calories, value: String(format: "%.0f kcal", route.calories))
+                LabeledContent(s.distance, value: approx + String(format: "%.2f km", km))
+                LabeledContent(s.time, value: approx + RunMath.clock(sec))
+                // No speed, climb or calories on a hand-drawn route, as on Android.
+                if !manual {
+                    LabeledContent(s.pace, value: RunMath.pace(km: km, sec: sec))
+                    if let gain = route.elevGain { LabeledContent(s.climb, value: String(format: "%.0f m", gain)) }
+                    LabeledContent(s.calories, value: String(format: "%.0f kcal", route.calories))
+                }
                 if let buddy = route.buddyName, !buddy.isEmpty { LabeledContent(s.with, value: buddy) }
             }
             if !profile.isEmpty {
                 Section(s.height) { HeightChart(profile: profile) }
             }
-            let splits = RunMath.kmSplitsSec(route.points)
+            let splits = manual ? [] : RunMath.kmSplitsSec(route.points)
             if !splits.isEmpty {
                 Section(s.splits) {
                     ForEach(Array(splits.enumerated()), id: \.offset) { i, sec in
@@ -142,6 +169,10 @@ struct RouteDetailView: View {
             ShareLink(item: s.shareText(route))
                 .simultaneousGesture(TapGesture().onEnded { store.markShared(route) })
             Button(s.rename) { newTitle = route.title ?? ""; renaming = true }
+            if route.manual == true { Button(s.manualEditRoute) { editing = true } }
+        }
+        .fullScreenCover(isPresented: $editing) {
+            RouteEditorView(s: s, existing: route) { store.saveManual($0, replacing: route.id) }
         }
         .task(id: route.id) {
             let r = route, all = store.routes

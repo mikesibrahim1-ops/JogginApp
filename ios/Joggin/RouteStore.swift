@@ -19,6 +19,15 @@ final class RouteStore: ObservableObject {
         save()
     }
 
+    /// Saves a hand-drawn route, replacing the one it was edited from. Its date can be in the
+    /// past, so the list is put back in date order.
+    func saveManual(_ route: SavedRoute, replacing oldId: String?) {
+        if let oldId { routes.removeAll { $0.id == oldId } }
+        routes.append(route)
+        routes.sort { $0.timestamp > $1.timestamp }
+        save()
+    }
+
     func delete(_ route: SavedRoute) {
         routes.removeAll { $0.id == route.id }
         save()
