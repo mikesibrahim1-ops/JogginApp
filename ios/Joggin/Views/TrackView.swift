@@ -296,6 +296,7 @@ struct TrackView: View {
                     ForEach(ActivityMode.allCases) { Text("\($0.emoji) \(s.modeLabel($0))").tag($0) }
                 }
                 .pickerStyle(.segmented)
+                TargetRingsView(s: s)
                 bigButton(s.start, AppTheme.load(theme).primary) {
                     tracker.voiceOn = voiceOn
                     tracker.language = AppLanguage(rawValue: language) ?? .english

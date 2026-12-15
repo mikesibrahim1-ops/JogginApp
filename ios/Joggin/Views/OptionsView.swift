@@ -9,6 +9,7 @@ struct OptionsView: View {
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.forest.rawValue
     @AppStorage(RouteColours.storageKey) private var routeColour = 0
     @AppStorage("share_with_map") private var shareWithMap = true
+    @AppStorage(TargetRingsView.storageKey) private var ringsShown = true
     @EnvironmentObject private var store: RouteStore
     @EnvironmentObject private var targets: TargetStore
     @EnvironmentObject private var buddy: BuddyService
@@ -44,7 +45,8 @@ struct OptionsView: View {
                             Text(s.exerciseTargetsSubtitle).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                }
+                    Toggle("⭕ \(s.targetRingsHomeTitle)", isOn: $ringsShown)
+                } footer: { Text(s.targetRingsHomeExplain) }
 
                 Section("🎨 \(s.appTheme)") {
                     ForEach(AppTheme.allCases) { t in
