@@ -90,6 +90,10 @@ extension AppStrings {
     func buddyNotifCheerTitle(_ n: String) -> String { t("💪 \(n) is cheering you on!", "💪 Ο/Η \(n) σε ενθαρρύνει!") }
     var buddyNotifCheerBody: String { t("Tap to open Joggin.", "Πάτησε για άνοιγμα του Joggin.") }
     func runNotifAccepted(_ n: String) -> String { t("\(n) accepted. Open Joggin to start.", "Ο/Η \(n) αποδέχτηκε. Ανοίξτε το Joggin για έναρξη.") }
+    var buddyNotifUnlinkedTitle: String { t("Buddy unlinked", "Αποσύνδεση φίλου") }
+    func buddyUnlinkedWarning(_ n: String) -> String { t("\(n) stopped sharing their location", "Ο/Η \(n) σταμάτησε την κοινή χρήση τοποθεσίας") }
+    var buddyNotifOnlineTitle: String { t("Buddy online", "Ο φίλος είναι συνδεδεμένος") }
+    func buddyNotifOnlineBody(_ n: String) -> String { t("Your buddy, \(n), is online", "Ο/Η \(n), ο φίλος σου, είναι συνδεδεμένος") }
     var buddyNotifLocationSharedTitle: String { t("Location shared", "Κοινοποίηση τοποθεσίας") }
     var buddyNotifLocationSharedBody: String { t("A buddy requested your location just now", "Ένας φίλος ζήτησε την τοποθεσία σας μόλις τώρα") }
 

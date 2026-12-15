@@ -59,11 +59,16 @@ final class BuddyService: ObservableObject {
     private var sessionTask: Task<Bool, Never>?
     private var cheerLimit = CheerRateLimit()
     private var seenCheers: Set<String> = []
-    /// Background alerts: what was already there when listening started is never announced.
-    private var seenRequests: Set<String> = []
-    private var requestsSeeded = false
-    private var knownBuddies: Set<String> = []
-    private var buddiesSeeded = false
+    /// Background alerts (BuddyTransitions): nil = no snapshot yet, so the first one is silent.
+    private var prevPending: [String: Int]?
+    private var prevBuddyIds: Set<String>?
+    private var prevBuddies: [BuddyView] = []
+    private var prevOnline: Set<String>?
+    /// Request alerts per request in the last 24 h, kept on the phone ("linkId@ms").
+    private var requestAlertLog: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "buddy_request_alert_log") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "buddy_request_alert_log") }
+    }
     /// Buddies I accepted myself on this phone: no "accepted" alert for my own tap.
     private var acceptedByMe: Set<String> = []
     private var cheerListener: ListenerRegistration?
@@ -455,7 +460,7 @@ final class BuddyService: ObservableObject {
         links = [:]; users = [:]; locations = [:]; visible = []
         reportedA = false; reportedB = false
         buddies = []; incoming = []; outgoing = []; blocked = [:]
-        requestsSeeded = false; buddiesSeeded = false
+        prevPending = nil; prevBuddyIds = nil; prevBuddies = []; prevOnline = nil
     }
 
     /// My cheer inbox: each cheer is shown once, then deleted (TTL is the backstop).
@@ -635,30 +640,47 @@ final class BuddyService: ObservableObject {
         alertNewBuddies()
     }
 
-    /// A new buddy who wasn't there before and whom I didn't accept myself: they accepted me.
+    /// Accepted, unlinked and online alerts from the change in my buddy list (Android:
+    /// detectBuddyTransitions).
     private func alertNewBuddies() {
-        let ids = Set(buddies.map(\.id))
-        if buddiesSeeded {
-            let s = AppStrings.current
-            for v in buddies where !knownBuddies.contains(v.id) && !acceptedByMe.contains(v.id) && blocked[v.id] == nil {
-                LocalAlerts.post(.accepted, title: s.buddyNotifAcceptedTitle, body: s.buddyNotifAcceptedBody(v.name))
+        let s = AppStrings.current
+        for ev in BuddyTransitions.buddyEvents(prevBuddyIds, buddies, previous: prevBuddies) {
+            switch ev {
+            case .accepted(let id, let name) where !acceptedByMe.contains(id):
+                // Their name loads just after the link does, so give it a moment.
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(3))
+                    guard let self, let v = self.buddyView(id) else { return }
+                    LocalAlerts.post(.accepted, title: s.buddyNotifAcceptedTitle,
+                                     body: s.buddyNotifAcceptedBody(v.user.displayName.isEmpty ? name : v.user.displayName))
+                }
+            case .unlinked(let name):
+                LocalAlerts.post(.unlinked, title: s.buddyNotifUnlinkedTitle, body: s.buddyUnlinkedWarning(name))
+            default: break
             }
         }
-        buddiesSeeded = true
-        knownBuddies = ids
+        prevBuddyIds = BuddyTransitions.buddySnapshot(buddies)
+        prevBuddies = buddies
+        let unblocked = activeBuddies
+        for case let .cameOnline(_, name) in BuddyTransitions.onlineEvents(prevOnline, unblocked) {
+            LocalAlerts.post(.online, title: s.buddyNotifOnlineTitle, body: s.buddyNotifOnlineBody(name))
+        }
+        prevOnline = BuddyTransitions.onlineSnapshot(unblocked)
     }
 
-    /// A pending request that wasn't there before (Android: notifyRequestReceived).
+    /// New requests and re-requests, at most twice per request in 24 h (Android:
+    /// pendingEvents + mayAlertRequest).
     private func alertNewRequests(_ now: [BuddyLink]) {
-        defer { requestsSeeded = true; seenRequests.formUnion(now.map(\.linkId)) }
-        guard requestsSeeded else { return }
+        defer { prevPending = BuddyTransitions.pendingSnapshot(now) }
         let s = AppStrings.current
-        for l in now where !seenRequests.contains(l.linkId) && blocked[l.a] == nil {
+        for case let .requestReceived(l) in BuddyTransitions.pendingEvents(prevPending, now) where blocked[l.a] == nil {
+            guard let log = BuddyTransitions.recordRequestAlert(requestAlertLog, linkId: l.linkId,
+                                                                nowMs: Int64(Date().timeIntervalSince1970 * 1000)) else { continue }
+            requestAlertLog = log
             LocalAlerts.post(.request, title: l.fromName.isEmpty ? s.buddyNotifRequestTitle : s.buddyNotifRequestFrom(l.fromName),
                              body: s.buddyNotifRequestBody)
         }
     }
-
     private func watchUser(_ other: String) {
         guard userListeners[other] == nil, let me = identity.appId else { return }
         watchPhoto(other)
@@ -1015,7 +1037,8 @@ final class BuddyService: ObservableObject {
                   state: BuddyLinkState.parse(d.get("state") as? String) ?? .pending,
                   fromName: d.get("fromName") as? String ?? "",
                   shareA: (d.get("shareA", serverTimestampBehavior: .estimate) as? Timestamp)?.dateValue(),
-                  shareB: (d.get("shareB", serverTimestampBehavior: .estimate) as? Timestamp)?.dateValue())
+                  shareB: (d.get("shareB", serverTimestampBehavior: .estimate) as? Timestamp)?.dateValue(),
+                  reqCount: (d.get("reqCount") as? NSNumber)?.intValue ?? 1)
     }
 
     private func isDenied(_ error: Error) -> Bool {

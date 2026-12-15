@@ -13,6 +13,8 @@ enum BuddyConstants {
     static let retentionSec: TimeInterval = 7 * 24 * 3600
     static let inviteExpirySec: TimeInterval = 7 * 24 * 3600
     static let requestAlertWindowMs: Int64 = 24 * 3600 * 1000
+    /// At most this many alerts per request in the window (REQUEST_ALERT_MAX_PER_24H).
+    static let requestAlertMax = 2
     /// Live sharing: at most one write per 10 s, skipped under 10 m, refreshed every 60 s.
     static let liveIntervalSec: TimeInterval = 10
     static let liveMinMoveM: CLLocationDistance = 10
@@ -46,6 +48,8 @@ struct BuddyLink: Equatable {
     var fromName = ""
     var shareA: Date?       // when each side switched sharing with the other on
     var shareB: Date?
+    /// Requests sent in the current 24 h window (written by the requester).
+    var reqCount = 1
 
     func other(than me: String) -> String { a == me ? b : a }
     func iShare(_ me: String) -> Bool { (a == me ? shareA : shareB) != nil }

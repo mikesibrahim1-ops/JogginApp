@@ -11,6 +11,7 @@ enum LocalAlerts {
     enum Kind: String {
         case request = "buddy.request", accepted = "buddy.accepted", cheer = "buddy.cheer"
         case runInvite = "buddy.run", runAccepted = "buddy.runAccepted", locationShared = "buddy.locationShared"
+        case unlinked = "buddy.unlinked", online = "buddy.online"
     }
 
     private static let category = "buddy"
