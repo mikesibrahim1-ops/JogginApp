@@ -66,6 +66,7 @@ extension AppStrings {
     var buddyBuddies: String { t("Buddies", "Φίλοι") }
     var buddyNone: String { t("No buddies yet. Send your invite to a friend.", "Δεν έχετε φίλους ακόμα. Στείλτε την πρόσκλησή σας σε έναν φίλο.") }
     var buddyStatusPending: String { t("Waiting to accept", "Αναμονή αποδοχής") }
+    var statsBadgeOnFoot: String { t("Walking and running", "Περπάτημα και τρέξιμο") }
     var buddyStatusOnline: String { t("Online · sharing", "Συνδεδεμένος · κοινή χρήση") }
     var buddyStatusOffline: String { t("Offline", "Εκτός σύνδεσης") }
     var buddyStatusIDontShare: String { t("You're not sharing with them", "Δεν μοιράζεστε τοποθεσία μαζί του/της") }

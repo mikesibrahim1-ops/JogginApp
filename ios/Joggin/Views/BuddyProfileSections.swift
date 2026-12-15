@@ -76,8 +76,14 @@ struct BuddyProfileSections: View {
                     if on { confirmPublic = true } else { Task { if await buddy.goPrivate() { isPublic = false } } }
                 }))
                 if isPublic {
-                    Toggle(s.statsBadgeSwitch, isOn: Binding(get: { buddy.statsShown },
-                                                             set: { on in Task { _ = await buddy.setStatsShown(on, stats: stats) } }))
+                    Toggle(isOn: Binding(get: { buddy.statsShown },
+                                         set: { on in Task { _ = await buddy.setStatsShown(on, stats: stats) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.statsBadgeSwitch)
+                            // The badge counts walks and runs only (Android V1.78).
+                            Text(s.statsBadgeOnFoot).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } else if loaded {
                 TextField(s.usernameHint, text: $typed)
