@@ -33,6 +33,14 @@ enum Medals {
               titleEn: tEn, descEn: dEn, titleEl: tEl, descEl: dEl)
     }
 
+    /// The levels of a medal's family, easiest first: same category and unit, specials
+    /// excluded (Android achievementLadder). Empty for a one-off.
+    static func ladder(_ m: Medal) -> [Medal] {
+        guard m.tier != .special else { return [] }
+        return all.filter { $0.tier != .special && $0.category == m.category && $0.unit == m.unit }
+            .sorted { $0.requirement < $1.requirement }
+    }
+
     static let all: [Medal] = [
         m("walk_first", .bronze, .walking, "👟", 1, "km_single", "First Steps", "Walk 1 km in a single event", "Πρώτα Βήματα", "Περπατήστε 1 χλμ σε μία δραστηριότητα"),
         m("walk_5total", .bronze, .walking, "🚶", 5, "km_total", "Stroller", "Walk 5 km total (hills count extra)", "Περιπατητής", "Περπατήστε 5 χλμ συνολικά (οι ανηφόρες μετράνε επιπλέον)"),

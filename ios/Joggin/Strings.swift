@@ -273,6 +273,55 @@ struct AppStrings {
     var mapShareExplain: String { t("Adds a map picture to the activity you share.", "Προσθέτει μια εικόνα χάρτη στη δραστηριότητα που κοινοποιείς.") }
     var targetRingsHomeTitle: String { t("Rings on the home screen", "Δακτύλιοι στην αρχική οθόνη") }
     var targetRingsHomeExplain: String { t("Shows your exercise target progress as rings above the start button.", "Δείχνει την πρόοδο των στόχων άσκησης ως δακτυλίους πάνω από το κουμπί έναρξης.") }
+    // Medals screen (AchievementsScreen.kt / AchievementDetail.kt)
+    var motivations: [String] {
+        lang == .greek
+            ? ["Συνεχίστε! Τα πάτε περίφημα! 🔥", "Κάθε βήμα μετράει — τα καταφέρνετε υπέροχα! 💪",
+               "Οι θρύλοι δημιουργούνται μία δραστηριότητα τη φορά! ⚡", "Το επόμενο διακριτικό σας είναι πολύ κοντά! 🏅"]
+            : ["Keep going! You're crushing it! 🔥", "Every step counts — you're doing great! 💪",
+               "Legends are made one activity at a time! ⚡", "Your next badge is just around the corner! 🏅"]
+    }
+    func percentComplete(_ p: Int) -> String { t("\(p)% complete", "\(p)% ολοκληρώθηκε") }
+    func completedMedals(_ n: Int) -> String { t("🏅 Completed Medals (\(n))", "🏅 Ολοκληρωμένα Μετάλλια (\(n))") }
+    var catAll: String { t("All", "Όλα") }
+    var sortLabel: String { t("Sort:", "Ταξινόμηση:") }
+    var sortDefault: String { t("Default", "Προεπιλογή") }
+    var sortAlmostDone: String { t("Almost Done", "Σχεδόν Έτοιμα") }
+    var sortEarned: String { t("Earned", "Κερδισμένα") }
+    var sortOutstanding: String { t("Outstanding", "Εκκρεμή") }
+    var achEarnedHeader: String { t("Earned", "Κερδισμένα") }
+    var achOutstandingHeader: String { t("Outstanding", "Σε εξέλιξη") }
+    var achNoneInCategory: String { t("Nothing here yet", "Τίποτα εδώ ακόμα") }
+    func levelsEarned(_ done: Int, _ all: Int) -> String { t("\(done) of \(all) levels earned", "\(done) από \(all) επίπεδα") }
+    func levelBestSoFar(_ best: String, _ target: String, _ medal: String) -> String {
+        t("Next: \(medal). Your best is \(best) of \(target)", "Επόμενο: \(medal). Το καλύτερό σας είναι \(best) από \(target)")
+    }
+    func levelToGo(_ left: String, _ medal: String) -> String { t("\(left) to go to reach \(medal)", "Απομένουν \(left) για: \(medal)") }
+    var levelNotYet: String { t("Not earned yet", "Δεν έχει κερδηθεί ακόμα") }
+    var levelAllEarned: String { t("You have earned every level here. 🎉", "Κερδίσατε όλα τα επίπεδα. 🎉") }
+    var levelWhatCounts: String { t("What counts", "Τι μετράει") }
+    func levelRule(_ unit: String) -> String {
+        switch unit {
+        case "km_single": t("The distance of one activity. Hills don't add extra.", "Η απόσταση μίας δραστηριότητας. Οι ανηφόρες δεν μετράνε επιπλέον.")
+        case "km_total": t("The distance of every activity added together. Each 10 m you climb adds an extra 0.1 km.", "Η απόσταση όλων των δραστηριοτήτων μαζί. Κάθε 10 μ ανάβασης προσθέτουν 0,1 χλμ.")
+        case "km_day": t("All activities of this type on the same day added together. Hills don't add extra.", "Όλες οι δραστηριότητες αυτού του είδους την ίδια ημέρα. Οι ανηφόρες δεν μετράνε επιπλέον.")
+        case "days_streak": t("The most days in a row on which you recorded an activity.", "Οι περισσότερες συνεχόμενες ημέρες με δραστηριότητα.")
+        case "m_single": t("The metres climbed in one activity: walk, run or ride.", "Τα μέτρα ανάβασης σε μία δραστηριότητα: περπάτημα, τρέξιμο ή ποδήλατο.")
+        case "m_total": t("The metres climbed in all your activities added together.", "Τα μέτρα ανάβασης σε όλες τις δραστηριότητες μαζί.")
+        default: t("A one-off medal. It has no levels.", "Μοναδικό μετάλλιο, χωρίς επίπεδα.")
+        }
+    }
+    var unitMetres: String { t("m", "μ") }
+    var unitKm: String { t("km", "χλμ") }
+    var unitDays: String { t("days", "ημέρες") }
+    func tierLabel(_ tier: MedalTier) -> String {
+        switch tier {
+        case .bronze: t("BRONZE", "ΧΑΛΚΙΝΟ")
+        case .silver: t("SILVER", "ΑΣΗΜΕΝΙΟ")
+        case .gold: t("GOLD", "ΧΡΥΣΟ")
+        case .special: t("SPECIAL", "ΕΙΔΙΚΟ")
+        }
+    }
     var appTheme: String { t("App Theme", "Θέμα Εφαρμογής") }
     var routeColour: String { t("Route colour", "Χρώμα Διαδρομής") }
     var colorLightGreen: String { t("Light Green", "Ανοιχτό Πράσινο") }
