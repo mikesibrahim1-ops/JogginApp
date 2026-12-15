@@ -6,6 +6,8 @@ struct OptionsView: View {
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @AppStorage("appearance") private var appearance = 0
+    @AppStorage(AppTheme.storageKey) private var theme = AppTheme.forest.rawValue
+    @AppStorage(RouteColours.storageKey) private var routeColour = 0
     @EnvironmentObject private var store: RouteStore
     @EnvironmentObject private var targets: TargetStore
     @EnvironmentObject private var buddy: BuddyService
@@ -39,7 +41,29 @@ struct OptionsView: View {
                     }
                 }
 
-                Section {
+                Section("🎨 \(s.appTheme)") {
+                    ForEach(AppTheme.allCases) { t in
+                        Button { theme = t.rawValue } label: {
+                            HStack(spacing: 10) {
+                                Circle().fill(t.primary).frame(width: 16, height: 16)
+                                Circle().fill(t.accent).frame(width: 16, height: 16)
+                                Text("\(t.emoji) \(t.displayName)").foregroundStyle(.primary)
+                                    .fontWeight(theme == t.rawValue ? .bold : .regular)
+                                Spacer()
+                                if theme == t.rawValue { Image(systemName: "checkmark").foregroundStyle(t.primary) }
+                            }
+                        }
+                    }
+                    Picker("🖌️ \(s.routeColour)", selection: $routeColour) {
+                        ForEach(Array(RouteColours.names(s).enumerated()), id: \.offset) { i, name in
+                            Label {
+                                Text(name)
+                            } icon: {
+                                Image(systemName: "circle.fill").foregroundStyle(RouteColours.colour(i))
+                            }
+                            .tag(i)
+                        }
+                    }
                     Picker(s.appearance, selection: $appearance) {
                         Text(s.system).tag(0); Text(s.light).tag(1); Text(s.dark).tag(2)
                     }

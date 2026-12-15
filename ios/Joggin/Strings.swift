@@ -269,6 +269,14 @@ struct AppStrings {
 
     // Medals
     var tabMedals: String { t("Medals", "Μετάλλια") }
+    var appTheme: String { t("App Theme", "Θέμα Εφαρμογής") }
+    var routeColour: String { t("Route colour", "Χρώμα Διαδρομής") }
+    var colorLightGreen: String { t("Light Green", "Ανοιχτό Πράσινο") }
+    var colorBlue: String { t("Blue", "Μπλε") }
+    var colorOrange: String { t("Orange", "Πορτοκαλί") }
+    var colorRed: String { t("Red", "Κόκκινο") }
+    var colorPurple: String { t("Purple", "Μοβ") }
+    var colorWhite: String { t("White", "Λευκό") }
     var achievementNotifTitle: String { t("Achievement unlocked 🏅", "Ξεκλείδωμα επιτεύγματος 🏅") }
     func achievementNotifBody(_ name: String) -> String { t("You earned \"\(name)\"!", "Κερδίσατε «\(name)»!") }
     func medalsEarned(_ n: Int, of total: Int) -> String { t("\(n) of \(total) earned", "\(n) από \(total) κερδισμένα") }

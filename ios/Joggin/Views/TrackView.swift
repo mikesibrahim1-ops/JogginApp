@@ -9,6 +9,8 @@ struct TrackView: View {
     @EnvironmentObject private var buddy: BuddyService
     @EnvironmentObject private var walk: WalkTogether
     @EnvironmentObject private var medalWatch: MedalWatch
+    @AppStorage(RouteColours.storageKey) private var routeColour = 0
+    @AppStorage(AppTheme.storageKey) private var theme = AppTheme.forest.rawValue
     @State private var inviting = false
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
@@ -79,7 +81,7 @@ struct TrackView: View {
                 UserAnnotation()
                 ForEach(Array(RunMath.segments(tracker.points).enumerated()), id: \.offset) { _, seg in
                     MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                        .stroke(.green, lineWidth: 5)
+                        .stroke(RouteColours.colour(routeColour), lineWidth: 5)
                 }
                 // Walk together: each partner's route so far, dotted.
                 ForEach(partnerLines, id: \.id) { line in
@@ -294,7 +296,7 @@ struct TrackView: View {
                     ForEach(ActivityMode.allCases) { Text("\($0.emoji) \(s.modeLabel($0))").tag($0) }
                 }
                 .pickerStyle(.segmented)
-                bigButton(s.start, .green) {
+                bigButton(s.start, AppTheme.load(theme).primary) {
                     tracker.voiceOn = voiceOn
                     tracker.language = AppLanguage(rawValue: language) ?? .english
                     tracker.start()

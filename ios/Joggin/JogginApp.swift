@@ -11,6 +11,7 @@ struct JogginApp: App {
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @AppStorage("appearance") private var appearance = 0   // 0 system, 1 light, 2 dark
     @AppStorage("buddyName") private var buddyName = ""
+    @AppStorage(AppTheme.storageKey) private var theme = AppTheme.forest.rawValue
 
     init() {
         let b = BuddyService()
@@ -39,7 +40,7 @@ struct JogginApp: App {
                 medalWatch.check(routes, language: AppLanguage(rawValue: language) ?? .english)
             }
             .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
-            .tint(.green)
+            .tint(AppTheme.load(theme).primary)
             .onAppear {
                 buddy.attach(to: tracker)
                 walk.attach(to: tracker)
