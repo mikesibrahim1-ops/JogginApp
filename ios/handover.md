@@ -1,5 +1,5 @@
 # Handover: Joggin iPhone app (SwiftUI)
-_Updated 2026-12-15 18:50, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
+_Written 2026-12-15 19:05, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
 
 ## Main goals
 - End goal: a separate iPhone version of Joggin that matches the Android app and works with Android users (same Firebase project, same backup format, same invite links).
@@ -16,7 +16,8 @@ _Updated 2026-12-15 18:50, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 - Ask before anything outward-facing or paid (Firebase Blaze, deploying Cloud Functions, Apple account).
 - Use they/them.
 
-## Branch stack (each built on the one before; none merged)
+## What we tried
+### Branch stack (each built on the one before; none merged, all pushed)
 `ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom` → `ios-steps` → `ios-local-alerts` → `ios-unlinked-online-alerts` → `ios-medal-alert` → `ios-buddy-focus` → `ios-universal-links` → `ios-themes` → `ios-share-map` → `ios-target-rings` → `ios-medals-screen` → `ios-buddy-page` → `ios-welcome` → `ios-save-battery` → `ios-history-sort-clear` → `ios-eyes-on-you` → `ios-height-range` → `ios-targets-extras` → `ios-share-route` → `ios-about-privacy` → `ios-buddy-status` (top)
 
 | Branch | Commit | What |
@@ -48,9 +49,11 @@ _Updated 2026-12-15 18:50, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 | ios-about-privacy | dabdc7b | "Your data" card matches Android V1.80 (3 points, delete line); "👋 About me". |
 | ios-buddy-status | 23bf1e2 | Buddy status line like Android: Online · sharing (green), Offline, You're not sharing with them, Not sharing with you yet. "Walking and running" under the stats badge switch. |
 
-Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`, steps in `RunStatsTests`, medal transitions in `MedalsTests`.
+Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`, steps in `RunStatsTests`, medal transitions + `testLadder` in `MedalsTests`, `runsWith` + `BuddyLiveRoute` segment cases in `RunTogetherTests`, `testGroupCompletedByDayAndMonth` in `TargetsTests`.
 
-## Differences from Android (on purpose)
+How missing features were found: every name in Android `Strings.kt` checked against the iOS sources; names missing on iOS were looked up one by one. The ones left are on purpose (below) or exist on iOS under another name (run-together, exercise types, tiers).
+
+### Differences from Android (on purpose)
 - Hand-drawn routes: tap sets the start and adds points, drag moves a point, tap the line inserts a point once finished (Android uses press-and-hold). The ✍️ button is in History, not on the Track map. Edit keeps the route id.
 - Live compare: the iOS "types" for a walk use distance / elapsed time for the walk→run check (Android averages point speeds).
 - Buddy focus stops following when the map is moved by hand (Android keeps re-centring on the buddy, which looked unintended).
@@ -58,16 +61,19 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Not ported (Android-only or not needed): power/battery-optimisation warning, update check, notification channels, Share App (no App Store link yet), diagnostics log, the "no GPS data / timer-based" map placeholder.
 - Buddy alerts are posted only when the app isn't on screen (the in-app banners/alerts cover the foreground). iOS can't force alerts hidden on the lock screen; it shows the placeholder only when the user's previews setting hides them.
 
-## What failed
-- CI 2026-12-15: macOS runners often queue 5-15 min; run 49593228154 was never given a machine ("not acquired by Runner"). Not a code fault. Pattern used: cancel the queued run and push the newest stacked branch so one run covers the stack (cancelled runs show as "failed" in watchers).
-- Earlier (still worth knowing): duplicate string names break the build (check `Strings.swift` and `Buddy/BuddyStrings.swift` first); `Section("title") {} footer: {}` doesn't exist; an enum named `ShareLink` hides SwiftUI's; a `reduce` inside `Float(...)` stalled the type checker.
-
-## CI results
+### CI results
 - **Latest: whole stack green** (`ios-buddy-status`): run 49613674908, 98 tests, 2026-12-15 18:39.
 - Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
 - `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
 - Green up to `ios-universal-links`: run 49608737812, 88 tests.
 - Run 49613674908 was started by hand (`gh workflow run`) because the top commit is this note with `[skip ci]`.
+
+## What failed
+- CI 2026-12-15: macOS runners often queue 5-15 min; run 49593228154 was never given a machine ("not acquired by Runner"). Not a code fault. Pattern used: cancel the queued run and push the newest stacked branch so one run covers the stack (cancelled runs show as "failed" in watchers).
+- 12-15 small slips, fixed before CI: `tracker.state == .recording` (the states are idle/running/paused); an invented Midnight accent (Android's is C9A7F0); a bad text replace added a stray line to `RunTogether.swift` (reverted with `git checkout`).
+- Editing tip (Windows): some files are CRLF and some LF; replace text after matching the file's line endings. Don't name a PowerShell helper `R` (built-in alias for Invoke-History).
+- A run on a branch whose top commit has `[skip ci]` never starts: use `gh workflow run "iOS build" --ref <branch>`.
+- Earlier (still worth knowing): duplicate string names break the build (check `Strings.swift` and `Buddy/BuddyStrings.swift` first); `Section("title") {} footer: {}` doesn't exist; an enum named `ShareLink` hides SwiftUI's; a `reduce` inside `Float(...)` stalled the type checker.
 
 ## What's left over
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
