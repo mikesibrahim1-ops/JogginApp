@@ -223,6 +223,8 @@ final class WalkTogether: ObservableObject {
                 begin(type: o?.activityType ?? s.activityType, partners: [s.fromAppId: name])
             case .outgoingAccepted:
                 if let o {
+                    LocalAlerts.post(.runAccepted, title: AppStrings.current.runNotifAccepted(name),
+                                     body: AppStrings.current.buddyNotifCheerBody)
                     update(o.answered(s.fromAppId, .accepted))
                     begin(type: o.activityType, partners: [s.fromAppId: name])
                 }
@@ -270,6 +272,8 @@ final class WalkTogether: ObservableObject {
         var shown = s
         shown.fromName = trustedName(s.fromAppId)
         incoming = shown
+        LocalAlerts.post(.runInvite, title: AppStrings.current.runInviteTitle(s.activityType, shown.fromName),
+                         body: AppStrings.current.buddyNotifCheerBody)
         incomingTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(RunTogether.inviteTTL))
             guard let self, !Task.isCancelled, self.incoming?.id == s.id else { return }

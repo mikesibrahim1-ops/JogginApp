@@ -80,6 +80,19 @@ extension AppStrings {
     }
     var shareOff: String { t("Off: neither of you can see the other", "Ανενεργή: κανείς δεν βλέπει τον άλλο") }
     // Stage 2: cheers, blocking, reports, delete, restore.
+    // Alerts while the app is in the background (BuddyNotifier on Android).
+    var buddyNotifLockScreen: String { t("New Buddy Link update. Unlock to see it.", "Νέα ενημέρωση Buddy Link. Ξεκλειδώστε για να τη δείτε.") }
+    var buddyNotifRequestTitle: String { t("New buddy request", "Νέο αίτημα φίλου") }
+    var buddyNotifRequestBody: String { t("Someone wants to link with you on Buddy Link", "Κάποιος θέλει να συνδεθεί μαζί σας στον Σύνδεσμο Φίλου") }
+    func buddyNotifRequestFrom(_ n: String) -> String { t("\(n) wants to buddy up", "Ο/Η \(n) θέλει να γίνετε φίλοι") }
+    var buddyNotifAcceptedTitle: String { t("Buddy request accepted", "Το αίτημα φίλου έγινε αποδεκτό") }
+    func buddyNotifAcceptedBody(_ n: String) -> String { t("\(n) is now your buddy", "Ο/Η \(n) είναι πλέον φίλος σας") }
+    func buddyNotifCheerTitle(_ n: String) -> String { t("💪 \(n) is cheering you on!", "💪 Ο/Η \(n) σε ενθαρρύνει!") }
+    var buddyNotifCheerBody: String { t("Tap to open Joggin.", "Πάτησε για άνοιγμα του Joggin.") }
+    func runNotifAccepted(_ n: String) -> String { t("\(n) accepted. Open Joggin to start.", "Ο/Η \(n) αποδέχτηκε. Ανοίξτε το Joggin για έναρξη.") }
+    var buddyNotifLocationSharedTitle: String { t("Location shared", "Κοινοποίηση τοποθεσίας") }
+    var buddyNotifLocationSharedBody: String { t("A buddy requested your location just now", "Ένας φίλος ζήτησε την τοποθεσία σας μόλις τώρα") }
+
     // A buddy's pin on the Track map (JogMap on Android).
     var buddyJustNow: String { t("updated just now", "ενημερώθηκε μόλις τώρα") }
     func buddyMinutesAgo(_ m: Int) -> String { t("updated \(m) min ago", "ενημερώθηκε πριν \(m) λεπτά") }

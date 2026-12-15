@@ -59,6 +59,13 @@ final class BuddyService: ObservableObject {
     private var sessionTask: Task<Bool, Never>?
     private var cheerLimit = CheerRateLimit()
     private var seenCheers: Set<String> = []
+    /// Background alerts: what was already there when listening started is never announced.
+    private var seenRequests: Set<String> = []
+    private var requestsSeeded = false
+    private var knownBuddies: Set<String> = []
+    private var buddiesSeeded = false
+    /// Buddies I accepted myself on this phone: no "accepted" alert for my own tap.
+    private var acceptedByMe: Set<String> = []
     private var cheerListener: ListenerRegistration?
     private var photoListeners: [String: ListenerRegistration] = [:]
     private var locReqListener: ListenerRegistration?
@@ -116,6 +123,7 @@ final class BuddyService: ObservableObject {
             guard await ensureSession() else { return }
             try? await updateMyUser(["displayName": String(name.prefix(200)), "buddyEnabled": true, "sharing": authorized])
             status = .on
+            LocalAlerts.prepare()
             startListening()
             if let link = pendingInvite { pendingInvite = nil; await openInvite(link, name: name) }
         }
@@ -275,6 +283,7 @@ final class BuddyService: ObservableObject {
                 return
             }
             guard let me = identity.appId, from != me else { notice = s.buddySelfInvite; return }
+            acceptedByMe.insert(from)
             let ref = db.collection("links").document(buddyLinkId(me, from))
             do {
                 let result = try await db.runTransaction { @Sendable tx, errorPointer -> Any? in
@@ -303,6 +312,7 @@ final class BuddyService: ObservableObject {
 
     func accept(_ link: BuddyLink) {
         guard let me = identity.appId, BuddyLinkDecisions.canAccept(me: me, state: link.state, b: link.b) else { return }
+        acceptedByMe.insert(link.a)
         setState(link, "accepted")
     }
     func decline(_ link: BuddyLink) { setState(link, "declined") }
@@ -411,7 +421,12 @@ final class BuddyService: ObservableObject {
             })
         listeners.append(linksRef.whereField("b", isEqualTo: me).whereField("state", isEqualTo: "pending")
             .addSnapshotListener { [weak self] qs, _ in
-                MainActor.assumeIsolated { self?.incoming = qs?.documents.map(Self.link) ?? [] }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let now = qs?.documents.map(Self.link) ?? []
+                    self.alertNewRequests(now)
+                    self.incoming = now
+                }
             })
         listeners.append(linksRef.whereField("a", isEqualTo: me).whereField("state", isEqualTo: "pending")
             .addSnapshotListener { [weak self] qs, _ in
@@ -440,6 +455,7 @@ final class BuddyService: ObservableObject {
         links = [:]; users = [:]; locations = [:]; visible = []
         reportedA = false; reportedB = false
         buddies = []; incoming = []; outgoing = []; blocked = [:]
+        requestsSeeded = false; buddiesSeeded = false
     }
 
     /// My cheer inbox: each cheer is shown once, then deleted (TTL is the backstop).
@@ -467,6 +483,8 @@ final class BuddyService: ObservableObject {
                         let name = (d.get("fromName") as? String).flatMap { $0.isEmpty ? nil : $0 }
                             ?? self.users[from]?.displayName ?? "Buddy"
                         self.cheerBanner = AppStrings.current.buddyCheerReceived(name)
+                        LocalAlerts.post(.cheer, title: AppStrings.current.buddyNotifCheerTitle(name),
+                                         body: AppStrings.current.buddyNotifCheerBody)
                     }
                 }
             }
@@ -614,6 +632,31 @@ final class BuddyService: ObservableObject {
                              location: visible.contains(other) ? locations[other] : nil,
                              iShare: link.iShare(me), theyShare: link.theyShare(me))
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        alertNewBuddies()
+    }
+
+    /// A new buddy who wasn't there before and whom I didn't accept myself: they accepted me.
+    private func alertNewBuddies() {
+        let ids = Set(buddies.map(\.id))
+        if buddiesSeeded {
+            let s = AppStrings.current
+            for v in buddies where !knownBuddies.contains(v.id) && !acceptedByMe.contains(v.id) && blocked[v.id] == nil {
+                LocalAlerts.post(.accepted, title: s.buddyNotifAcceptedTitle, body: s.buddyNotifAcceptedBody(v.name))
+            }
+        }
+        buddiesSeeded = true
+        knownBuddies = ids
+    }
+
+    /// A pending request that wasn't there before (Android: notifyRequestReceived).
+    private func alertNewRequests(_ now: [BuddyLink]) {
+        defer { requestsSeeded = true; seenRequests.formUnion(now.map(\.linkId)) }
+        guard requestsSeeded else { return }
+        let s = AppStrings.current
+        for l in now where !seenRequests.contains(l.linkId) && blocked[l.a] == nil {
+            LocalAlerts.post(.request, title: l.fromName.isEmpty ? s.buddyNotifRequestTitle : s.buddyNotifRequestFrom(l.fromName),
+                             body: s.buddyNotifRequestBody)
+        }
     }
 
     private func watchUser(_ other: String) {
@@ -746,6 +789,8 @@ final class BuddyService: ObservableObject {
                     if let last = self.lastAnswerAt, Date().timeIntervalSince(last) < 60 { return }
                     self.lastAnswerAt = Date()
                     self.gate.reset()
+                    LocalAlerts.post(.locationShared, title: AppStrings.current.buddyNotifLocationSharedTitle,
+                                     body: AppStrings.current.buddyNotifLocationSharedBody, quiet: true)
                     if let loc = self.lastLocation, Date().timeIntervalSince(loc.timestamp) < 120 {
                         self.maybeWrite(loc)
                     } else {
