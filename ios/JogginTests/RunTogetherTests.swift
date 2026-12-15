@@ -13,6 +13,35 @@ final class RunTogetherTests: XCTestCase {
         OutgoingRunInvite(inviteId: "inv-1", invitees: [Invitee(appId: "bob", name: "Bob")], activityType: 0)
     }
 
+    // MARK: runsWith (Android InviteRulesTest)
+
+    private func together(_ id: String, _ ts: Int64, name: String? = nil, partner: String? = nil, withBuddy: Bool = true) -> SavedRoute {
+        var r = SavedRoute(id: id, points: [], avgSpeed: 0, minSpeed: 0, maxSpeed: 0, calories: 0, timestamp: ts)
+        r.buddyPoints = withBuddy ? [Point(lat: 51, lon: 0, timeMs: 1, speed: 0), Point(lat: 51.001, lon: 0, timeMs: 2, speed: 0)] : nil
+        r.buddyName = name
+        r.partnerAppId = partner
+        return r
+    }
+
+    func testRunsWithMatchesByAppIdNewestFirst() {
+        let routes = [together("a", 1, name: "Peach", partner: "peach"), together("b", 3, name: "Peach", partner: "peach"),
+                      together("c", 2, name: "Peach", partner: "other")]
+        XCTAssertEqual(RunTogether.runsWith(routes, buddyAppId: "peach", buddyName: "Peach").map(\.id), ["b", "a"])
+    }
+
+    func testRunsWithOlderSavesMatchByNameAndIdBeatsName() {
+        XCTAssertEqual(RunTogether.runsWith([together("old", 1, name: " peach "), together("x", 2, name: "Plum")],
+                                            buddyAppId: "peach", buddyName: "Peach").map(\.id), ["old"])
+        XCTAssertTrue(RunTogether.runsWith([together("same-name", 1, name: "Peach", partner: "someone-else")],
+                                           buddyAppId: "peach", buddyName: "Peach").isEmpty)
+    }
+
+    func testRunsWithSoloAndBlankNamesNeverMatch() {
+        let routes = [together("solo", 1, name: "Peach", withBuddy: false), together("blank", 2, name: "")]
+        XCTAssertTrue(RunTogether.runsWith(routes, buddyAppId: "peach", buddyName: "").isEmpty)
+        XCTAssertTrue(RunTogether.runsWith(Array(routes.prefix(1)), buddyAppId: "peach", buddyName: "Peach").isEmpty)
+    }
+
     func testInviteShownUnlessStaleOrCrossed() {
         XCTAssertEqual(RunTogether.decide(signal(.invite), outgoing: nil, incoming: nil, now: now), .showInvite)
         XCTAssertEqual(RunTogether.decide(signal(.invite, age: 121), outgoing: nil, incoming: nil, now: now), .ignore)
