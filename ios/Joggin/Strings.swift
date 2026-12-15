@@ -322,6 +322,10 @@ struct AppStrings {
         case .special: t("SPECIAL", "ΕΙΔΙΚΟ")
         }
     }
+    func elevationRange(_ low: String, _ high: String) -> String {
+        t("Lowest \(low), highest \(high) from the start", "Χαμηλότερο \(low), υψηλότερο \(high) από την αρχή")
+    }
+    var heightStartLine: String { t("Start height", "Ύψος εκκίνησης") }
     var newest: String { t("Newest", "Νεότερες") }
     var oldest: String { t("Oldest", "Παλαιότερες") }
     var clearAllRuns: String { t("Clear all runs", "Διαγραφή όλων") }

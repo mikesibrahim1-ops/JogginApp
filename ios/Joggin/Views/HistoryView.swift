@@ -91,16 +91,53 @@ struct HistoryView: View {
 /// Height against distance; draws nothing useful with an empty profile, so check first.
 struct HeightChart: View {
     let profile: [(km: Double, alt: Double)]
+    /// Where the finger is on the graph (Android: touch or drag to scrub).
+    @State private var scrubKm: Double?
 
     var body: some View {
+        let s = AppStrings.current
         let low = profile.map(\.alt).min() ?? 0, high = profile.map(\.alt).max() ?? 0
-        Chart(Array(profile.enumerated()), id: \.offset) { _, p in
-            AreaMark(x: .value("km", p.km), yStart: .value("m", low - 2), yEnd: .value("m", p.alt))
-                .foregroundStyle(.green.opacity(0.25))
-            LineMark(x: .value("km", p.km), y: .value("m", p.alt)).foregroundStyle(.green)
+        let start = profile.first?.alt ?? 0
+        // Heights are relative to the start: the absolute values aren't sea-level heights.
+        let rel: (Double) -> String = { "\(Heights.relativeToStart($0, start)) \(s.metres)" }
+        let at = scrubKm.flatMap { km in profile.min { abs($0.km - km) < abs($1.km - km) } }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(at.map { "\(rel($0.alt))  •  \(String(format: "%.2f", $0.km)) km" } ?? s.elevationRange(rel(low), rel(high)))
+                .font(.caption).fontWeight(at == nil ? .regular : .semibold)
+                .foregroundStyle(at == nil ? .secondary : .primary)
+            Chart {
+                ForEach(Array(profile.enumerated()), id: \.offset) { _, p in
+                    AreaMark(x: .value("km", p.km), yStart: .value("m", low - 2), yEnd: .value("m", p.alt))
+                        .foregroundStyle(.green.opacity(0.25))
+                    LineMark(x: .value("km", p.km), y: .value("m", p.alt)).foregroundStyle(.green)
+                }
+                RuleMark(y: .value("m", start))
+                    .foregroundStyle(.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .annotation(position: .top, alignment: .leading) {
+                        Text(s.heightStartLine).font(.caption2).foregroundStyle(.secondary)
+                    }
+                if let at {
+                    RuleMark(x: .value("km", at.km)).foregroundStyle(.primary.opacity(0.4))
+                    PointMark(x: .value("km", at.km), y: .value("m", at.alt)).foregroundStyle(.primary)
+                }
+            }
+            .chartYScale(domain: (low - 2)...(max(high, low + 10) + 2))
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onChanged { g in
+                                guard let plot = proxy.plotFrame else { return }
+                                let x = g.location.x - geo[plot].origin.x
+                                scrubKm = proxy.value(atX: x, as: Double.self)
+                            }
+                            .onEnded { _ in scrubKm = nil })
+                }
+            }
+            .frame(height: 150)
+            .accessibilityLabel(s.elevationRange(rel(low), rel(high)))
         }
-        .chartYScale(domain: (low - 2)...(max(high, low + 10) + 2))
-        .frame(height: 150)
     }
 }
 
