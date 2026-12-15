@@ -45,6 +45,17 @@ final class MedalsTests: XCTestCase {
         XCTAssertEqual(AppStrings(lang: .english).achievementNotifBody("First Steps"), "You earned \"First Steps\"!")
     }
 
+    /// Android achievementLadder: same category and unit, easiest first; none for specials.
+    func testLadder() throws {
+        let first = try XCTUnwrap(Medals.all.first { $0.id == "walk_first" })
+        let ladder = Medals.ladder(first)
+        XCTAssertTrue(ladder.contains { $0.id == "walk_first" } && ladder.contains { $0.id == "walk_5single" })
+        XCTAssertTrue(ladder.allSatisfy { $0.unit == "km_single" && $0.category == .walking && $0.tier != .special })
+        XCTAssertEqual(ladder.map(\.requirement), ladder.map(\.requirement).sorted())
+        let special = try XCTUnwrap(Medals.all.first { $0.tier == .special })
+        XCTAssertTrue(Medals.ladder(special).isEmpty)
+    }
+
     func testNothingWithNoRoutes() {
         XCTAssertTrue(Medals.evaluate([], calendar: cal).allSatisfy { $0.earned == nil && $0.progress == 0 })
     }
