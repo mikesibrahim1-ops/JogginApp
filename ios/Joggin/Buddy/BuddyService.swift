@@ -692,7 +692,8 @@ final class BuddyService: ObservableObject {
                 let user = BuddyUser(appId: other,
                                      displayName: s.get("displayName") as? String ?? "",
                                      buddyEnabled: s.get("buddyEnabled") as? Bool ?? false,
-                                     sharing: s.get("sharing") as? Bool ?? false)
+                                     sharing: s.get("sharing") as? Bool ?? false,
+                                     createdAt: (s.get("createdAt") as? Timestamp)?.dateValue())
                 self.users[other] = user
                 if user.sharing && self.visible.contains(other) { self.watchLocation(other) }
                 self.emit(me: me)
@@ -1040,7 +1041,8 @@ final class BuddyService: ObservableObject {
                   fromName: d.get("fromName") as? String ?? "",
                   shareA: (d.get("shareA", serverTimestampBehavior: .estimate) as? Timestamp)?.dateValue(),
                   shareB: (d.get("shareB", serverTimestampBehavior: .estimate) as? Timestamp)?.dateValue(),
-                  reqCount: (d.get("reqCount") as? NSNumber)?.intValue ?? 1)
+                  reqCount: (d.get("reqCount") as? NSNumber)?.intValue ?? 1,
+                  createdAt: (d.get("createdAt") as? Timestamp)?.dateValue())
     }
 
     private func isDenied(_ error: Error) -> Bool {

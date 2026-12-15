@@ -184,6 +184,12 @@ struct BuddiesView: View {
                         Button("👥 \(s.runInvite(tracker.mode.rawValue))") { openInvite([v.id]) }
                             .buttonStyle(.bordered)
                     }
+                    NavigationLink {
+                        BuddyPageView(s: s, buddyId: v.id)
+                    } label: {
+                        Text("📊 \(s.buddyPageStats) · \(s.buddyPageRecentRuns)").font(.subheadline)
+                    }
+                    .accessibilityLabel(s.buddyOpenPageDesc(v.name))
                     Toggle(s.shareSwitchLabel, isOn: Binding(get: { v.iShare }, set: { buddy.setShare(v, on: $0) }))
                     Text(v.bothShare ? s.shareBothOn : v.iShare ? s.shareWaiting(v.name)
                          : v.theyShare ? s.shareTheyAsk(v.name) : s.shareOff)

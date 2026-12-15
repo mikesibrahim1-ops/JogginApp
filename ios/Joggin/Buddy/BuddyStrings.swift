@@ -267,6 +267,16 @@ extension AppStrings {
     }
     var buddyPhotoChoose: String { t("Choose picture", "Επιλογή φωτογραφίας") }
     var buddyPhotoRemove: String { t("Remove picture", "Αφαίρεση φωτογραφίας") }
+    var buddyPageStats: String { t("Stats", "Στατιστικά") }
+    var buddyStatMemberSince: String { t("Member since", "Μέλος από") }
+    var buddyStatBuddiesSince: String { t("Buddies since", "Φίλοι από") }
+    var buddyStatRunsTogether: String { t("Done together", "Κάναμε μαζί") }
+    func buddyTogetherCount(_ n: Int) -> String {
+        n == 1 ? t("1 activity", "1 δραστηριότητα") : t("\(n) activities", "\(n) δραστηριότητες")
+    }
+    var buddyPageRecentRuns: String { t("Recent activities together", "Πρόσφατες κοινές δραστηριότητες") }
+    var buddyPageNoRuns: String { t("No activities together yet. Send an invite!", "Καμία κοινή δραστηριότητα ακόμη. Στείλτε πρόσκληση!") }
+    func buddyOpenPageDesc(_ n: String) -> String { t("Open \(n)'s page", "Άνοιγμα σελίδας: \(n)") }
     var buddyShowOnMap: String { t("Show on map", "Εμφάνιση στον χάρτη") }
     var buddyRequestLocation: String { t("Request location now", "Αίτηση τοποθεσίας τώρα") }
     var buddyLocationAsked: String {

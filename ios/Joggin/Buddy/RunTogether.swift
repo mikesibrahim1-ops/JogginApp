@@ -54,6 +54,20 @@ struct BuddyTrailPoint: Equatable {
 }
 
 enum RunTogether {
+    /// My saved activities done with this buddy, newest first (Android InviteRules.runsWith):
+    /// in a multiwalk group, or a walk-together whose partner id matches (older saves with no
+    /// id match by name).
+    static func runsWith(_ routes: [SavedRoute], buddyAppId: String, buddyName: String) -> [SavedRoute] {
+        let name = buddyName.trimmingCharacters(in: .whitespaces)
+        return routes.filter { r in
+            if r.groupRoutes?.contains(where: { $0.appId == buddyAppId }) == true { return true }
+            guard r.buddyPoints != nil else { return false }
+            if let partner = r.partnerAppId { return partner == buddyAppId }
+            return !name.isEmpty && r.buddyName?.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame
+        }
+        .sorted { $0.timestamp > $1.timestamp }
+    }
+
     /// How long an invite waits for an answer.
     static let inviteTTL: TimeInterval = 120
     /// Longest wait for the backend to take a signal before telling the sender it failed.

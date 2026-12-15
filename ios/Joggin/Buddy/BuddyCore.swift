@@ -38,6 +38,8 @@ struct BuddyUser: Equatable {
     var displayName = ""
     var buddyEnabled = false
     var sharing = false
+    /// "Member since" (users/{id}.createdAt).
+    var createdAt: Date?
 }
 
 struct BuddyLink: Equatable {
@@ -50,6 +52,8 @@ struct BuddyLink: Equatable {
     var shareB: Date?
     /// Requests sent in the current 24 h window (written by the requester).
     var reqCount = 1
+    /// "Buddies since" (links/{id}.createdAt).
+    var createdAt: Date?
 
     func other(than me: String) -> String { a == me ? b : a }
     func iShare(_ me: String) -> Bool { (a == me ? shareA : shareB) != nil }
