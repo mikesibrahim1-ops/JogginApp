@@ -65,7 +65,8 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
 - `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
 - Green up to `ios-universal-links`: run 49608737812, 88 tests.
-- Pending: run 49612089573 on `ios-height-range` (covers ios-themes … ios-height-range). Branches after it (`ios-targets-extras` … `ios-buddy-status`) not pushed yet at the time of writing.
+- Pending: run 49613674908 on `ios-buddy-status`, started by hand (`gh workflow run`) because its top commit is this note with `[skip ci]`. It covers all 14 branches from `ios-themes` to `ios-buddy-status`; their own runs (incl. 49612089573 on ios-height-range, which sat queued) were cancelled. All branches are pushed.
+- Not yet compiled anywhere: everything from `ios-themes` on (written without a Mac). Expect a few type-check fixes; likely spots: `Views/HistoryView.swift` HeightChart (chartOverlay/`proxy.plotFrame`), `Views/TargetsView.swift` (grouped sections), `Buddy/BuddyService.swift` trail listeners, `$buddy.routeActiveAlert` binding in `Views/BuddiesView.swift`.
 
 ## What's left over
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
@@ -75,7 +76,7 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Waiting on the user: Apple Developer account (~£79/yr) or a Mac with Xcode, to run on an iPhone.
 
 ## What's next
-1. Read the newest CI result (push the top branch first if it isn't on GitHub): `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
+1. Read run 49613674908 (or the newest; push the top branch first if it isn't on GitHub, and start a run by hand if the top commit says `[skip ci]`): `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
 2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background, tapping "Buddy online" and Show on map, an https invite link from Messages once universal links are live, themes, share picture, target rings, medal levels, buddy page, welcome card, save battery dimming, height graph scrub, grouped targets, Share my route both ways with the purple line, buddy status lines).
 3. Merge the stack only after the user has tried it and accepted it.
 
