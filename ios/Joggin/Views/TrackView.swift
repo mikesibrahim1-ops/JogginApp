@@ -32,6 +32,9 @@ struct TrackView: View {
     /// A buddy the map follows ("buddy online" tap or "Show on map") until the map is moved
     /// by hand or locate is tapped.
     @State private var focused: String?
+    @AppStorage(BatterySaver.storageKey) private var saveBattery = false
+    /// Last touch anywhere on this screen, for Save battery's dimming.
+    @State private var lastTouch = Date()
     /// About 1.6 km across: Android's zoom 16 for a focused buddy.
     private static let buddyMetres: CLLocationDistance = 1600
 
@@ -159,6 +162,7 @@ struct TrackView: View {
             }
 
             VStack(spacing: 12) {
+                HStack { BatterySaverChip(s: s); Spacer() }
                 walkCard
                 if !tracker.canTrack && tracker.authorization != .notDetermined {
                     permissionCard
@@ -168,6 +172,11 @@ struct TrackView: View {
                 }
             }
             .padding()
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in lastTouch = Date() })
+        .overlay {
+            DimScreen(s: s, active: saveBattery && tracker.state == .running, lastTouch: lastTouch,
+                      time: RunMath.clock(tracker.elapsedSec), distance: String(format: "%.2f km", tracker.distanceM / 1000))
         }
         .onAppear { tracker.startPreview() }
         .sheet(isPresented: $inviting) {

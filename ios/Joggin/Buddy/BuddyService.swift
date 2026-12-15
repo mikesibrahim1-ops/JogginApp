@@ -392,7 +392,8 @@ final class BuddyService: ObservableObject {
     private func maybeWrite(_ loc: CLLocation) {
         guard status == .on, authorized, let me = identity.appId,
               activeBuddies.contains(where: { $0.iShare }),
-              gate.shouldWrite(loc) else { return }
+              gate.shouldWrite(loc, minInterval: BatterySaver.isOn ? BatterySaver.buddyIntervalSec : BuddyConstants.liveIntervalSec)
+        else { return }
         let at = loc.timestamp
         let data: [String: Any] = [
             "lat": loc.coordinate.latitude, "lon": loc.coordinate.longitude,

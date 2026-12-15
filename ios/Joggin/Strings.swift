@@ -322,6 +322,18 @@ struct AppStrings {
         case .special: t("SPECIAL", "ΕΙΔΙΚΟ")
         }
     }
+    var saverChip: String { t("Save battery", "Εξοικονόμηση") }
+    var saverChipOn: String { t("Saving battery", "Εξοικονόμηση ενεργή") }
+    var saverTitle: String { t("Save battery", "Εξοικονόμηση μπαταρίας") }
+    /// Android's text without the notification line (iOS has no running notification).
+    var saverExplain: String {
+        t("When this is on:\n\n• During an activity the screen turns black and dim after 15 seconds, showing time and distance. Tap to see the map.\n• Buddies get your live position every 30 seconds instead of 10.\n\nYour route, distance, climb and voice coaching are recorded as normal.\n\nTip: locking your screen saves the most.",
+          "Όταν είναι ενεργή:\n\n• Κατά τη δραστηριότητα η οθόνη γίνεται μαύρη και χαμηλής φωτεινότητας μετά από 15 δευτερόλεπτα, με τον χρόνο και την απόσταση. Πατήστε για τον χάρτη.\n• Οι φίλοι λαμβάνουν τη θέση σας κάθε 30 δευτερόλεπτα αντί για 10.\n\nΗ διαδρομή, η απόσταση, η ανάβαση και η φωνητική καθοδήγηση καταγράφονται κανονικά.\n\nΣυμβουλή: το κλείδωμα της οθόνης εξοικονομεί τα περισσότερα.")
+    }
+    var saverTurnOn: String { t("Turn on", "Ενεργοποίηση") }
+    var saverTurnOff: String { t("Turn off", "Απενεργοποίηση") }
+    var saverPhoneSettings: String { t("Phone battery settings", "Ρυθμίσεις μπαταρίας τηλεφώνου") }
+    var saverTapForMap: String { t("Saving battery · tap to show the map", "Εξοικονόμηση μπαταρίας · πατήστε για τον χάρτη") }
     var myProfile: String { t("My Profile", "Το Προφίλ μου") }
     var welcomeTitle: String { t("👋 Welcome to Joggin!", "👋 Καλώς ήρθατε στο Joggin!") }
     var whatsYourName: String { t("What's your name?", "Πώς σας λένε;") }

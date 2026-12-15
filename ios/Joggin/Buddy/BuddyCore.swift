@@ -167,10 +167,11 @@ enum BuddyLinkDecisions {
 struct LiveWriteGate {
     private var last: CLLocation?
 
-    mutating func shouldWrite(_ loc: CLLocation) -> Bool {
+    /// `minInterval` is 30 s with Save battery on (Android BUDDY_INTERVAL_MS).
+    mutating func shouldWrite(_ loc: CLLocation, minInterval: TimeInterval = BuddyConstants.liveIntervalSec) -> Bool {
         guard let last else { self.last = loc; return true }
         let dt = loc.timestamp.timeIntervalSince(last.timestamp)
-        guard dt >= BuddyConstants.liveIntervalSec else { return false }
+        guard dt >= minInterval else { return false }
         if dt >= BuddyConstants.liveHeartbeatSec || loc.distance(from: last) >= BuddyConstants.liveMinMoveM {
             self.last = loc
             return true
