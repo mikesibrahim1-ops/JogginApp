@@ -16,7 +16,7 @@ _Updated 2026-12-15 18:02, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 - Use they/them.
 
 ## Branch stack (each built on the one before; none merged)
-`ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom` → `ios-steps` → `ios-local-alerts` → `ios-unlinked-online-alerts` → `ios-medal-alert` → `ios-buddy-focus` → `ios-universal-links`
+`ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom` → `ios-steps` → `ios-local-alerts` → `ios-unlinked-online-alerts` → `ios-medal-alert` → `ios-buddy-focus` → `ios-universal-links` → `ios-themes` → `ios-share-map` → `ios-target-rings` → `ios-medals-screen` → `ios-buddy-page` → `ios-welcome` → `ios-save-battery` → `ios-history-sort-clear` → `ios-eyes-on-you` → `ios-height-range` → `ios-targets-extras` → `ios-share-route` → `ios-about-privacy` → `ios-buddy-status` (top)
 
 | Branch | Commit | What |
 |---|---|---|
@@ -32,6 +32,20 @@ _Updated 2026-12-15 18:02, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 | ios-medal-alert | e0e05b8 | `MedalWatch.swift`: "Achievement unlocked 🏅" per newly earned medal after any change to saved activities (first look after launch is silent; Finish-sheet medals skipped). Shows as a banner even in the foreground; tap opens that medal on the Medals tab (TabView now has tags, Medals = 3). It is the app's only `UNUserNotificationCenter` delegate. Permission is asked at the first medal. |
 | ios-buddy-focus | a09a11e | Buddy-focus zoom (Android BuddyFocusBus): tapping a "Buddy online" alert (userInfo `buddyId`) or **Show on map** in a live buddy's ⋯ menu → `MedalWatch.focusBuddy(id)` → Track tab, about 1.6 km across (Android zoom 16) on that buddy, follows them as they move until the map is moved by hand or locate is tapped. Despite its name, `MedalWatch` now routes all notification taps. |
 | ios-universal-links | 2deb459 | Prepared, NOT working yet. `Joggin/Joggin.entitlements` (`applinks:joggin-a69a7.web.app`, set by `CODE_SIGN_ENTITLEMENTS` in `project.yml`); `onOpenURL` already parses the https invite. `ios/apple-app-site-association.template` (path `/buddy` with an `id`), `firebase.json` serves it as JSON. `firebase-hosting/public/buddy/index.html`: on iPhone the button opens `joggin://` directly (Safari has no `intent://`). Hosting NOT deployed. |
+| ios-themes | 0d4dd7f | `Theme.swift`: 4 app themes (key `app_theme`, Forest default, Android hex colours) as the app tint and Start button; route colour (`route_colour`, 6 colours) for the live line; light/dark/system. Options "🎨 App Theme". |
+| ios-share-map | a707bdf | `RouteShare.swift`: share text with a 600x400 map picture (MKMapSnapshotter; dashed + purple banner for hand-drawn), switch `share_with_map` in Options. Counts as shared only when actually sent. |
+| ios-target-rings | bfb7126 | `Views/TargetRingsView.swift`: up to 3 target rings above Start (`show_target_rings`), tap opens Targets. |
+| ios-medals-screen | c213c4a | Medals screen like Android: motivation line, progress, completed strip, category + sort chips, level dots, levels sheet (`Medals.ladder`). |
+| ios-buddy-page | ea58c36 | `Views/BuddyPageView.swift`: member since, buddies since, done together, last 5 together (`RunTogether.runsWith`). Opened from a row on each buddy card. |
+| ios-welcome | 2b780aa | `Views/WelcomeView.swift`: name card on first open (can't be skipped), 3 s "Welcome, name" pill later; "👤 My Profile" name field in Options. |
+| ios-save-battery | ad12ee3 | `Views/BatterySaverView.swift`: Save battery chip (`battery_saver`): screen dims after 15 s of no touch while running, buddy position every 30 s (`LiveWriteGate`). |
+| ios-history-sort-clear | d3de7ff | History ⋯ menu: Newest/Oldest (`history_newest_first`), Clear all runs (with a confirm). |
+| ios-eyes-on-you | 68ee8b2 | 👁 pill on Track when a buddy can see me (`BuddyService.hasWatchers`); tap opens Buddies. |
+| ios-height-range | 11ba6bb | Height graph: "Lowest x, highest y from the start", dashed "Start height" line, touch-and-drag shows height + km. |
+| ios-targets-extras | 384a19d | Completed targets grouped by Day/Week/Month (`Targets.groupCompleted` + test); "Add another" / "Save N targets" in the new-target sheet. |
+| ios-share-route | 05f35df | "Share my route" switch (Ping/Route) on the Buddies tab with consent prompt, kept until switched off or data deleted (`buddy_share_route`), "Route sharing is on" reminder on each Buddy Link enable. Trail points only while recording. Live buddies in Route mode drawn purple on the Track map (`BuddyLiveRoute.currentSegment`, 30 min gap, tests ported), "Show history" on the buddy page. A walk together no longer switches the user's own Route off. |
+| ios-about-privacy | dabdc7b | "Your data" card matches Android V1.80 (3 points, delete line); "👋 About me". |
+| ios-buddy-status | 23bf1e2 | Buddy status line like Android: Online · sharing (green), Offline, You're not sharing with them, Not sharing with you yet. "Walking and running" under the stats badge switch. |
 
 Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`, steps in `RunStatsTests`, medal transitions in `MedalsTests`.
 
@@ -39,6 +53,8 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Hand-drawn routes: tap sets the start and adds points, drag moves a point, tap the line inserts a point once finished (Android uses press-and-hold). The ✍️ button is in History, not on the Track map. Edit keeps the route id.
 - Live compare: the iOS "types" for a walk use distance / elapsed time for the walk→run check (Android averages point speeds).
 - Buddy focus stops following when the map is moved by hand (Android keeps re-centring on the buddy, which looked unintended).
+- Clear all runs asks first (Android clears at once). Route colour is remembered (Android forgets it). The share map switch lives in Options. The buddy page shows stats only (actions stay on the card). No separate local profile photo (the buddy picture is used). Save battery text has no notification line.
+- Not ported (Android-only or not needed): power/battery-optimisation warning, update check, notification channels, Share App (no App Store link yet), diagnostics log, the "no GPS data / timer-based" map placeholder.
 - Buddy alerts are posted only when the app isn't on screen (the in-app banners/alerts cover the foreground). iOS can't force alerts hidden on the lock screen; it shows the placeholder only when the user's previews setting hides them.
 
 ## What failed
@@ -48,7 +64,8 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 ## CI results
 - Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
 - `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
-- Pending at 17:57: `ios-universal-links` run (covers ios-unlinked-online-alerts, ios-medal-alert and ios-buddy-focus too; their own runs were cancelled while queued).
+- Green up to `ios-universal-links`: run 49608737812, 88 tests.
+- Pending: run 49612089573 on `ios-height-range` (covers ios-themes … ios-height-range). Branches after it (`ios-targets-extras` … `ios-buddy-status`) not pushed yet at the time of writing.
 
 ## What's left over
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
@@ -58,8 +75,8 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Waiting on the user: Apple Developer account (~£79/yr) or a Mac with Xcode, to run on an iPhone.
 
 ## What's next
-1. Read the `ios-universal-links` CI result: `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
-2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background, tapping "Buddy online" and Show on map, an https invite link from Messages once universal links are live).
+1. Read the newest CI result (push the top branch first if it isn't on GitHub): `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
+2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background, tapping "Buddy online" and Show on map, an https invite link from Messages once universal links are live, themes, share picture, target rings, medal levels, buddy page, welcome card, save battery dimming, height graph scrub, grouped targets, Share my route both ways with the purple line, buddy status lines).
 3. Merge the stack only after the user has tried it and accepted it.
 
 ## Key files and commands
