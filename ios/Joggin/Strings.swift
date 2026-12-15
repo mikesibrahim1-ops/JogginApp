@@ -109,6 +109,22 @@ struct AppStrings {
     var heightColours: String { t("Height", "Υψόμετρο") }
     var heightFromStart: String { t("0 m = where you started", "0 μ = η αφετηρία σου") }
     var metres: String { t("m", "μ") }
+    func routeAhead(_ d: String) -> String { t("\(d) ahead of your best", "\(d) μπροστά από το καλύτερό σας") }
+    func routeBehind(_ d: String) -> String { t("\(d) behind your best", "\(d) πίσω από το καλύτερό σας") }
+    var routeLevel: String { t("Level with your best", "Ισόπαλα με το καλύτερό σας") }
+    /// "25s ahead of your best", for the banner during an activity.
+    func liveRouteText(_ deltaSec: Int64) -> String {
+        deltaSec < 0 ? routeAhead(SameRoute.delta(deltaSec))
+            : deltaSec > 0 ? routeBehind(SameRoute.delta(deltaSec)) : routeLevel
+    }
+    /// The same, worded for the voice coach: "Same route. 25 seconds ahead of your best."
+    func spokenRouteText(_ deltaSec: Int64, finished: Bool) -> String {
+        let amount = spokenDuration(abs(deltaSec))
+        let body = deltaSec < 0 ? (finished ? routeNewBest(amount) : routeAhead(amount))
+            : deltaSec > 0 ? (finished ? routeSlower(amount) : routeBehind(amount))
+            : (finished ? routeTied : routeLevel)
+        return "\(sameRoute). \(body)."
+    }
     func finalRouteText(_ deltaSec: Int64) -> String {
         deltaSec < 0 ? routeNewBest(SameRoute.delta(deltaSec))
             : deltaSec > 0 ? routeSlower(SameRoute.delta(deltaSec)) : routeTied

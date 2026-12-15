@@ -16,6 +16,9 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var authorization: CLAuthorizationStatus = .notDetermined
     @Published private(set) var lastLocation: CLLocation?
     @Published var mode: ActivityMode = .walk
+    /// Ahead (negative) or behind (positive) the best earlier activity on the same route,
+    /// checked at each whole kilometre; nil when this isn't a repeat (RouteStatusBus on Android).
+    @Published private(set) var routeDeltaSec: Int64?
 
     var voiceOn = false
     var language: AppLanguage = .english
@@ -33,6 +36,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var startedAt = Date()
     private var resumedSincePause = false
     private var ticker: Timer?
+    private var routeCompare: SameRoute.Live?
 
     override init() {
         super.init()
@@ -53,8 +57,19 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         if canTrack { manager.startUpdatingLocation() } else { requestPermission() }
     }
 
+    /// The saved activities, for the same-route comparison (set by JogginApp).
+    var history: @MainActor () -> [SavedRoute] = { [] }
+
     func start() {
         guard canTrack else { requestPermission(); return }
+        routeDeltaSec = nil
+        routeCompare = nil
+        let history = history()
+        // Preparing every saved route can take a moment, so keep it off the main thread.
+        Task { [weak self] in
+            let live = await Task.detached(priority: .utility) { SameRoute.Live(history: history) }.value
+            if self?.state != .idle { self?.routeCompare = live }
+        }
         points = []; distanceM = 0; elapsedSec = 0; climbM = 0
         banked = 0; lastSplitSec = 0; maxSpeed = 0; minSpeed = .greatestFiniteMagnitude
         filter = PointFilter(); baroAlt = nil; resumedSincePause = false
@@ -95,6 +110,8 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         altimeter.stopRelativeAltitudeUpdates()
         manager.allowsBackgroundLocationUpdates = false
         coach.stop()
+        routeCompare = nil
+        routeDeltaSec = nil
         guard points.count >= 2 else { return nil }
         let sec = RunMath.movingDurationSec(points)
         let avg = sec > 0 ? Float(distanceM / Double(sec)) : 0
@@ -141,11 +158,18 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         distanceM += addedM
         climbM = RunMath.elevation(points)?.gain ?? 0
         tick()
-        if voiceOn, let km = VoiceCoach.kmCrossed(prevM: before, newM: distanceM) {
-            let split = elapsedSec - lastSplitSec
-            lastSplitSec = elapsedSec
-            coach.speak(VoiceCoach.kmCue(AppStrings(lang: language), km: km, elapsedSec: elapsedSec, splitSec: split), language: language)
-        }
+        guard let km = VoiceCoach.kmCrossed(prevM: before, newM: distanceM) else { return }
+        // Each whole kilometre: compare with earlier activities on this route, then speak.
+        let avgKmh = elapsedSec > 0 ? Float(distanceM / Double(elapsedSec)) * 3.6 : 0
+        // Same walk/run inference as saved activities.
+        let types: Set<Int> = mode == .walk && avgKmh > RunMath.walkRunThresholdKmh ? [ActivityMode.run.rawValue] : [mode.rawValue]
+        routeDeltaSec = routeCompare?.deltaSec(points, types: types)
+        guard voiceOn else { return }
+        let split = elapsedSec - lastSplitSec
+        lastSplitSec = elapsedSec
+        let s = AppStrings(lang: language)
+        coach.speak(VoiceCoach.kmCue(s, km: km, elapsedSec: elapsedSec, splitSec: split), language: language)
+        if let d = routeDeltaSec { coach.speak(s.spokenRouteText(d, finished: false), language: language) }
     }
 
     // MARK: CLLocationManagerDelegate (delivered on the main thread, where the manager was made)

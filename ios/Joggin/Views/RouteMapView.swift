@@ -92,13 +92,17 @@ struct RouteMapView: View {
 struct RouteBanner: View {
     let s: AppStrings
     let deltaSec: Int64
+    /// True during an activity ("ahead of your best"); false afterwards ("New best").
+    var live = false
 
     var body: some View {
         let ahead = deltaSec <= 0
         VStack(spacing: 2) {
             Text("🔁 \(s.sameRoute)").font(.caption2)
-            Text("\(ahead ? "▲" : "▼") \(s.finalRouteText(deltaSec))").font(.subheadline.bold())
+            Text("\(ahead ? "▲" : "▼") \(live ? s.liveRouteText(deltaSec) : s.finalRouteText(deltaSec))")
+                .font(.subheadline.bold())
         }
+        .padding(.horizontal, live ? 16 : 0)
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)

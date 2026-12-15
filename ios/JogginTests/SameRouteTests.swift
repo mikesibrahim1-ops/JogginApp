@@ -71,6 +71,33 @@ final class SameRouteTests: XCTestCase {
         XCTAssertNotNil(SameRoute.result(run(2, shifted(there)), history: [run(1, there)]))
     }
 
+    // MARK: live comparison during an activity
+
+    func testLiveSaysAheadWhenQuickerAtTheSamePlace() {
+        let live = SameRoute.Live(history: [run(1, loop(10))])
+        let full = loop(9), half = Array(full.prefix(full.count / 2))
+        XCTAssertEqual(live.deltaSec(half, types: [1]), -Int64(half.count - 1))
+    }
+
+    func testLiveComparesWithTheBestAttempt() {
+        let live = SameRoute.Live(history: [run(1, loop(12)), run(2, loop(8))])
+        let full = loop(10), half = Array(full.prefix(full.count / 2))
+        XCTAssertGreaterThan(live.deltaSec(half, types: [1]) ?? 0, 0)
+    }
+
+    func testLiveIsNilForOtherTypeOrOffRoute() {
+        let live = SameRoute.Live(history: [run(1, loop(10))])
+        let full = loop(10), half = Array(full.prefix(full.count / 2))
+        XCTAssertNil(live.deltaSec(half, types: [2]))
+        XCTAssertNil(live.deltaSec(half + path([north, (51.506, -0.110)]).dropFirst(), types: [1]))
+    }
+
+    func testSpokenRouteText() {
+        let s = AppStrings(lang: .english)
+        XCTAssertEqual(s.spokenRouteText(-25, finished: false), "Same route. 25 seconds ahead of your best.")
+        XCTAssertEqual(s.liveRouteText(65), "1m 05s behind your best")
+    }
+
     func testDeltaFormat() {
         XCTAssertEqual(SameRoute.delta(-25), "25s")
         XCTAssertEqual(SameRoute.delta(65), "1m 05s")

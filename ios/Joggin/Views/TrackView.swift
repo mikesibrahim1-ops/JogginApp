@@ -36,6 +36,12 @@ struct TrackView: View {
             }
             .mapControls { MapUserLocationButton(); MapCompass() }
             .ignoresSafeArea(edges: .top)
+            // Ahead / behind on a repeated route, updated each km.
+            .overlay(alignment: .top) {
+                if tracker.state != .idle, let d = tracker.routeDeltaSec {
+                    RouteBanner(s: s, deltaSec: d, live: true).padding(.horizontal, 60).padding(.top, 8)
+                }
+            }
 
             VStack(spacing: 12) {
                 walkCard

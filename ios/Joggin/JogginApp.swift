@@ -37,6 +37,8 @@ struct JogginApp: App {
             .onAppear {
                 buddy.attach(to: tracker)
                 walk.attach(to: tracker)
+                let routes = store   // lives as long as the app
+                tracker.history = { routes.routes }
                 buddy.resume(name: buddyName)
             }
             // Buddy invite links: joggin://buddy/v1/<id>?exp=…

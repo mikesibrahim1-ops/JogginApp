@@ -152,6 +152,33 @@ enum SameRoute {
                            deltaSec: mine.sec - best.sec, best: best.route)
     }
 
+    /// Compares an activity in progress with earlier ones that took the same path so far
+    /// (LiveRouteCompare on Android). Build it off the main thread: it prepares every route.
+    final class Live {
+        private let tracks: [Track]
+
+        init(history: [SavedRoute]) {
+            tracks = history.map(Track.init).filter(\.usable)
+        }
+
+        /// Seconds ahead of (negative) or behind (positive) the best earlier activity at the
+        /// same place, or nil when the path so far matches none or has just left it.
+        func deltaSec(_ points: [Point], types: Set<Int>) -> Int64? {
+            let real = points.filter { !$0.lat.isNaN }
+            guard real.count >= 2 else { return nil }
+            // "Best" is the quickest average pace among the routes being followed.
+            let candidates = tracks
+                .filter { $0.types == types && RunMath.haversineKm($0.points[0], real[0]) <= SameRoute.endRadiusKm }
+                .sorted { Double($0.sec) / $0.km < Double($1.sec) / $1.km }
+            for ref in candidates {
+                let f = SameRoute.follow(ref, real)
+                guard f.matched >= SameRoute.minMatched, f.lastOnRoute, let first = f.first, let last = f.last else { continue }
+                return RunMath.movingDurationSec(Array(real[f.firstIndex...])) - (last.ms - first.ms) / 1000
+            }
+            return nil
+        }
+    }
+
     /// "25s" / "1m 05s".
     static func delta(_ sec: Int64) -> String {
         let s = abs(sec)
