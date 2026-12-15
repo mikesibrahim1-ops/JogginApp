@@ -7,6 +7,7 @@ struct JogginApp: App {
     @StateObject private var targets = TargetStore()
     @StateObject private var buddy: BuddyService
     @StateObject private var walk: WalkTogether
+    @StateObject private var medalWatch = MedalWatch()
     @AppStorage("language") private var language = AppLanguage.english.rawValue
     @AppStorage("appearance") private var appearance = 0   // 0 system, 1 light, 2 dark
     @AppStorage("buddyName") private var buddyName = ""
@@ -20,18 +21,23 @@ struct JogginApp: App {
     var body: some Scene {
         WindowGroup {
             let s = AppStrings(lang: AppLanguage(rawValue: language) ?? .english)
-            TabView {
-                TrackView(s: s).tabItem { Label(s.tabTrack, systemImage: "figure.run") }
-                HistoryView(s: s).tabItem { Label(s.tabHistory, systemImage: "clock.arrow.circlepath") }
-                BuddiesView(s: s).tabItem { Label(s.tabBuddies, systemImage: "person.2") }
-                MedalsView(s: s).tabItem { Label(s.tabMedals, systemImage: "medal") }
-                OptionsView(s: s).tabItem { Label(s.tabOptions, systemImage: "gearshape") }
+            TabView(selection: $medalWatch.tab) {
+                TrackView(s: s).tabItem { Label(s.tabTrack, systemImage: "figure.run") }.tag(0)
+                HistoryView(s: s).tabItem { Label(s.tabHistory, systemImage: "clock.arrow.circlepath") }.tag(1)
+                BuddiesView(s: s).tabItem { Label(s.tabBuddies, systemImage: "person.2") }.tag(2)
+                MedalsView(s: s).tabItem { Label(s.tabMedals, systemImage: "medal") }.tag(MedalWatch.medalsTab)
+                OptionsView(s: s).tabItem { Label(s.tabOptions, systemImage: "gearshape") }.tag(4)
             }
             .environmentObject(store)
             .environmentObject(tracker)
             .environmentObject(targets)
             .environmentObject(buddy)
             .environmentObject(walk)
+            .environmentObject(medalWatch)
+            // Medals earned by any change to the saved activities (Android: achievement alerts).
+            .onChange(of: store.routes, initial: true) { _, routes in
+                medalWatch.check(routes, language: AppLanguage(rawValue: language) ?? .english)
+            }
             .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
             .tint(.green)
             .onAppear {

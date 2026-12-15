@@ -31,6 +31,20 @@ final class MedalsTests: XCTestCase {
         XCTAssertTrue(Medals.all.allSatisfy { !$0.titleEl.isEmpty && !$0.descEl.isEmpty })
     }
 
+    /// Android AchievementTransitionsTest: first look is silent, then only new medals alert, once.
+    func testMedalTransitions() {
+        let one = Medals.evaluate([route("r1", km: 1.2, at(1))], calendar: cal)
+        let five = Medals.evaluate([route("r1", km: 1.2, at(1)), route("r2", km: 5.2, at(2))], calendar: cal)
+        XCTAssertTrue(MedalTransitions.newlyEarned(nil, five).isEmpty)
+        let base = MedalTransitions.earnedSnapshot(one)
+        XCTAssertFalse(base.isEmpty)
+        let fresh = MedalTransitions.newlyEarned(base, five)
+        XCTAssertFalse(fresh.isEmpty)
+        XCTAssertTrue(fresh.allSatisfy { $0.earned != nil && !base.contains($0.id) })
+        XCTAssertTrue(MedalTransitions.newlyEarned(MedalTransitions.earnedSnapshot(five), five).isEmpty)
+        XCTAssertEqual(AppStrings(lang: .english).achievementNotifBody("First Steps"), "You earned \"First Steps\"!")
+    }
+
     func testNothingWithNoRoutes() {
         XCTAssertTrue(Medals.evaluate([], calendar: cal).allSatisfy { $0.earned == nil && $0.progress == 0 })
     }

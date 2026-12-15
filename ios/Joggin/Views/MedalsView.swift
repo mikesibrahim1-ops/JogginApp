@@ -4,6 +4,7 @@ struct MedalsView: View {
     let s: AppStrings
     @EnvironmentObject private var store: RouteStore
     @State private var picked: MedalProgress?
+    @EnvironmentObject private var medalWatch: MedalWatch
 
     var body: some View {
         let all = Medals.evaluate(store.routes)
@@ -30,6 +31,12 @@ struct MedalsView: View {
             .navigationTitle(s.tabMedals)
             .sheet(item: $picked) { p in
                 MedalDetail(s: s, p: p).presentationDetents([.fraction(0.4)])
+            }
+            // A tapped "Achievement unlocked" alert opens that medal.
+            .onChange(of: medalWatch.openMedalId, initial: true) { _, id in
+                guard let id, let p = all.first(where: { $0.id == id }) else { return }
+                medalWatch.openMedalId = nil
+                picked = p
             }
         }
     }

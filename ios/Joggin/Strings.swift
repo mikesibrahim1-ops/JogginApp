@@ -269,6 +269,8 @@ struct AppStrings {
 
     // Medals
     var tabMedals: String { t("Medals", "Μετάλλια") }
+    var achievementNotifTitle: String { t("Achievement unlocked 🏅", "Ξεκλείδωμα επιτεύγματος 🏅") }
+    func achievementNotifBody(_ name: String) -> String { t("You earned \"\(name)\"!", "Κερδίσατε «\(name)»!") }
     func medalsEarned(_ n: Int, of total: Int) -> String { t("\(n) of \(total) earned", "\(n) από \(total) κερδισμένα") }
     var newMedal: String { t("New medal!", "Νέο μετάλλιο!") }
     func earnedOn(_ d: Date) -> String {

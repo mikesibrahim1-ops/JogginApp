@@ -8,6 +8,7 @@ struct TrackView: View {
     @EnvironmentObject private var targets: TargetStore
     @EnvironmentObject private var buddy: BuddyService
     @EnvironmentObject private var walk: WalkTogether
+    @EnvironmentObject private var medalWatch: MedalWatch
     @State private var inviting = false
     @AppStorage("voiceCoach") private var voiceOn = false
     @AppStorage("language") private var language = AppLanguage.english.rawValue
@@ -288,6 +289,7 @@ struct TrackView: View {
             targets.recordCompletions(routes: store.routes)
             // The summary first; any new medals follow once it is closed.
             pendingMedals = Medals.evaluate(store.routes).filter { $0.earned != nil && !before.contains($0.id) }
+            medalWatch.shownOnScreen(pendingMedals.map(\.id))
             summary = route
         }
     }
