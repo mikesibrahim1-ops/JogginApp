@@ -96,6 +96,24 @@ struct AppStrings {
     var height: String { t("Height", "Υψόμετρο") }
     var done: String { t("Done", "Τέλος") }
 
+    // Same route and height colours (Android SameRouteViews.kt + V1.78 height switch).
+    var sameRoute: String { t("Same route", "Ίδια διαδρομή") }
+    func routeNewBest(_ d: String) -> String { t("New best, \(d) faster", "Νέο ρεκόρ, \(d) ταχύτερα") }
+    func routeSlower(_ d: String) -> String { t("\(d) slower than your best", "\(d) πιο αργά από το καλύτερό σας") }
+    var routeTied: String { t("You matched your best time", "Ισοφαρίσατε τον καλύτερο χρόνο σας") }
+    var medalGold: String { t("🥇 Gold medal: your fastest time on this route", "🥇 Χρυσό μετάλλιο: ο ταχύτερος χρόνος σας σε αυτή τη διαδρομή") }
+    var medalSilver: String { t("🥈 Silver medal: your second fastest time on this route", "🥈 Ασημένιο μετάλλιο: ο δεύτερος ταχύτερος χρόνος σας σε αυτή τη διαδρομή") }
+    var oldRouteTitle: String { t("Compared with your best before", "Σύγκριση με την προηγούμενη καλύτερη") }
+    var oldRouteShow: String { t("Show route", "Εμφάνιση") }
+    var oldRouteHide: String { t("Hide route", "Απόκρυψη") }
+    var heightColours: String { t("Height", "Υψόμετρο") }
+    var heightFromStart: String { t("0 m = where you started", "0 μ = η αφετηρία σου") }
+    var metres: String { t("m", "μ") }
+    func finalRouteText(_ deltaSec: Int64) -> String {
+        deltaSec < 0 ? routeNewBest(SameRoute.delta(deltaSec))
+            : deltaSec > 0 ? routeSlower(SameRoute.delta(deltaSec)) : routeTied
+    }
+
     // Activity detail
     var rename: String { t("Rename", "Μετονομασία") }
     var cancel: String { t("Cancel", "Άκυρο") }

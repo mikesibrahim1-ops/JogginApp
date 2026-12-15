@@ -6,6 +6,8 @@ struct HistoryView: View {
     let s: AppStrings
     @EnvironmentObject private var store: RouteStore
     @State private var showStats = false
+    /// Gold (1) / silver (2) on repeated routes, worked out off the main thread.
+    @State private var medals: [String: Int] = [:]
 
     var body: some View {
         NavigationStack {
@@ -29,6 +31,10 @@ struct HistoryView: View {
                     .accessibilityLabel(s.statsTitle)
             }
             .sheet(isPresented: $showStats) { StatsView(s: s) }
+            .task(id: store.routes.map(\.id)) {
+                let routes = store.routes
+                medals = await Task.detached(priority: .utility) { SameRoute.medals(routes) }.value
+            }
             .navigationDestination(for: String.self) { id in
                 if let r = store.routes.first(where: { $0.id == id }) { RouteDetailView(s: s, route: r) }
             }
@@ -39,7 +45,12 @@ struct HistoryView: View {
         HStack(spacing: 12) {
             Text(r.mode.emoji).font(.title)
             VStack(alignment: .leading) {
-                Text(r.title ?? s.modeLabel(r.mode)).font(.headline)
+                HStack(spacing: 4) {
+                    Text(r.title ?? s.modeLabel(r.mode)).font(.headline)
+                    if let m = medals[r.id] {
+                        Text(m == 1 ? "🥇" : "🥈").accessibilityLabel(m == 1 ? s.medalGold : s.medalSilver)
+                    }
+                }
                 Text(r.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -58,26 +69,54 @@ struct RouteDetailView: View {
     @EnvironmentObject private var store: RouteStore
     @State private var renaming = false
     @State private var newTitle = ""
+    @State private var result: RouteResult?
+    @State private var fullScreen = false
+    @State private var medalNote: String?
+    /// Whether the earlier best is drawn; remembered, as on Android.
+    @AppStorage("show_old_route") private var showOld = true
+
+    /// Gold or silver triangle across the map's top-right corner; tap for its meaning.
+    @ViewBuilder private var cornerMedal: some View {
+        if let rank = result?.rank, rank <= 2 {
+            let meaning = rank == 1 ? s.medalGold : s.medalSilver
+            Button { medalNote = meaning } label: {
+                ZStack(alignment: .topTrailing) {
+                    Path { p in
+                        p.move(to: .zero); p.addLine(to: CGPoint(x: 64, y: 0))
+                        p.addLine(to: CGPoint(x: 64, y: 64)); p.closeSubpath()
+                    }
+                    .fill(rank == 1 ? Color(red: 1, green: 0.76, blue: 0.03) : Color(red: 0.69, green: 0.75, blue: 0.77))
+                    Text(rank == 1 ? "🥇" : "🥈").font(.title2).padding(.top, 3).padding(.trailing, 4)
+                }
+                .frame(width: 64, height: 64)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(meaning)
+        }
+    }
 
     var body: some View {
         let km = route.distanceKm, sec = route.durationSec
         let profile = RunStats.heightProfile(route.points)
         List {
+            if let result {
+                Section { RouteBanner(s: s, deltaSec: result.deltaSec).listRowInsets(EdgeInsets()) }
+                    .listRowBackground(Color.clear)
+            }
             Section {
-                Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
-                    ForEach(Array(RunMath.segments(route.points).enumerated()), id: \.offset) { _, seg in
-                        MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                            .stroke(.green, lineWidth: 5)
+                RouteMapView(s: s, route: route, oldPoints: showOld ? result?.best.points : nil)
+                    .frame(height: 280)
+                    .overlay(alignment: .topTrailing) { cornerMedal }
+                    .overlay(alignment: .bottomTrailing) {
+                        Button { fullScreen = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .foregroundStyle(.white).padding(8)
+                                .background(.black.opacity(0.6), in: Circle())
+                        }
+                        .padding(8)
                     }
-                    // Walked together: each partner's route, dotted, as on Android.
-                    ForEach(Array(route.partnerRoutes.enumerated()), id: \.offset) { i, p in
-                        MapPolyline(coordinates: p.points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                            .stroke(Self.partnerColours[i % Self.partnerColours.count],
-                                    style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 8]))
-                    }
-                }
-                .frame(height: 280)
-                .listRowInsets(EdgeInsets())
+                    .listRowInsets(EdgeInsets())
+                if let result { OldRouteLegend(s: s, best: result.best, shown: $showOld) }
             }
             Section {
                 LabeledContent(s.distance, value: String(format: "%.2f km", km))
@@ -114,6 +153,14 @@ struct RouteDetailView: View {
             ShareLink(item: s.shareText(route))
                 .simultaneousGesture(TapGesture().onEnded { store.markShared(route) })
             Button(s.rename) { newTitle = route.title ?? ""; renaming = true }
+        }
+        .task(id: route.id) {
+            let r = route, all = store.routes
+            result = await Task.detached(priority: .userInitiated) { SameRoute.result(r, history: all) }.value
+        }
+        .fullScreenCover(isPresented: $fullScreen) { FullScreenRouteMap(s: s, route: route, result: result) }
+        .alert(medalNote ?? "", isPresented: Binding(get: { medalNote != nil }, set: { if !$0 { medalNote = nil } })) {
+            Button("OK", role: .cancel) {}
         }
         .alert(s.rename, isPresented: $renaming) {
             TextField(s.modeLabel(route.mode), text: $newTitle)
