@@ -91,6 +91,10 @@ struct TrackView: View {
                     MapPolyline(coordinates: line.coords)
                         .stroke(.blue, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 8]))
                 }
+                // Buddies who share their route: the path they're taking (Android visibleTrailFor).
+                ForEach(buddyLines, id: \.id) { line in
+                    MapPolyline(coordinates: line.coords).stroke(.purple.opacity(0.8), lineWidth: 4)
+                }
                 // Buddies who share with me (both switches on) and have a fresh position.
                 // Tap a buddy's picture for their bubble: invite and cheer (Android V1.79).
                 ForEach(liveBuddies, id: \.view.id) { b in
@@ -205,6 +209,15 @@ struct TrackView: View {
         }
         .sheet(isPresented: Binding(get: { !newMedals.isEmpty }, set: { if !$0 { newMedals = [] } })) {
             NewMedalsSheet(s: s, medals: newMedals).presentationDetents([.medium])
+        }
+    }
+
+    /// Live buddies' shared routes; walk partners are drawn dotted by partnerLines instead.
+    private var buddyLines: [(id: String, coords: [CLLocationCoordinate2D])] {
+        buddy.buddyTrails.keys.sorted().compactMap { id -> (id: String, coords: [CLLocationCoordinate2D])? in
+            guard walk.trails[id] == nil else { return nil }
+            let pts = buddy.visibleTrail(id)
+            return pts.count >= 2 ? (id, pts.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }) : nil
         }
     }
 

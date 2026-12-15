@@ -115,6 +115,8 @@ final class BuddyService: ObservableObject {
         guard available else { status = .failed(.unavailable); return }
         _ = identity.ensureId()
         enabledFlag = true
+        // Android req 5b: reminded on every enable while my route is shared.
+        if shareRoute { routeActiveAlert = true }
         start(name: name)
     }
 
@@ -366,7 +368,66 @@ final class BuddyService: ObservableObject {
         set { UserDefaults.standard.set(Array(newValue), forKey: "buddy_run_shares_temporary") }
     }
 
-    // MARK: Route mode (trail points, only during a walk together on the iPhone)
+    // MARK: Share my route (Android BuddyShareMode, kept on until switched back)
+
+    /// The user's own "Share my route" switch, kept across launches and Buddy Link off/on.
+    @Published private(set) var shareRoute = UserDefaults.standard.bool(forKey: "buddy_share_route")
+    /// Shown once after Buddy Link is turned on while my route is shared.
+    @Published var routeActiveAlert = false
+
+    func setShareRoute(_ on: Bool) async -> Bool {
+        guard await setRouteMode(on) else { return false }
+        shareRoute = on
+        UserDefaults.standard.set(on, forKey: "buddy_share_route")
+        return true
+    }
+
+    // MARK: Buddies' routes (Android refreshTrailSubscription / visibleTrailFor)
+
+    /// Trails of live buddies who share their route, since both switches were on.
+    @Published private(set) var buddyTrails: [String: [BuddyTrailPoint]] = [:]
+    /// "Show history": every loaded point, not only the current activity.
+    @Published var showHistory = false
+    private var trailListeners: [String: (since: Date, listener: ListenerRegistration)] = [:]
+
+    /// What the map draws for a buddy: their current route, or all of it with history on.
+    func visibleTrail(_ id: String, now: Date = Date()) -> [BuddyTrailPoint] {
+        let trail = buddyTrails[id] ?? []
+        return showHistory ? trail : BuddyLiveRoute.currentSegment(trail, now: now)
+    }
+
+    /// Listens to each live buddy in Route mode; the rules allow only points written since
+    /// both switched on. A buddy switching back to location-only stops it and clears the line.
+    private func refreshBuddyTrails() {
+        var wanted: [String: Date] = [:]
+        for v in activeBuddies where v.isLive() && v.bothShare && v.user.sharesRoute {
+            guard let a = v.link.shareA, let b = v.link.shareB else { continue }
+            wanted[v.id] = max(Date().addingTimeInterval(-BuddyConstants.retentionSec), max(a, b).addingTimeInterval(0.001))
+        }
+        for (id, entry) in trailListeners where wanted[id] == nil || abs(wanted[id]!.timeIntervalSince(entry.since)) > 1 {
+            entry.listener.remove(); trailListeners[id] = nil; buddyTrails[id] = nil
+        }
+        for (id, since) in wanted where trailListeners[id] == nil {
+            let l = db.collection("locations").document(id).collection("trail")
+                .whereField("at", isGreaterThanOrEqualTo: Timestamp(date: since))
+                .order(by: "at").limit(toLast: 1500)
+                .addSnapshotListener { [weak self] qs, err in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        // Refused (not readable yet): dropped, so the next buddy update retries.
+                        if err != nil { self.trailListeners.removeValue(forKey: id)?.listener.remove(); return }
+                        self.buddyTrails[id] = (qs?.documents ?? []).compactMap { d in
+                            guard let lat = d.get("lat") as? Double, let lon = d.get("lon") as? Double,
+                                  let at = (d.get("at") as? Timestamp)?.dateValue() else { return nil }
+                            return BuddyTrailPoint(lat: lat, lon: lon, at: at)
+                        }
+                    }
+                }
+            trailListeners[id] = (since, l)
+        }
+    }
+
+    // MARK: Route mode (trail points: my own switch, or just for a walk together)
 
     /// When on, each position also goes to my trail, which partners draw as a line.
     private(set) var routeMode = UserDefaults.standard.bool(forKey: "buddy_run_route_temporary")
@@ -407,7 +468,10 @@ final class BuddyService: ObservableObject {
         let ref = db.collection("locations").document(me)
         let batch = db.batch()
         batch.setData(data, forDocument: ref)
-        if routeMode { batch.setData(data, forDocument: ref.collection("trail").document()) }
+        // Route points only while recording, not paused or idle (Android shouldAppendTrailPoint).
+        if routeMode && tracker?.state == .running {
+            batch.setData(data, forDocument: ref.collection("trail").document())
+        }
         batch.commit()
     }
 
@@ -465,6 +529,8 @@ final class BuddyService: ObservableObject {
         reportedA = false; reportedB = false
         buddies = []; incoming = []; outgoing = []; blocked = [:]
         prevPending = nil; prevBuddyIds = nil; prevBuddies = []; prevOnline = nil
+        trailListeners.values.forEach { $0.listener.remove() }; trailListeners = [:]; buddyTrails = [:]
+        showHistory = false
     }
 
     /// My cheer inbox: each cheer is shown once, then deleted (TTL is the backstop).
@@ -585,6 +651,10 @@ final class BuddyService: ObservableObject {
         stopListening()
         identity.reset()
         enabledFlag = false
+        // Android: only deleting my data resets the share mode.
+        shareRoute = false; routeMode = false
+        UserDefaults.standard.set(false, forKey: "buddy_share_route")
+        UserDefaults.standard.set(false, forKey: "buddy_run_route_temporary")
         status = .off
         return true
     }
@@ -642,6 +712,7 @@ final class BuddyService: ObservableObject {
                              iShare: link.iShare(me), theyShare: link.theyShare(me))
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         alertNewBuddies()
+        refreshBuddyTrails()
     }
 
     /// Accepted, unlinked and online alerts from the change in my buddy list (Android:
@@ -697,7 +768,8 @@ final class BuddyService: ObservableObject {
                                      displayName: s.get("displayName") as? String ?? "",
                                      buddyEnabled: s.get("buddyEnabled") as? Bool ?? false,
                                      sharing: s.get("sharing") as? Bool ?? false,
-                                     createdAt: (s.get("createdAt") as? Timestamp)?.dateValue())
+                                     createdAt: (s.get("createdAt") as? Timestamp)?.dateValue(),
+                                     shareMode: s.get("shareMode") as? String ?? "ping")
                 self.users[other] = user
                 if user.sharing && self.visible.contains(other) { self.watchLocation(other) }
                 self.emit(me: me)

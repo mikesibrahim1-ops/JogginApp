@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A buddy's page (Android BuddyPage.kt, V1.76): picture, name and status, then Stats
 /// (member since, buddies since, done together) and the last five activities done together,
-/// each opening its History page. Sharing, invite, cheer, block, report and remove stay on
+/// each opening its History page. Show/Hide history when they share their route. Sharing, invite, cheer, block, report and remove stay on
 /// the buddy card, where iOS already had them.
 struct BuddyPageView: View {
     let s: AppStrings
@@ -23,6 +23,14 @@ struct BuddyPageView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
+                }
+                // Android: their whole loaded trail on the map, not only today's activity.
+                if v.isLive() && v.user.sharesRoute {
+                    Section {
+                        Button("🧭  \(buddy.showHistory ? s.buddyHistoryHide : s.buddyHistoryShow)") {
+                            buddy.showHistory.toggle()
+                        }
+                    }
                 }
                 Section(s.buddyPageStats) {
                     LabeledContent(s.buddyStatMemberSince, value: date(v.user.createdAt))

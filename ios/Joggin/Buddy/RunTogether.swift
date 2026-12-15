@@ -53,6 +53,21 @@ struct BuddyTrailPoint: Equatable {
     var at: Date
 }
 
+/// A buddy's current route (Android BuddyLiveRoute.currentSegment): the newest run of
+/// points with no gap over 30 minutes, or nothing once the newest point is that old. Keeps a
+/// drink stop in the same route while hiding an earlier, finished activity.
+enum BuddyLiveRoute {
+    static let gapSec: TimeInterval = 30 * 60
+
+    static func currentSegment(_ trail: [BuddyTrailPoint], now: Date) -> [BuddyTrailPoint] {
+        let sorted = trail.sorted { $0.at < $1.at }
+        guard let newest = sorted.last, now.timeIntervalSince(newest.at) <= gapSec else { return [] }
+        var start = sorted.count - 1
+        while start > 0 && sorted[start].at.timeIntervalSince(sorted[start - 1].at) <= gapSec { start -= 1 }
+        return Array(sorted[start...])
+    }
+}
+
 enum RunTogether {
     /// My saved activities done with this buddy, newest first (Android InviteRules.runsWith):
     /// in a multiwalk group, or a walk-together whose partner id matches (older saves with no

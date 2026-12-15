@@ -40,6 +40,9 @@ struct BuddyUser: Equatable {
     var sharing = false
     /// "Member since" (users/{id}.createdAt).
     var createdAt: Date?
+    /// "route" when they share the path they take, else "ping" (users/{id}.shareMode).
+    var shareMode = "ping"
+    var sharesRoute: Bool { shareMode == "route" }
 }
 
 struct BuddyLink: Equatable {

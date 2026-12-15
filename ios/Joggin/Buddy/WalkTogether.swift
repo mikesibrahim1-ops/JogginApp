@@ -354,7 +354,7 @@ final class WalkTogether: ObservableObject {
 
     /// Ends the walk: walk-only sharing and Route are switched back off.
     func end() {
-        guard active || !BuddyService.tempShares.isEmpty || buddy.routeMode else { return }
+        guard active || !BuddyService.tempShares.isEmpty || walkOnlyRoute else { return }
         group = [:]; trails = [:]; startedAt = nil
         joinedInviteId = nil; waitingGroup = [:]
         session += 1
@@ -368,9 +368,11 @@ final class WalkTogether: ObservableObject {
     }
 
     private var restoring: Set<String> = []
+    /// Route that was switched on just for the walk; the user's own "Share my route" stays on.
+    private var walkOnlyRoute: Bool { buddy.routeMode && !buddy.shareRoute }
 
     private func restore() {
-        if buddy.routeMode, restoring.insert("route").inserted {
+        if walkOnlyRoute, restoring.insert("route").inserted {
             Task { _ = await buddy.setRouteMode(false); restoring.remove("route") }
         }
         for linkId in BuddyService.tempShares where !restoring.contains(linkId) {

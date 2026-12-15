@@ -267,6 +267,24 @@ extension AppStrings {
     }
     var buddyPhotoChoose: String { t("Choose picture", "Επιλογή φωτογραφίας") }
     var buddyPhotoRemove: String { t("Remove picture", "Αφαίρεση φωτογραφίας") }
+    var buddyShareModeLabel: String { t("Share my route", "Κοινή χρήση διαδρομής") }
+    var buddyShareModePing: String { t("Location only (ping)", "Μόνο τοποθεσία (ping)") }
+    var buddyShareModeRoute: String { t("Route (path)", "Διαδρομή (πορεία)") }
+    var shareRouteExplain: String { t("Your buddy sees the path you take, not just a dot.", "Ο φίλος σου βλέπει τη διαδρομή σου, όχι μόνο ένα σημείο.") }
+    var buddyRouteConsentTitle: String { t("Share your route?", "Κοινή χρήση διαδρομής;") }
+    var buddyRouteConsentBody: String {
+        t("During your activities, your buddy sees the actual path you take, drawn live on their map. This stays on for future activities until you turn Buddy Link off or switch back to location-only.",
+          "Κατά τις δραστηριότητές σας, ο φίλος σας βλέπει την πραγματική διαδρομή που ακολουθείτε, σχεδιασμένη ζωντανά στον χάρτη του. Παραμένει ενεργό και για επόμενες δραστηριότητες, μέχρι να απενεργοποιήσετε τον Σύνδεσμο Φίλου ή να επιστρέψετε σε μόνο τοποθεσία.")
+    }
+    var buddyRouteConsentAgree: String { t("I understand, share route", "Κατάλαβα, κοινή χρήση") }
+    var buddyRouteActiveTitle: String { t("Route sharing is on", "Η κοινή χρήση διαδρομής είναι ενεργή") }
+    var buddyRouteActiveBody: String {
+        t("Buddy Link is on and you're sharing your route. Your buddy can see the path you take until you switch back to location-only or turn Buddy Link off.",
+          "Ο Σύνδεσμος Φίλου είναι ενεργός και μοιράζεστε τη διαδρομή σας. Ο φίλος σας βλέπει την πορεία σας μέχρι να επιστρέψετε σε μόνο τοποθεσία ή να τον απενεργοποιήσετε.")
+    }
+    var buddyRouteActiveAck: String { t("Got it", "Το κατάλαβα") }
+    var buddyHistoryShow: String { t("Show history", "Εμφάνιση ιστορικού") }
+    var buddyHistoryHide: String { t("Hide history", "Απόκρυψη ιστορικού") }
     var buddyEyesOnYou: String { t("A buddy can see your location", "Ένας φίλος βλέπει την τοποθεσία σας") }
     var buddyPageStats: String { t("Stats", "Στατιστικά") }
     var buddyStatMemberSince: String { t("Member since", "Μέλος από") }

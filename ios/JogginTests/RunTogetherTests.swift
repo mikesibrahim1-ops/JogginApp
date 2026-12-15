@@ -97,4 +97,33 @@ final class RunTogetherTests: XCTestCase {
         r.groupRoutes = [PartnerRoute(appId: "a", name: "A", points: p), PartnerRoute(appId: "b", name: "B", points: p)]
         XCTAssertEqual(r.partnerRoutes.count, 2)
     }
+
+    // Android BuddyLiveRouteTest (segments)
+    private func trailPoint(_ min: Double) -> BuddyTrailPoint {
+        BuddyTrailPoint(lat: 0, lon: 0, at: Date(timeIntervalSince1970: min * 60))
+    }
+    private func at(_ min: Double) -> Date { Date(timeIntervalSince1970: min * 60) }
+
+    func testSegmentEmptyTrail() {
+        XCTAssertTrue(BuddyLiveRoute.currentSegment([], now: at(100)).isEmpty)
+    }
+
+    func testSegmentDrinkStopStaysInOneRoute() {
+        let trail = [0, 1, 21, 22].map { trailPoint($0) }
+        XCTAssertEqual(BuddyLiveRoute.currentSegment(trail, now: at(23)).count, 4)
+    }
+
+    func testSegmentDropsEarlierFinishedActivity() {
+        let trail = [0, 1, 40, 41].map { trailPoint($0) }
+        XCTAssertEqual(BuddyLiveRoute.currentSegment(trail, now: at(42)).map(\.at), [at(40), at(41)])
+    }
+
+    func testSegmentHiddenOnceNewestPointIsOld() {
+        XCTAssertTrue(BuddyLiveRoute.currentSegment([trailPoint(0), trailPoint(1)], now: at(32)).isEmpty)
+    }
+
+    func testSegmentSortsOutOfOrderPoints() {
+        let trail = [2, 0, 1].map { trailPoint($0) }
+        XCTAssertEqual(BuddyLiveRoute.currentSegment(trail, now: at(3)).map(\.at), [at(0), at(1), at(2)])
+    }
 }

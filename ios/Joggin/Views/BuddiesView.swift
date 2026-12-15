@@ -10,6 +10,7 @@ struct BuddiesView: View {
     @State private var invitePick: Set<String>?
     @AppStorage("buddyName") private var name = ""
     @State private var showConsent = false
+    @State private var showRouteConsent = false
     @State private var codeShown = false
     @State private var codeInput = ""
     @State private var codeMessage: String?
@@ -31,6 +32,21 @@ struct BuddiesView: View {
                     if buddy.status == .connecting { Text(s.buddyConnecting).foregroundStyle(.secondary) }
                     if case .failed(let f) = buddy.status { Text(s.buddyFailure(f)).foregroundStyle(.red) }
                     if buddy.isEnabled && !tracker.canTrack { Text(s.buddyPermissionNeeded).foregroundStyle(.orange) }
+                    // Android: on needs the consent prompt first; off is immediate.
+                    if buddy.status == .on {
+                        Toggle(isOn: Binding(
+                            get: { buddy.shareRoute },
+                            set: { on in
+                                if on { showRouteConsent = true }
+                                else { Task { if !(await buddy.setShareRoute(false)) { message = s.buddyUnavailable } } }
+                            })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("🧭 \(s.buddyShareModeLabel)")
+                                Text(buddy.shareRoute ? s.buddyShareModeRoute : s.buddyShareModePing)
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 } footer: { Text(s.consentBody) }
 
                 if buddy.status == .on, let id = buddy.myId {
@@ -55,6 +71,15 @@ struct BuddiesView: View {
                 Button(s.consentAgree) { buddy.enable(name: name) }
                 Button(s.consentDecline, role: .cancel) {}
             } message: { Text(s.consentBody) }
+            .alert(s.buddyRouteConsentTitle, isPresented: $showRouteConsent) {
+                Button(s.buddyRouteConsentAgree) {
+                    Task { if !(await buddy.setShareRoute(true)) { message = s.buddyUnavailable } }
+                }
+                Button(s.cancel, role: .cancel) {}
+            } message: { Text(s.buddyRouteConsentBody) }
+            .alert(s.buddyRouteActiveTitle, isPresented: $buddy.routeActiveAlert) {
+                Button(s.buddyRouteActiveAck, role: .cancel) {}
+            } message: { Text(s.buddyRouteActiveBody) }
             .confirmationDialog(s.buddyRemoveConfirm, isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
                 Button(s.buddyRemove, role: .destructive) { if let v = removing { buddy.remove(v.link) } }
