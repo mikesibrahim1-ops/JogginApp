@@ -64,12 +64,28 @@ struct AppStrings {
     var privacyTitle: String { t("Your data", "Τα δεδομένα σας") }
     var privacyLead: String {
         t("Joggin does not sell your data. Not to advertisers, not to data brokers, not to anyone.",
-          "Το Joggin δεν πουλάει τα δεδομένα σας. Ούτε σε διαφημιστές, ούτε σε μεσίτες δεδομένων, ούτε σε κανέναν.")
+          "Το Joggin δεν πουλά τα δεδομένα σας. Ούτε σε διαφημιστές, ούτε σε μεσίτες δεδομένων, ούτε σε κανέναν.")
     }
-    var privacyIntro: String { t("The app only collects what it needs to work:", "Η εφαρμογή συλλέγει μόνο ό,τι χρειάζεται για να λειτουργεί:") }
-    var privacyLocation: String {
-        t("Your location and route: to measure distance, pace, height and splits, and to draw your map. Kept on this phone.",
-          "Η τοποθεσία και η διαδρομή σας: για τη μέτρηση απόστασης, ρυθμού, υψομέτρου και ενδιάμεσων χρόνων, και για τον χάρτη σας. Μένουν σε αυτό το τηλέφωνο.")
+    var privacyIntro: String { t("The app only collects what it needs to work:", "Η εφαρμογή συλλέγει μόνο ό,τι χρειάζεται για να λειτουργήσει:") }
+    /// Android privacyPoints (V1.80): bold label, then what it's for.
+    var privacyPoints: [(label: String, rest: String)] {
+        [(t("Your location and route:", "Την τοποθεσία και τη διαδρομή σας:"),
+          t("to measure distance, pace, height and splits, and to draw your map.",
+            "για τη μέτρηση απόστασης, ρυθμού, υψομέτρου και χρόνων ανά χιλιόμετρο, και για να σχεδιάσει τον χάρτη σας.")),
+         (t("Your username, buddies and shared location:", "Το όνομα χρήστη, τους φίλους σας και την κοινή τοποθεσία:"),
+          t("only when you use buddy features, and only shared with buddies you've accepted.",
+            "μόνο όταν χρησιμοποιείτε τις λειτουργίες φίλων, και μόνο με φίλους που έχετε αποδεχτεί.")),
+         (t("Cheers, invites and alerts:", "Ενθαρρύνσεις, προσκλήσεις και ειδοποιήσεις:"),
+          t("so they can reach your buddies' phones.", "για να φτάνουν στα τηλέφωνα των φίλων σας."))]
+    }
+    var privacyDelete: String {
+        t("You can remove your account data at any time with \"Delete my Buddy Link data\".",
+          "Μπορείτε να διαγράψετε τα δεδομένα του λογαριασμού σας ανά πάσα στιγμή με το «Διαγραφή των δεδομένων μου Buddy Link».")
+    }
+    var aboutMeTitle: String { t("About me", "Σχετικά με εμένα") }
+    var aboutMeBody: String {
+        t("Hi! I'm an independent developer, and my focus is simple: to get everyone exercising and feeling healthier.\n\nI also hope Joggin helps you meet new and wonderful people who share a love of exercise, so we can set goals and motivate one another.\n\nWhether you walk, run or ride, every step counts. Thank you for being here, and enjoy the journey!",
+          "Γεια σας! Είμαι ανεξάρτητος προγραμματιστής και ο στόχος μου είναι απλός: να ασκούνται όλοι και να νιώθουν πιο υγιείς.\n\nΕλπίζω επίσης το Joggin να σας βοηθήσει να γνωρίσετε νέους και υπέροχους ανθρώπους που αγαπούν την άσκηση, ώστε να βάζουμε στόχους και να παρακινούμε ο ένας τον άλλον.\n\nΕίτε περπατάτε, είτε τρέχετε, είτε κάνετε ποδήλατο, κάθε βήμα μετράει. Σας ευχαριστώ που είστε εδώ και καλή διαδρομή!")
     }
     var privacyNoTracking: String { t("No adverts. No tracking. No analytics. No profiling.", "Χωρίς διαφημίσεις. Χωρίς παρακολούθηση. Χωρίς αναλύσεις. Χωρίς προφίλ.") }
     var privacyWhy: String {

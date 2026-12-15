@@ -102,9 +102,15 @@ struct OptionsView: View {
                 Section("🔒 \(s.privacyTitle)") {
                     Text(s.privacyLead).bold()
                     Text(s.privacyIntro)
-                    Text("• \(s.privacyLocation)")
+                    ForEach(s.privacyPoints, id: \.label) { p in
+                        Text("• ") + Text(p.label).bold() + Text(" \(p.rest)")
+                    }
                     Text(s.privacyNoTracking).bold()
                     Text(s.privacyWhy).foregroundStyle(.secondary)
+                    Text(s.privacyDelete).foregroundStyle(.secondary)
+                }
+                Section("👋 \(s.aboutMeTitle)") {
+                    Text(s.aboutMeBody).font(.callout)
                 }
             }
             .navigationTitle(s.tabOptions)
