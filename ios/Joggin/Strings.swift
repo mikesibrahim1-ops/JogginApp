@@ -269,6 +269,8 @@ struct AppStrings {
 
     // Medals
     var tabMedals: String { t("Medals", "Μετάλλια") }
+    var includeMapWhenSharing: String { t("Include map when sharing", "Συμπερίληψη χάρτη στην κοινοποίηση") }
+    var mapShareExplain: String { t("Adds a map picture to the activity you share.", "Προσθέτει μια εικόνα χάρτη στη δραστηριότητα που κοινοποιείς.") }
     var appTheme: String { t("App Theme", "Θέμα Εφαρμογής") }
     var routeColour: String { t("Route colour", "Χρώμα Διαδρομής") }
     var colorLightGreen: String { t("Light Green", "Ανοιχτό Πράσινο") }

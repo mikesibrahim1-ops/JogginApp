@@ -8,6 +8,7 @@ struct OptionsView: View {
     @AppStorage("appearance") private var appearance = 0
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.forest.rawValue
     @AppStorage(RouteColours.storageKey) private var routeColour = 0
+    @AppStorage("share_with_map") private var shareWithMap = true
     @EnvironmentObject private var store: RouteStore
     @EnvironmentObject private var targets: TargetStore
     @EnvironmentObject private var buddy: BuddyService
@@ -29,6 +30,10 @@ struct OptionsView: View {
                 Section {
                     Toggle("🔊 \(s.voiceCoach)", isOn: $voiceOn)
                 } footer: { Text(s.voiceCoachExplain) }
+
+                Section {
+                    Toggle("🗺 \(s.includeMapWhenSharing)", isOn: $shareWithMap)
+                } footer: { Text(s.mapShareExplain) }
 
                 Section {
                     NavigationLink {

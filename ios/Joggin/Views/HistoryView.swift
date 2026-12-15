@@ -167,8 +167,7 @@ struct RouteDetailView: View {
         .navigationTitle(route.title ?? s.modeLabel(route.mode))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ShareLink(item: s.shareText(route))
-                .simultaneousGesture(TapGesture().onEnded { store.markShared(route) })
+            ShareRouteButton(s: s, route: route) { Image(systemName: "square.and.arrow.up") }
             Button(s.rename) { newTitle = route.title ?? ""; renaming = true }
             if route.manual == true { Button(s.manualEditRoute) { editing = true } }
         }

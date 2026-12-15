@@ -46,11 +46,10 @@ struct SummaryView: View {
                     HeightChart(profile: profile)
                 }
                 HStack(spacing: 12) {
-                    ShareLink(item: s.shareText(route)) {
+                    ShareRouteButton(s: s, route: route) {
                         Text("📤 \(s.share)").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
                     }
                     .buttonStyle(.bordered)
-                    .simultaneousGesture(TapGesture().onEnded { store.markShared(route) })
                     Button { dismiss() } label: {
                         Text(s.done).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
                     }
