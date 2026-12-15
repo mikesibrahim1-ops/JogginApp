@@ -162,7 +162,19 @@ struct TrackView: View {
             }
 
             VStack(spacing: 12) {
-                HStack { BatterySaverChip(s: s); Spacer() }
+                HStack {
+                    BatterySaverChip(s: s)
+                    Spacer()
+                    // 👁 a buddy can see me; tap for the Buddies tab (Android: bottom of the map).
+                    if buddy.hasWatchers && tracker.canTrack {
+                        Button { medalWatch.tab = 2 } label: {
+                            Label(s.buddyEyesOnYou, systemImage: "eye.fill").font(.caption.weight(.medium))
+                                .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(Color(hex: 0xEF6C00).opacity(0.8), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 walkCard
                 if !tracker.canTrack && tracker.authorization != .notDetermined {
                     permissionCard

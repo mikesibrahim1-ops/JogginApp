@@ -267,6 +267,7 @@ extension AppStrings {
     }
     var buddyPhotoChoose: String { t("Choose picture", "Επιλογή φωτογραφίας") }
     var buddyPhotoRemove: String { t("Remove picture", "Αφαίρεση φωτογραφίας") }
+    var buddyEyesOnYou: String { t("A buddy can see your location", "Ένας φίλος βλέπει την τοποθεσία σας") }
     var buddyPageStats: String { t("Stats", "Στατιστικά") }
     var buddyStatMemberSince: String { t("Member since", "Μέλος από") }
     var buddyStatBuddiesSince: String { t("Buddies since", "Φίλοι από") }

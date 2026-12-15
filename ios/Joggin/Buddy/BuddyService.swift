@@ -31,6 +31,9 @@ final class BuddyService: ObservableObject {
     @Published private(set) var photos: [String: UIImage] = [:]
 
     var activeBuddies: [BuddyView] { buddies.filter { blocked[$0.id] == nil } }
+    /// A buddy can see me: both switches on and they are sharing (Android hasWatchers).
+    /// The caller adds "and my GPS is on".
+    var hasWatchers: Bool { status == .on && activeBuddies.contains { $0.bothShare && $0.user.sharing } }
     var invites: [BuddyLink] { incoming.filter { blocked[$0.a] == nil } }
 
     /// False when the build has no GoogleService-Info.plist (CI builds), so nothing touches Firebase.
