@@ -1,10 +1,11 @@
 # Handover: Joggin iPhone app (SwiftUI)
-_Updated 2026-12-15 18:02, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
+_Updated 2026-12-15 18:50, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
 
 ## Main goals
 - End goal: a separate iPhone version of Joggin that matches the Android app and works with Android users (same Firebase project, same backup format, same invite links).
 - 2026-12-13: Buddy Link ported in 4 stages + live web link (all on `ios-app`, CI green, 55 tests).
 - 2026-12-15: Android features that were missing on iOS, each on its own stacked branch (below). Every Android alert now has an iOS version, except push to a fully closed app.
+- 2026-12-15 evening: a string-by-string comparison with Android `Strings.kt` found no more missing features (the leftovers are on purpose, see Differences). **The port is feature-complete; the whole stack builds and passes 98 tests. Next is a real iPhone.**
 
 ## Rules
 - Each feature on its own branch; merge only after the user has tested and accepted it. Do NOT merge any iOS branch until the user has tried it on an iPhone.
@@ -62,10 +63,11 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 - Earlier (still worth knowing): duplicate string names break the build (check `Strings.swift` and `Buddy/BuddyStrings.swift` first); `Section("title") {} footer: {}` doesn't exist; an enum named `ShareLink` hides SwiftUI's; a `reduce` inside `Float(...)` stalled the type checker.
 
 ## CI results
+- **Latest: whole stack green** (`ios-buddy-status`): run 49613674908, 98 tests, 2026-12-15 18:39.
 - Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
 - `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
 - Green up to `ios-universal-links`: run 49608737812, 88 tests.
-- Green up to `ios-buddy-status` (the whole stack): run 49613674908, 98 tests, 2026-12-15 18:39. Started by hand (`gh workflow run`) because the top commit is this note with `[skip ci]`.
+- Run 49613674908 was started by hand (`gh workflow run`) because the top commit is this note with `[skip ci]`.
 
 ## What's left over
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
@@ -81,7 +83,7 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 
 ## Key files and commands
 - Repo: `C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude`; iOS code in `ios/Joggin/` (Buddy code in `ios/Joggin/Buddy/`, screens in `ios/Joggin/Views/`), tests in `ios/JogginTests/`, XcodeGen spec `ios/project.yml` (no .xcodeproj committed; new files are picked up by folder).
-- Android sources ported from (`app/src/main/java/com/example/joggingapp/`): `SameRoute.kt`, `SameRouteViews.kt`, `Elevation.kt`, `ManualRoute.kt`, `RouteEditorScreen.kt`, `MarkerBubble.kt`, `MainActivity.kt` (SummaryScreen, RouteMap, buddy actions, step counter, achievement alerts), `ForegroundLocationService.kt` (per-km compare), `BuddyNotifier.kt`, `BuddyTransitions.kt`, `AchievementTransitions.kt`, `Strings.kt`; Buddy Link from `FirebaseBuddyRepository.kt`, `BuddyLinkController.kt`, `RunTogether.kt`, `Usernames.kt`, `BuddyInvite.kt`.
+- Android sources ported from (`app/src/main/java/com/example/joggingapp/`): `SameRoute.kt`, `SameRouteViews.kt`, `Elevation.kt`, `ManualRoute.kt`, `RouteEditorScreen.kt`, `MarkerBubble.kt`, `MainActivity.kt` (SummaryScreen, RouteMap, buddy actions, step counter, achievement alerts), `ForegroundLocationService.kt` (per-km compare), `BuddyNotifier.kt`, `BuddyTransitions.kt`, `AchievementTransitions.kt`, `Strings.kt`, `AchievementsScreen.kt` (medals screen, grouped targets), `ExerciseTargetsScreen.kt`, `ElevationGraph` (height range), `BuddyLiveRoute.kt` (current segment), `BuddyLinkSection.kt` (share-mode switch, dialogs), `BuddyPage.kt`, theme colours from `ui/theme`; Buddy Link from `FirebaseBuddyRepository.kt`, `BuddyLinkController.kt`, `RunTogether.kt`, `Usernames.kt`, `BuddyInvite.kt`.
 - Firebase: project `joggin-a69a7`, iOS app "Joggin (iPhone)" `1:458512506238:ios:9bf73d5a2ffb0e507c272f`, bundle `uk.mariasmarket.joggin`. Config kept locally at `ios/Joggin/GoogleService-Info.plist` (gitignored).
 - CI: workflow "iOS build" (`.github/workflows/ios.yml`), runs on pushes touching `ios/**`; full log artifact `ios-build-log`. `[skip ci]` in a commit message skips a run (used for this note); `gh workflow run "iOS build" --ref <branch>` starts one by hand.
 - Version: MARKETING_VERSION 0.2.
