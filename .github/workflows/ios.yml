@@ -9,14 +9,22 @@ on:
 
 jobs:
   build-and-test:
-    # Xcode 26: the Firebase package (Buddy Link) needs Swift tools 6.2.
-    runs-on: macos-26
+    # Xcode 26: the Firebase package (Buddy Link) needs Swift tools 6.2. macos-15 machines
+    # are easier to get than macos-26 (which queued for 15+ min on 2026-12-15) and carry
+    # Xcode 26 alongside Xcode 16, so the next step switches to it.
+    runs-on: macos-15
     timeout-minutes: 45
     defaults:
       run:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
+      - name: Use Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          echo "Using $XC"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
