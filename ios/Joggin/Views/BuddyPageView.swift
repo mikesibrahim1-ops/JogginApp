@@ -18,7 +18,7 @@ struct BuddyPageView: View {
                     VStack(spacing: 8) {
                         avatar(v)
                         Text(v.name).font(.title2.bold())
-                        Text(v.isLive() ? s.buddyStatusSharing : s.buddyStatusUnavailable)
+                        Text(s.buddyStatus(v))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)

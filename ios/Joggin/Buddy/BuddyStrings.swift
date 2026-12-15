@@ -66,7 +66,17 @@ extension AppStrings {
     var buddyBuddies: String { t("Buddies", "Φίλοι") }
     var buddyNone: String { t("No buddies yet. Send your invite to a friend.", "Δεν έχετε φίλους ακόμα. Στείλτε την πρόσκλησή σας σε έναν φίλο.") }
     var buddyStatusPending: String { t("Waiting to accept", "Αναμονή αποδοχής") }
-    var buddyStatusSharing: String { t("Sharing", "Κοινή χρήση") }
+    var buddyStatusOnline: String { t("Online · sharing", "Συνδεδεμένος · κοινή χρήση") }
+    var buddyStatusOffline: String { t("Offline", "Εκτός σύνδεσης") }
+    var buddyStatusIDontShare: String { t("You're not sharing with them", "Δεν μοιράζεστε τοποθεσία μαζί του/της") }
+    var buddyStatusTheyDontShare: String { t("Not sharing with you yet", "Δεν μοιράζεται ακόμη μαζί σας") }
+    /// Where a buddy stands, as one short line (Android buddyStatus).
+    func buddyStatus(_ v: BuddyView) -> String {
+        if v.isLive() { return buddyStatusOnline }
+        if !v.iShare { return buddyStatusIDontShare }
+        if !v.theyShare { return buddyStatusTheyDontShare }
+        return buddyStatusOffline
+    }
     var buddyStatusUnavailable: String { t("Unavailable", "Μη διαθέσιμος") }
     var shareSwitchLabel: String { t("Share location", "Κοινή χρήση τοποθεσίας") }
     var shareBothOn: String { t("On both ways: you can see each other", "Ενεργή και από τις δύο πλευρές: βλέπετε ο ένας τον άλλο") }

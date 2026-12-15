@@ -187,8 +187,8 @@ struct BuddiesView: View {
                             }
                         Text(v.name).bold()
                         Spacer()
-                        Text(v.isLive() ? s.buddyStatusSharing : s.buddyStatusUnavailable)
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(s.buddyStatus(v))
+                            .font(.caption).foregroundStyle(v.isLive() ? .green : .secondary)
                         Menu {
                             if v.isLive() {
                                 Button(s.buddyShowOnMap, systemImage: "map") { medalWatch.focusBuddy(v.id) }
