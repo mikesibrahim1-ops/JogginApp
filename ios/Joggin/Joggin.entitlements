@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Universal links: https://joggin-a69a7.web.app/buddy?id=…&exp=… opens the app (onOpenURL).
+	     Needs a paid Apple Developer team (a free Apple ID can't sign this) and
+	     /.well-known/apple-app-site-association on the site: see ios/apple-app-site-association.template. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:joggin-a69a7.web.app</string>
+	</array>
+</dict>
+</plist>

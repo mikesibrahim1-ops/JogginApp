@@ -34,6 +34,12 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Joggin/Info.plist
         CODE_SIGN_STYLE: Automatic
+        # Associated Domains (universal links). Signing with a free Apple ID fails on this:
+        # remove the line for a free-account build.
+        CODE_SIGN_ENTITLEMENTS: Joggin/Joggin.entitlements
+        # Associated Domains (universal links). Signing with a free Apple ID fails on this:
+        # remove the line for a free-account build.
+        CODE_SIGN_ENTITLEMENTS: Joggin/Joggin.entitlements
   JogginTests:
     type: bundle.unit-test
     platform: iOS

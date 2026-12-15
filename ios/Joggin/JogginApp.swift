@@ -47,7 +47,8 @@ struct JogginApp: App {
                 tracker.history = { routes.routes }
                 buddy.resume(name: buddyName)
             }
-            // Buddy invite links: joggin://buddy/v1/<id>?exp=…
+            // Buddy invite links: joggin://buddy/v1/<id>?exp=…, and as universal links
+            // https://joggin-a69a7.web.app/buddy?id=…&exp=… (Joggin.entitlements).
             .onOpenURL { url in Task { await buddy.openInvite(url.absoluteString, name: buddyName) } }
             // A cheer from a buddy: a banner at the top for a few seconds.
             .overlay(alignment: .top) {

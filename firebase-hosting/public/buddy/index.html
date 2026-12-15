@@ -120,6 +120,12 @@
   var deepLink = 'joggin://' + invitePath;
 
   var btn = document.getElementById('open-btn');
+  // iPhone: Safari has no intent://, so the button goes straight to joggin://. (With the
+  // app installed and universal links set up, iOS opens the app before this page loads.)
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    btn.href = deepLink;
+    return;
+  }
   // The button is the PRIMARY, user-gesture open path.
   btn.href = intentUri;
   btn.addEventListener('click', function() {
