@@ -8,6 +8,8 @@ struct TargetsView: View {
     @State private var adding = false
     @State private var logging: ExerciseTarget?
     @State private var congrats: [CompletedTarget] = []
+    /// Completed targets grouped by Day (default), Week or Month.
+    @State private var grouping: TargetPeriod = .DAILY
 
     var body: some View {
         let progress = targets.progress(routes: store.routes)
@@ -22,19 +24,29 @@ struct TargetsView: View {
             Section(s.exPersonalTargets) {
                 if targets.completed.isEmpty {
                     Text(s.exPersonalTargetsEmpty).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Picker(s.exGroupBy, selection: $grouping) {
+                        ForEach(TargetPeriod.allCases) { Text(s.exGroupLabel($0)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                ForEach(targets.completed.prefix(50)) { c in
-                    HStack {
-                        Text(c.type.emoji)
-                        Text("\(amountText(c.amount, c.type)) \(s.exType(c.type)) · \(s.exPeriod(c.period))")
-                        Spacer()
-                        Text(s.exAchievedOn(Date(timeIntervalSince1970: Double(c.achievedAt) / 1000)))
-                            .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Targets.groupCompleted(targets.completed, by: grouping), id: \.start) { g in
+                Section(header(g.start)) {
+                    ForEach(g.items) { c in
+                        HStack {
+                            Text(c.type.emoji)
+                            Text("\(amountText(c.amount, c.type)) \(s.exType(c.type)) · \(s.exPeriod(c.period))")
+                            Spacer()
+                            Text("🏅")
+                        }
+                        .accessibilityHint(s.exAchievedOn(Date(timeIntervalSince1970: Double(c.achievedAt) / 1000)))
                     }
                 }
             }
         }
         .navigationTitle(s.exerciseTargets)
+        .animation(.default, value: grouping)
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .disabled(targets.targets.count >= Targets.maxTargets)
@@ -53,6 +65,16 @@ struct TargetsView: View {
     private func checkCompletions() {
         let new = targets.recordCompletions(routes: store.routes)
         if !new.isEmpty { congrats = new }
+    }
+
+    /// "15 Dec 2026", "Week of 15 Dec 2026" or "December 2026".
+    private func header(_ start: Date) -> String {
+        let day = start.formatted(.dateTime.day().month(.abbreviated).year())
+        switch grouping {
+        case .DAILY: return day
+        case .WEEKLY: return s.exWeekOf(day)
+        case .MONTHLY: return start.formatted(.dateTime.month(.wide).year())
+        }
     }
 
     private func amountText(_ a: Float, _ type: ExerciseType) -> String {
@@ -94,6 +116,8 @@ struct NewTargetSheet: View {
     @State private var type: ExerciseType = .PUSHUPS
     @State private var period: TargetPeriod = .DAILY
     @State private var amount = ""
+    /// Targets added to this batch (Android: Add another, then Save all).
+    @State private var staged: [ExerciseTarget] = []
 
     private var value: Float? {
         guard let v = Float(amount.replacingOccurrences(of: ",", with: ".")), v > 0, v < 100_000 else { return nil }
@@ -103,6 +127,15 @@ struct NewTargetSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !staged.isEmpty {
+                    Section {
+                        ForEach(staged) { t in
+                            Text("\(t.type.emoji) \(t.type.isDistance ? String(format: "%.0f km", t.amount) : String(Int(t.amount))) \(s.exType(t.type)) · \(s.exPeriod(t.period))")
+                                .font(.subheadline)
+                        }
+                        .onDelete { staged.remove(atOffsets: $0) }
+                    } footer: { Text(s.exStagedCount(staged.count)) }
+                }
                 Picker(s.exExerciseLabel, selection: $type) {
                     ForEach(ExerciseType.allCases) { Text("\($0.emoji) \(s.exType($0))").tag($0) }
                 }
@@ -112,21 +145,28 @@ struct NewTargetSheet: View {
                 .pickerStyle(.segmented)
                 TextField(type.isDistance ? s.exAmountKm : s.exAmountReps, text: $amount)
                     .keyboardType(type.isDistance ? .decimalPad : .numberPad)
+                // Room for one more under the 20-target limit.
+                Button("➕ \(s.exAddAnother)") {
+                    if let v = value { staged.append(ExerciseTarget(type: type, period: period, amount: v)); amount = "" }
+                }
+                .disabled(value == nil || targets.targets.count + staged.count + 1 >= Targets.maxTargets)
             }
             .navigationTitle(s.exNewTarget)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(s.cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(s.save) {
-                        if let v = value { targets.add(ExerciseTarget(type: type, period: period, amount: v)) }
+                    Button(staged.isEmpty ? s.save : s.exSaveAll(staged.count + (value == nil ? 0 : 1))) {
+                        var all = staged
+                        if let v = value { all.append(ExerciseTarget(type: type, period: period, amount: v)) }
+                        all.forEach { targets.add($0) }
                         dismiss()
                     }
-                    .disabled(value == nil)
+                    .disabled(value == nil && staged.isEmpty)
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 

@@ -68,6 +68,15 @@ struct TargetProgress: Identifiable {
 
 enum Targets {
     static let maxTargets = 20
+
+    /// Completed targets in buckets by when they were achieved, newest first (Android
+    /// groupCompleted): Day, Week or Month.
+    static func groupCompleted(_ done: [CompletedTarget], by period: TargetPeriod,
+                               calendar cal: Calendar = .current) -> [(start: Date, items: [CompletedTarget])] {
+        Dictionary(grouping: done) { periodStart(period, now: Date(timeIntervalSince1970: Double($0.achievedAt) / 1000), calendar: cal) }
+            .map { (start: $0.key, items: $0.value.sorted { $0.achievedAt > $1.achievedAt }) }
+            .sorted { $0.start > $1.start }
+    }
     static func ms(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970 * 1000) }
 
     static func periodStart(_ p: TargetPeriod, now: Date, calendar cal: Calendar) -> Date {

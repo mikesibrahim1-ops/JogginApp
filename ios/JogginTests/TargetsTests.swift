@@ -99,4 +99,19 @@ final class TargetsTests: XCTestCase {
         let key = Targets.periodKey(.WEEKLY, now: at(10), calendar: cal)
         XCTAssertEqual(key, "WEEKLY:\(ms(cal.startOfDay(for: at(7))))")
     }
+
+    /// Android groupCompleted: buckets by when achieved, newest bucket first.
+    func testGroupCompletedByDayAndMonth() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/London")!
+        func at(_ m: Int, _ d: Int) -> Int64 {
+            Int64(cal.date(from: DateComponents(year: 2026, month: m, day: d, hour: 12))!.timeIntervalSince1970 * 1000)
+        }
+        let done = [CompletedTarget(achievedAt: at(11, 2)), CompletedTarget(achievedAt: at(12, 3)),
+                    CompletedTarget(achievedAt: at(12, 3) + 1000), CompletedTarget(achievedAt: at(12, 14))]
+        let days = Targets.groupCompleted(done, by: .DAILY, calendar: cal)
+        XCTAssertEqual(days.map(\.items.count), [1, 2, 1])
+        XCTAssertTrue(zip(days, days.dropFirst()).allSatisfy { $0.start > $1.start })
+        XCTAssertEqual(Targets.groupCompleted(done, by: .MONTHLY, calendar: cal).map(\.items.count), [3, 1])
+    }
 }

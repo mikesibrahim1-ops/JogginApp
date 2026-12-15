@@ -322,6 +322,22 @@ struct AppStrings {
         case .special: t("SPECIAL", "ΕΙΔΙΚΟ")
         }
     }
+    var exAddAnother: String { t("Add another", "Προσθήκη άλλου") }
+    func exSaveAll(_ n: Int) -> String {
+        n == 1 ? t("Save 1 target", "Αποθήκευση 1 στόχου") : t("Save \(n) targets", "Αποθήκευση \(n) στόχων")
+    }
+    func exStagedCount(_ n: Int) -> String {
+        n == 1 ? t("1 target to add", "1 στόχος προς προσθήκη") : t("\(n) targets to add", "\(n) στόχοι προς προσθήκη")
+    }
+    var exGroupBy: String { t("Group by", "Ομαδοποίηση") }
+    func exGroupLabel(_ p: TargetPeriod) -> String {
+        switch p {
+        case .DAILY: t("Day", "Ημέρα")
+        case .WEEKLY: t("Week", "Εβδομάδα")
+        case .MONTHLY: t("Month", "Μήνας")
+        }
+    }
+    func exWeekOf(_ date: String) -> String { t("Week of \(date)", "Εβδομάδα \(date)") }
     func elevationRange(_ low: String, _ high: String) -> String {
         t("Lowest \(low), highest \(high) from the start", "Χαμηλότερο \(low), υψηλότερο \(high) από την αρχή")
     }
