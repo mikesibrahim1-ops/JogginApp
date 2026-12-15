@@ -12,6 +12,8 @@ struct JogginApp: App {
     @AppStorage("appearance") private var appearance = 0   // 0 system, 1 light, 2 dark
     @AppStorage("buddyName") private var buddyName = ""
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.forest.rawValue
+    /// The name was just typed in this session, so no "welcome back" pill.
+    @State private var welcomed = false
 
     init() {
         let b = BuddyService()
@@ -51,6 +53,19 @@ struct JogginApp: App {
             // Buddy invite links: joggin://buddy/v1/<id>?exp=…, and as universal links
             // https://joggin-a69a7.web.app/buddy?id=…&exp=… (Joggin.entitlements).
             .onOpenURL { url in Task { await buddy.openInvite(url.absoluteString, name: buddyName) } }
+            // First launch: ask for a name. Later launches: a short welcome.
+            .overlay {
+                if buddyName.trimmingCharacters(in: .whitespaces).isEmpty {
+                    WelcomeNameCard(s: s) { name in
+                        buddyName = name
+                        welcomed = true
+                        if buddy.isEnabled { buddy.updateName(name) }
+                    }
+                }
+            }
+            .overlay(alignment: .top) {
+                if !welcomed && !buddyName.isEmpty { WelcomePill(text: s.welcomeUser(buddyName)) }
+            }
             // A cheer from a buddy: a banner at the top for a few seconds.
             .overlay(alignment: .top) {
                 if let cheer = buddy.cheerBanner {

@@ -322,6 +322,12 @@ struct AppStrings {
         case .special: t("SPECIAL", "ΕΙΔΙΚΟ")
         }
     }
+    var myProfile: String { t("My Profile", "Το Προφίλ μου") }
+    var welcomeTitle: String { t("👋 Welcome to Joggin!", "👋 Καλώς ήρθατε στο Joggin!") }
+    var whatsYourName: String { t("What's your name?", "Πώς σας λένε;") }
+    var enterYourName: String { t("Enter your name", "Εισαγάγετε το όνομά σας") }
+    var letsGo: String { t("Let's go!", "Πάμε!") }
+    func welcomeUser(_ n: String) -> String { t("Welcome, \(n) 👋", "Καλώς ήρθατε, \(n) 👋") }
     var appTheme: String { t("App Theme", "Θέμα Εφαρμογής") }
     var routeColour: String { t("Route colour", "Χρώμα Διαδρομής") }
     var colorLightGreen: String { t("Light Green", "Ανοιχτό Πράσινο") }

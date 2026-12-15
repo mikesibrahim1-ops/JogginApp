@@ -28,6 +28,15 @@ struct OptionsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("👤 \(s.myProfile)") {
+                    TextField(s.enterYourName, text: $buddyName)
+                        .textContentType(.givenName)
+                        .onSubmit {
+                            buddyName = buddyName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if buddy.isEnabled && !buddyName.isEmpty { buddy.updateName(buddyName) }
+                        }
+                }
+
                 Section {
                     Toggle("🔊 \(s.voiceCoach)", isOn: $voiceOn)
                 } footer: { Text(s.voiceCoachExplain) }
