@@ -322,6 +322,14 @@ struct AppStrings {
         case .special: t("SPECIAL", "ΕΙΔΙΚΟ")
         }
     }
+    var newest: String { t("Newest", "Νεότερες") }
+    var oldest: String { t("Oldest", "Παλαιότερες") }
+    var clearAllRuns: String { t("Clear all runs", "Διαγραφή όλων") }
+    /// iOS asks before clearing (Android clears at once).
+    func clearAllConfirm(_ n: Int) -> String {
+        t("Delete all \(n) activities? This can't be undone. A backup in Options keeps a copy.",
+          "Διαγραφή και των \(n) δραστηριοτήτων; Δεν αναιρείται. Ένα αντίγραφο ασφαλείας στις Επιλογές κρατά αντίγραφο.")
+    }
     var saverChip: String { t("Save battery", "Εξοικονόμηση") }
     var saverChipOn: String { t("Saving battery", "Εξοικονόμηση ενεργή") }
     var saverTitle: String { t("Save battery", "Εξοικονόμηση μπαταρίας") }

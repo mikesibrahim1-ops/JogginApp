@@ -28,6 +28,12 @@ final class RouteStore: ObservableObject {
         save()
     }
 
+    /// Every saved activity (Android "Clear all runs"; the screen asks first).
+    func deleteAll() {
+        routes = []
+        save()
+    }
+
     func delete(_ route: SavedRoute) {
         routes.removeAll { $0.id == route.id }
         save()

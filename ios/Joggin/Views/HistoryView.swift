@@ -7,6 +7,9 @@ struct HistoryView: View {
     @EnvironmentObject private var store: RouteStore
     @State private var showStats = false
     @State private var drawing = false
+    /// Newest first, as Android's default; the arrow flips it.
+    @AppStorage("history_newest_first") private var newestFirst = true
+    @State private var confirmClear = false
     /// Gold (1) / silver (2) on repeated routes, worked out off the main thread.
     @State private var medals: [String: Int] = [:]
 
@@ -17,7 +20,7 @@ struct HistoryView: View {
                     ContentUnavailableView(s.noActivities, systemImage: "figure.walk")
                 } else {
                     List {
-                        ForEach(store.routes) { r in
+                        ForEach(newestFirst ? store.routes : store.routes.reversed()) { r in
                             NavigationLink(value: r.id) { row(r) }
                                 .swipeActions {
                                     Button(s.delete, role: .destructive) { store.delete(r) }
@@ -32,6 +35,18 @@ struct HistoryView: View {
                     .accessibilityLabel(s.manualButton)
                 Button { showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
                     .accessibilityLabel(s.statsTitle)
+                Menu {
+                    Picker(selection: $newestFirst) {
+                        Text("↓ \(s.newest)").tag(true)
+                        Text("↑ \(s.oldest)").tag(false)
+                    } label: { EmptyView() }
+                    Button(s.clearAllRuns, systemImage: "trash", role: .destructive) { confirmClear = true }
+                        .disabled(store.routes.isEmpty)
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+            .confirmationDialog(s.clearAllConfirm(store.routes.count), isPresented: $confirmClear, titleVisibility: .visible) {
+                Button(s.clearAllRuns, role: .destructive) { store.deleteAll() }
+                Button(s.cancel, role: .cancel) {}
             }
             .sheet(isPresented: $showStats) { StatsView(s: s) }
             .fullScreenCover(isPresented: $drawing) {
