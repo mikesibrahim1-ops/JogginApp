@@ -37,9 +37,6 @@ targets:
         # Associated Domains (universal links). Signing with a free Apple ID fails on this:
         # remove the line for a free-account build.
         CODE_SIGN_ENTITLEMENTS: Joggin/Joggin.entitlements
-        # Associated Domains (universal links). Signing with a free Apple ID fails on this:
-        # remove the line for a free-account build.
-        CODE_SIGN_ENTITLEMENTS: Joggin/Joggin.entitlements
   JogginTests:
     type: bundle.unit-test
     platform: iOS

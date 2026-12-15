@@ -46,10 +46,38 @@ jobs:
           echo "---- summary ----"
           grep -E "error:|Test Case .*failed|Executed|TEST (SUCCEEDED|FAILED)" build.log | tail -n 40 || true
           exit $code
+      # An unsigned iPhone app (.ipa) to install with a free Apple ID through Sideloadly on
+      # Windows. No entitlements (a free Apple ID can't sign Associated Domains) and no
+      # GoogleService-Info.plist: ios/tools/Add-FirebasePlist.ps1 adds it on the user's laptop.
+      - name: Build installable app (unsigned)
+        timeout-minutes: 25
+        run: |
+          set +e
+          xcodebuild build -project Joggin.xcodeproj -scheme Joggin -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath dd \
+            -clonedSourcePackagesDirPath SourcePackages \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
+            > ipa.log 2>&1
+          code=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" ipa.log | tail -n 40
+          [ $code -eq 0 ] || exit $code
+          set -e
+          mkdir -p Payload
+          cp -R dd/Build/Products/Release-iphoneos/Joggin.app Payload/
+          zip -qry Joggin-unsigned.ipa Payload
+          ls -l Joggin-unsigned.ipa
+      - name: Keep the installable app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Joggin-unsigned-ipa
+          path: ios/Joggin-unsigned.ipa
+          retention-days: 14
       - name: Keep the full log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ios-build-log
-          path: ios/build.log
+          path: |
+            ios/build.log
+            ios/ipa.log
           retention-days: 7
