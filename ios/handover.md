@@ -1,5 +1,5 @@
 # Handover: Joggin iPhone app (SwiftUI)
-_Updated 2026-12-15 17:55, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
+_Updated 2026-12-15 17:57, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
 
 ## Main goals
 - End goal: a separate iPhone version of Joggin that matches the Android app and works with Android users (same Firebase project, same backup format, same invite links).
@@ -16,7 +16,7 @@ _Updated 2026-12-15 17:55, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 - Use they/them.
 
 ## Branch stack (each built on the one before; none merged)
-`ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom` → `ios-steps` → `ios-local-alerts` → `ios-unlinked-online-alerts` → `ios-medal-alert` → `ios-buddy-focus`
+`ios-app` → `ios-history-compare` → `ios-live-compare` → `ios-finish-summary` → `ios-hand-drawn` → `ios-pin-menu` → `ios-locate-zoom` → `ios-steps` → `ios-local-alerts` → `ios-unlinked-online-alerts` → `ios-medal-alert` → `ios-buddy-focus` → `ios-universal-links`
 
 | Branch | Commit | What |
 |---|---|---|
@@ -31,6 +31,7 @@ _Updated 2026-12-15 17:55, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 | ios-unlinked-online-alerts | 928eb98 | `Buddy/BuddyTransitions.swift` (pure port of BuddyTransitions.kt + its tests) now decides all buddy alerts: re-requests within the cap, phone-side limit of 2 alerts per request per 24 h (UserDefaults `buddy_request_alert_log`), accepted waits 3 s for the name, new "Buddy unlinked" and "Buddy online". `BuddyLink.reqCount` added. |
 | ios-medal-alert | e0e05b8 | `MedalWatch.swift`: "Achievement unlocked 🏅" per newly earned medal after any change to saved activities (first look after launch is silent; Finish-sheet medals skipped). Shows as a banner even in the foreground; tap opens that medal on the Medals tab (TabView now has tags, Medals = 3). It is the app's only `UNUserNotificationCenter` delegate. Permission is asked at the first medal. |
 | ios-buddy-focus | a09a11e | Buddy-focus zoom (Android BuddyFocusBus): tapping a "Buddy online" alert (userInfo `buddyId`) or **Show on map** in a live buddy's ⋯ menu → `MedalWatch.focusBuddy(id)` → Track tab, about 1.6 km across (Android zoom 16) on that buddy, follows them as they move until the map is moved by hand or locate is tapped. Despite its name, `MedalWatch` now routes all notification taps. |
+| ios-universal-links | 2deb459 | Prepared, NOT working yet. `Joggin/Joggin.entitlements` (`applinks:joggin-a69a7.web.app`, set by `CODE_SIGN_ENTITLEMENTS` in `project.yml`); `onOpenURL` already parses the https invite. `ios/apple-app-site-association.template` (path `/buddy` with an `id`), `firebase.json` serves it as JSON. `firebase-hosting/public/buddy/index.html`: on iPhone the button opens `joggin://` directly (Safari has no `intent://`). Hosting NOT deployed. |
 
 Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`, steps in `RunStatsTests`, medal transitions in `MedalsTests`.
 
@@ -47,17 +48,18 @@ Tests added 12-15: `SameRouteTests`, `ManualRouteTests`, `BuddyTransitionsTests`
 ## CI results
 - Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
 - `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
-- Pending at 17:55: `ios-buddy-focus` run (covers ios-unlinked-online-alerts and ios-medal-alert too; their own runs were cancelled while queued).
+- Pending at 17:57: `ios-universal-links` run (covers ios-unlinked-online-alerts, ios-medal-alert and ios-buddy-focus too; their own runs were cancelled while queued).
 
 ## What's left over
 - Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
 - Push to a fully closed app: NO Cloud Functions are deployed on `joggin-a69a7` (`firebase functions:list` is empty), so Android doesn't have it either. Needs the Blaze plan + deploy (user's decision), an APNs key (paid Apple account), and an `apns` alert block in `functions/index.js` (it sends data-only messages today) plus FCM on iOS.
-- Not on iOS yet: https universal links (paid account + associated domains).
+- Universal links need, once there is a paid Apple account: put the real Team ID in place of `TEAMID` in `ios/apple-app-site-association.template`, copy it to `firebase-hosting/public/.well-known/apple-app-site-association` (no extension), then deploy hosting (ask the user first; live site). A free Apple ID cannot sign the associated-domains entitlement: remove the `CODE_SIGN_ENTITLEMENTS` line for a free-account build.
+- Android, found 12-15: `.well-known/assetlinks.json` lists only `com.example.joggingapp`, not the Play build `uk.mariasmarket.joggin`, so Play-build phones open invites through the web page. Fix needs the Play app-signing SHA-256 from Play Console.
 - Waiting on the user: Apple Developer account (~£79/yr) or a Mac with Xcode, to run on an iPhone.
 
 ## What's next
-1. Read the `ios-buddy-focus` CI result: `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
-2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background, tapping "Buddy online" and Show on map).
+1. Read the `ios-universal-links` CI result: `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
+2. When the user has an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight, then test with an Android phone (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background, tapping "Buddy online" and Show on map, an https invite link from Messages once universal links are live).
 3. Merge the stack only after the user has tried it and accepted it.
 
 ## Key files and commands
