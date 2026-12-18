@@ -1,12 +1,13 @@
 # Handover: Joggin iPhone app (SwiftUI)
-_Written 2026-12-15 23:08, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
+_Written 2026-12-18 23:39, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - Claude\ios_
 
 ## Main goals
 - End goal: a separate iPhone version of Joggin that matches the Android app and works with Android users (same Firebase project, same backup format, same invite links).
 - 2026-12-13: Buddy Link ported in 4 stages + live web link (all on `ios-app`, CI green, 55 tests).
 - 2026-12-15: Android features that were missing on iOS, each on its own stacked branch (below). Every Android alert now has an iOS version, except push to a fully closed app.
 - 2026-12-15 evening: a string-by-string comparison with Android `Strings.kt` found no more missing features (the leftovers are on purpose, see Differences). **The port is feature-complete; the whole stack builds and passes 98 tests. Next is a real iPhone.**
-- 2026-12-15 late, this session's goal: test on an iPhone WITHOUT paying yet. User chose the free route: CI makes an unsigned .ipa, the user signs and installs it with Sideloadly (Windows) and a free Apple ID. The paid Apple Developer account (£79/yr) is postponed until TestFlight, closed-app push or the App Store is wanted.
+- 2026-12-18 (this session): get the laptop ready to put Joggin on an iPhone. DONE: `Joggin.ipa`, iTunes, Apple USB support, iCloud and Sideloadly are all in place. Waiting on the user: restart the laptop, plug in an iPhone, sideload.
+- 2026-12-15 late, the goal: test on an iPhone WITHOUT paying yet. User chose the free route: CI makes an unsigned .ipa, the user signs and installs it with Sideloadly (Windows) and a free Apple ID. The paid Apple Developer account (£79/yr) is postponed until TestFlight, closed-app push or the App Store is wanted.
 
 ## Rules
 - Each feature on its own branch; merge only after the user has tested and accepted it. Do NOT merge any iOS branch until the user has tried it on an iPhone.
@@ -16,7 +17,8 @@ _Written 2026-12-15 23:08, folder: C:\Users\INFINITI\Documents\Kiro\JogginApp - 
 - Port Android's unit tests along with the logic, so both apps are checked against the same cases.
 - Ask before anything outward-facing or paid (Firebase Blaze, deploying Cloud Functions, Apple account).
 - Use they/them.
-- Never type the user's Apple ID password, pay, or accept Apple terms for them; they do sign-in, payment and Sideloadly sign-in themselves. Downloading Sideloadly is theirs to do too.
+- Never type the user's Apple ID password, pay, or accept Apple terms for them; they do sign-in, payment and Sideloadly sign-in themselves. (Sideloadly was downloaded and installed by Claude on 12-18 at the user's request.)
+- Testers are hand-picked only: the user is not comfortable with random people having the app. If TestFlight is used, email invites only, no public link.
 
 ## What we tried
 ### Branch stack (each built on the one before; none merged, all pushed)
@@ -64,8 +66,15 @@ How missing features were found: every name in Android `Strings.kt` checked agai
 - Not ported (Android-only or not needed): power/battery-optimisation warning, update check, notification channels, Share App (no App Store link yet), diagnostics log, the "no GPS data / timer-based" map placeholder.
 - Buddy alerts are posted only when the app isn't on screen (the in-app banners/alerts cover the foreground). iOS can't force alerts hidden on the lock screen; it shows the placeholder only when the user's previews setting hides them.
 
+### Laptop set-up for sideloading (2026-12-18)
+- Downloaded the CI artifact again and added the Firebase plist: `C:\Users\INFINITI\Downloads\Joggin-iPhone\Joggin.ipa` (8,365,155 bytes, plist checked inside). Same CI run as the 12-15 copy in `Downloads\joggin-ipa\`, so either works; the user was given the `Joggin-iPhone` path.
+- iTunes 12.13.12.3: `winget install --id Apple.iTunes --exact --source winget`.
+- Apple Mobile Device Support 20.0.1.47: unpacked from the same iTunes installer (`/extract`) and its msi run as admin. Service "Apple Mobile Device Service" is Running.
+- iCloud 7.21.0.23 (Apple's web version, linked from sideloadly.io): unpacked, then AppleApplicationSupport (32 + 64), Bonjour64 and iCloud64 msi installed. iCloud64 returned 3010 = restart needed. Apple Software Update was left out.
+- Sideloadly (site says v0.80.0): installed silently (`/S`) to `C:\Users\INFINITI\AppData\Local\Sideloadly\sideloadly.exe`, Start menu shortcut present. Its installer is NOT digitally signed; Defender found no threats; the user approved it knowing that. Not opened yet.
+
 ### CI results
-- **Pending: run 49670268851 on `ios-installable`** (tests + the new unsigned .ipa step), still queued at 23:07. The .ipa step has never run yet: not tested.
+- **Run 49670268851 on `ios-installable` PASSED** 23:33: 98 tests + unsigned .ipa built (8,364,561 bytes). Downloaded to `C:\Users\INFINITI\Downloads\joggin-ipa\Joggin-unsigned.ipa`; `Add-FirebasePlist.ps1` then wrote **`C:\Users\INFINITI\Downloads\joggin-ipa\Joggin.ipa`** (checked: `Payload/Joggin.app/GoogleService-Info.plist` is inside, 91 entries). Ready for Sideloadly; not yet installed on any phone.
 - Last green: whole stack up to `ios-buddy-status`, run 49613674908, 98 tests, 2026-12-15 18:39.
 - Green up to `ios-local-alerts`: run 49603925772, 78 tests (covers everything from ios-app to ios-local-alerts).
 - `ci-macos-15` (6176dcd): macos-15 + Xcode 26 PASSED (run 49602064063, 77 tests). Kept as a fallback; the stack stays on macos-26.
@@ -73,6 +82,8 @@ How missing features were found: every name in Android `Strings.kt` checked agai
 - Run 49613674908 was started by hand (`gh workflow run`) because the top commit is this note with `[skip ci]`.
 
 ## What failed
+- 12-18: winget's silent iTunes install skips Apple Mobile Device Support, so no iPhone would be seen over USB. Fixed as above.
+- 12-18: the first admin prompt for that msi ended with "The operation was canceled by the user"; the second try worked.
 - CI 2026-12-15: macOS runners often queue 5-15 min; run 49593228154 was never given a machine ("not acquired by Runner"). Not a code fault. Pattern used: cancel the queued run and push the newest stacked branch so one run covers the stack (cancelled runs show as "failed" in watchers).
 - 12-15 small slips, fixed before CI: `tracker.state == .recording` (the states are idle/running/paused); an invented Midnight accent (Android's is C9A7F0); a bad text replace added a stray line to `RunTogether.swift` (reverted with `git checkout`).
 - Editing tip (Windows): some files are CRLF and some LF; replace text after matching the file's line endings. Don't name a PowerShell helper `R` (built-in alias for Invoke-History).
@@ -80,18 +91,20 @@ How missing features were found: every name in Android `Strings.kt` checked agai
 - Earlier (still worth knowing): duplicate string names break the build (check `Strings.swift` and `Buddy/BuddyStrings.swift` first); `Section("title") {} footer: {}` doesn't exist; an enum named `ShareLink` hides SwiftUI's; a `reduce` inside `Float(...)` stalled the type checker.
 
 ## What's left over
-- Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone.
+- Nothing that talks to Firebase has been tested (CI has no plist). Nothing has run on a real iPhone. `Joggin.ipa` is built but not installed or tested. Sideloadly has not been opened, and no iPhone has been plugged into the laptop.
 - Push to a fully closed app: NO Cloud Functions are deployed on `joggin-a69a7` (`firebase functions:list` is empty), so Android doesn't have it either. Needs the Blaze plan + deploy (user's decision), an APNs key (paid Apple account), and an `apns` alert block in `functions/index.js` (it sends data-only messages today) plus FCM on iOS.
 - Universal links need, once there is a paid Apple account: put the real Team ID in place of `TEAMID` in `ios/apple-app-site-association.template`, copy it to `firebase-hosting/public/.well-known/apple-app-site-association` (no extension), then deploy hosting (ask the user first; live site). A free Apple ID cannot sign the associated-domains entitlement: remove the `CODE_SIGN_ENTITLEMENTS` line for a free-account build.
 - Android `assetlinks.json`: branch `play-assetlinks` (off main, 445b161, pushed, NOT deployed) adds the Play build `uk.mariasmarket.joggin` with the debug key (24:0D…) and the upload key `joggin-release.jks` (45:60…), checked with keytool. Still missing: Google's Play app-signing SHA-256 (Play Console > Test and release > App integrity > App signing). On 12-15 Play Console only said "Complete account verifications to create apps", so no app and no key exist yet. Add it after the app is created and the first AAB uploaded; then deploy hosting (ask first).
-- Waiting on the user: install Sideloadly + Apple Devices (or iTunes) on the laptop, have an iPhone to plug in, and an Apple ID (a spare one is safer). The paid Apple Developer account is optional for now.
+- Waiting on the user: restart the laptop, have an iPhone to plug in, and an Apple ID (a spare one was advised, because Sideloadly is unsigned and asks for the password). The paid Apple Developer account is optional for now.
+- The user was told on 12-18 that GitHub keeps the CI .ipa for 90 days; it is 14 days (about 12-29). The local copies are not affected. Correct this if it comes up.
+- Can be tidied once sideloading works (ask first): installers in `Downloads\Joggin-iPhone\installers\`, and the duplicate folder `Downloads\joggin-ipa\`.
 - Free Apple ID limits: the app expires after 7 days (reinstall from Sideloadly), max 3 sideloaded apps; no closed-app push, no universal links. If Sideloadly complains about the bundle id `uk.mariasmarket.joggin`, let it change the id (Firebase may then warn but should work: not tested).
 - Browser: a Brave tab was left open on https://developer.apple.com/programs/enroll/ at the user's request.
 
 ## What's next
-1. Read run 49670268851: `gh run view 49670268851 --log | Select-String ' error:|Executed \d+ tests, with|TEST |BUILD |Joggin-unsigned.ipa'`. If the .ipa step fails, read `ios/ipa.log` in the `ios-build-log` artifact and fix it on `ios-installable`.
-2. When green: `gh run download 49670268851 -n Joggin-unsigned-ipa -D $HOME\Downloads\joggin-ipa`, then `.\ios\tools\Add-FirebasePlist.ps1 -Ipa $HOME\Downloads\joggin-ipa\Joggin-unsigned.ipa` → `Joggin.ipa`.
-3. User installs it with Sideloadly (iPhone on USB, their Apple ID), trusts the developer under Settings > General > VPN & Device Management, turns on Developer Mode (Settings > Privacy & Security), opens Joggin and grants location + motion.
+1. User restarts the laptop (finishes the iCloud install).
+2. User plugs in the iPhone, unlocks it, taps Trust, opens Sideloadly from the Start menu and checks the iPhone is listed. If not, check that "Apple Mobile Device Service" is running.
+3. User installs `C:\Users\INFINITI\Downloads\Joggin-iPhone\Joggin.ipa` with Sideloadly (they type the Apple ID, password and code themselves), trusts the developer under Settings > General > VPN & Device Management, turns on Developer Mode (Settings > Privacy & Security), opens Joggin and grants location + motion.
 4. Test with an Android phone (list in step 6), noting anything that differs from Android.
 5. After any new change, read the newest CI result (push the top branch first; start a run by hand if the top commit says `[skip ci]`): `gh run list --workflow "iOS build" --limit 3`, then `gh run view <id> --log | Select-String ' error:|Executed \d+ tests, with|TEST '`. Fix any build error on the top branch (say which).
 6. Later, if the user buys an Apple Developer account: add `GoogleService-Info.plist` as a CI secret, sign, TestFlight. Things to test on the phone (either route): (add by code, invite link, share switch, cheer, walk together, multiwalk, username search, picture, web link, pin bubble, same-route banner on a repeated walk, hand-drawn route, steps, each alert with the app in the background, tapping "Buddy online" and Show on map, an https invite link from Messages once universal links are live, themes, share picture, target rings, medal levels, buddy page, welcome card, save battery dimming, height graph scrub, grouped targets, Share my route both ways with the purple line, buddy status lines).
@@ -102,6 +115,7 @@ How missing features were found: every name in Android `Strings.kt` checked agai
 - Android sources ported from (`app/src/main/java/com/example/joggingapp/`): `SameRoute.kt`, `SameRouteViews.kt`, `Elevation.kt`, `ManualRoute.kt`, `RouteEditorScreen.kt`, `MarkerBubble.kt`, `MainActivity.kt` (SummaryScreen, RouteMap, buddy actions, step counter, achievement alerts), `ForegroundLocationService.kt` (per-km compare), `BuddyNotifier.kt`, `BuddyTransitions.kt`, `AchievementTransitions.kt`, `Strings.kt`, `AchievementsScreen.kt` (medals screen, grouped targets), `ExerciseTargetsScreen.kt`, `ElevationGraph` (height range), `BuddyLiveRoute.kt` (current segment), `BuddyLinkSection.kt` (share-mode switch, dialogs), `BuddyPage.kt`, theme colours from `ui/theme`; Buddy Link from `FirebaseBuddyRepository.kt`, `BuddyLinkController.kt`, `RunTogether.kt`, `Usernames.kt`, `BuddyInvite.kt`.
 - Firebase: project `joggin-a69a7`, iOS app "Joggin (iPhone)" `1:458512506238:ios:9bf73d5a2ffb0e507c272f`, bundle `uk.mariasmarket.joggin`. Config kept locally at `ios/Joggin/GoogleService-Info.plist` (gitignored).
 - CI: workflow "iOS build" (`.github/workflows/ios.yml`), runs on pushes touching `ios/**`; full log artifact `ios-build-log`. `[skip ci]` in a commit message skips a run (used for this note); `gh workflow run "iOS build" --ref <branch>` starts one by hand.
-- Installable app: artifact `Joggin-unsigned-ipa` from the iOS build; local script `ios/tools/Add-FirebasePlist.ps1`; Sideloadly: sideloadly.io (user downloads it).
+- Installable app: artifact `Joggin-unsigned-ipa` from the iOS build; local script `ios/tools/Add-FirebasePlist.ps1`; Sideloadly: `C:\Users\INFINITI\AppData\Local\Sideloadly\sideloadly.exe`.
+- If the .ipa must be rebuilt (the CI artifact expires about 12-29): `gh workflow run "iOS build" --ref ios-installable`, then `gh run download <id> -n Joggin-unsigned-ipa -D <folder>`, then `Add-FirebasePlist.ps1 -Ipa <folder>\Joggin-unsigned.ipa`.
 - Version: MARKETING_VERSION 0.2.
 - Memory: `C:\Users\INFINITI\.claude\projects\C--Users-INFINITI\memory\joggin-ios-app.md`.
