@@ -1,0 +1,105 @@
+# Signs the iPhone app and uploads it to TestFlight. Needs a paid Apple Developer account.
+# Starts only when a tag named testflight-* is pushed (or by hand once this file is on main).
+# Set-up and the list of secrets: ios/TESTFLIGHT.md.
+#
+# The repo is public: never keep the signed .ipa as an artifact (it holds the Firebase config).
+name: TestFlight
+
+on:
+  push:
+    tags: ["testflight-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: ios
+    env:
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the key and the Firebase config
+        env:
+          KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          FIREBASE_PLIST_BASE64: ${{ secrets.FIREBASE_PLIST_BASE64 }}
+        run: |
+          missing=0
+          for name in KEY_ID ISSUER_ID TEAM_ID KEY_P8_BASE64 FIREBASE_PLIST_BASE64; do
+            if [ -z "${!name}" ]; then echo "::error::Secret for $name is missing (see ios/TESTFLIGHT.md)"; missing=1; fi
+          done
+          [ $missing -eq 0 ] || exit 1
+          umask 077
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+          printf '%s' "$KEY_P8_BASE64" | base64 --decode > "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          # Before xcodegen, so the file is picked up as a resource.
+          printf '%s' "$FIREBASE_PLIST_BASE64" | base64 --decode > Joggin/GoogleService-Info.plist
+          plutil -lint Joggin/GoogleService-Info.plist
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ios/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
+      # Archived unsigned, signed at export: a new account has no registered iPhone, and
+      # signing during the archive would ask for one. No entitlements yet, so universal links
+      # stay off until the Team ID is in apple-app-site-association.
+      - name: Archive
+        run: |
+          xcodebuild archive -project Joggin.xcodeproj -scheme Joggin -configuration Release \
+            -destination "generic/platform=iOS" -archivePath Joggin.xcarchive \
+            -clonedSourcePackagesDirPath SourcePackages \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
+            > archive.log 2>&1 || { grep -E "error:|ARCHIVE FAILED" archive.log | tail -n 40; exit 1; }
+          test -f Joggin.xcarchive/Products/Applications/Joggin.app/GoogleService-Info.plist
+      - name: Sign
+        run: |
+          cat > ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath Joggin.xcarchive -exportPath export \
+            -exportOptionsPlist ExportOptions.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+      - name: Check the signed app
+        run: |
+          unzip -q export/Joggin.ipa -d check
+          codesign --verify --strict check/Payload/Joggin.app
+          codesign -d --entitlements - --xml check/Payload/Joggin.app > entitlements.plist
+          grep -q "application-identifier" entitlements.plist
+      - name: Upload to TestFlight
+        run: |
+          xcrun altool --upload-app --type ios --file export/Joggin.ipa \
+            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID" 2>&1 | tee upload.log
+          # altool has been known to report an error and still exit 0.
+          if grep -qiE "^.*(ERROR:|UPLOAD FAILED)" upload.log; then exit 1; fi
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect/private_keys"

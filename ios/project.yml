@@ -32,6 +32,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: uk.mariasmarket.joggin
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Joggin/Info.plist
         CODE_SIGN_STYLE: Automatic
         # Associated Domains (universal links). Signing with a free Apple ID fails on this:
