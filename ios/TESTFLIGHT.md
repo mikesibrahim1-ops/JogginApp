@@ -5,7 +5,7 @@ Not run yet: it needs the paid Apple Developer account and the secrets below.
 
 ## Once, after Apple approves the account
 1. developer.apple.com > Certificates, Identifiers & Profiles > Identifiers: register the
-   App ID `uk.mariasmarket.joggin` (explicit, no extra capabilities for now).
+   App ID `uk.joggin.app` (explicit, no extra capabilities for now).
 2. App Store Connect > Apps > + > New App: iOS, that bundle ID, a name and any SKU.
 3. App Store Connect > Users and Access > Integrations > App Store Connect API: make a team
    key with the **Admin** role (needed for Apple to create the signing certificate from CI).

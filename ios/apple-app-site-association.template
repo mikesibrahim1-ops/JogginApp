@@ -2,7 +2,7 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["TEAMID.uk.mariasmarket.joggin"],
+        "appIDs": ["TEAMID.uk.joggin.app"],
         "components": [
           { "/": "/buddy", "?": { "id": "?*" }, "comment": "Buddy Link invites, as Android's App Link (pathPrefix /buddy)" }
         ]
