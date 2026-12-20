@@ -108,9 +108,9 @@
   // Invites from the Google Play build carry app=play: open the Play app, and send
   // friends without it to the Play Store. Others: the GitHub build and the APK page.
   var fromPlay = params.get('app') === 'play';
-  var pkg = fromPlay ? 'uk.mariasmarket.joggin' : 'com.example.joggingapp';
+  var pkg = fromPlay ? 'uk.joggin.app' : 'com.example.joggingapp';
   var fallback = fromPlay
-    ? 'https://play.google.com/store/apps/details?id=uk.mariasmarket.joggin'
+    ? 'https://play.google.com/store/apps/details?id=uk.joggin.app'
     : 'https://joggin-a69a7.web.app/get';
   var intentUri = 'intent://' + invitePath +
     '#Intent;scheme=joggin;package=' + pkg + ';' +

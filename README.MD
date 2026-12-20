@@ -29,7 +29,7 @@ live location sharing between two people, backed by Firebase.
 ## Build
 
 Two flavours: `sideload` (`com.example.joggingapp`, updates from GitHub Releases) and `play`
-(`uk.mariasmarket.joggin`, updates from Google Play).
+(`uk.joggin.app`, updates from Google Play).
 
 ```
 ./gradlew testSideloadPublishUnitTest    # unit tests
