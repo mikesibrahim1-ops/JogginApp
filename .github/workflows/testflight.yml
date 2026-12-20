@@ -69,6 +69,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
             > archive.log 2>&1 || { grep -E "error:|ARCHIVE FAILED" archive.log | tail -n 40; exit 1; }
           test -f Joggin.xcarchive/Products/Applications/Joggin.app/GoogleService-Info.plist
+      # Xcode embeds small placeholder frameworks for Firebase's static ones. The export leaves
+      # them unsigned if they arrive unsigned, and Apple rejects the upload (90035). A temporary
+      # ad hoc signature makes the export replace it with the real one.
+      - name: Prepare the embedded frameworks
+        run: |
+          for f in Joggin.xcarchive/Products/Applications/Joggin.app/Frameworks/*.framework; do
+            codesign --force --sign - --timestamp=none "$f"
+          done
       - name: Sign
         run: |
           cat > ExportOptions.plist <<EOF
@@ -91,7 +99,19 @@ jobs:
       - name: Check the signed app
         run: |
           unzip -q export/Joggin.ipa -d check
-          codesign --verify --strict check/Payload/Joggin.app
+          codesign --verify --deep --strict check/Payload/Joggin.app
+          # Every part must carry the team's distribution signature. The details are not
+          # printed: the log is public and they hold the account holder's name.
+          bad=0
+          for f in check/Payload/Joggin.app check/Payload/Joggin.app/Frameworks/*.framework; do
+            codesign -dvv "$f" > sig.txt 2>&1 || true
+            if grep -q "^Authority=Apple Distribution" sig.txt && grep -q "^TeamIdentifier=$TEAM_ID" sig.txt; then
+              echo "signed: $(basename "$f")"
+            else
+              echo "::error::Not signed for distribution: $(basename "$f")"; bad=1
+            fi
+          done
+          [ $bad -eq 0 ] || exit 1
           codesign -d --entitlements - --xml check/Payload/Joggin.app > entitlements.plist
           grep -q "application-identifier" entitlements.plist
       - name: Upload to TestFlight
