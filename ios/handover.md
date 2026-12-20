@@ -83,6 +83,11 @@ How missing features were found: every name in Android `Strings.kt` checked agai
 - Green up to `ios-universal-links`: run 49608737812, 88 tests.
 - Run 49613674908 was started by hand (`gh workflow run`) because the top commit is this note with `[skip ci]`.
 
+### Privacy fixes (2026-12-20, on `ios-testflight`, committed, NOT built or tested yet)
+Found while checking the code for Apple's privacy answers; both already worked on Android:
+- `deleteMyData` now stops a live web link first (it went on showing the last position until it expired, up to 1 hour) and resets `buddy_show_stats`.
+- `pruneOldPositions` (new, runs when Buddy Link starts): removes my last position after 24 h and trail points after 7 days. iOS never did this, though the draft privacy policy promises it.
+
 ## What failed
 - 12-19: Git was missing from the laptop (cause unknown). Reinstalled 2.56.1 with winget: `C:\Program Files\Git\cmd\git.exe`; use the full path if `git` isn't recognised. GitHub CLI (`gh`) is also missing and was NOT reinstalled, so the `gh` commands below need it first.
 - 12-19: pushing from Claude's session failed twice ("Cannot prompt because user interactivity has been disabled"): no saved GitHub sign-in, and the session can't open the sign-in window. The user has to push from their own PowerShell window.
@@ -107,11 +112,11 @@ How missing features were found: every name in Android `Strings.kt` checked agai
 
 ## What's next
 **TestFlight (current):**
-1. User pushes from a normal PowerShell window and signs in to GitHub: `& "C:\Program Files\Git\cmd\git.exe" -C "$HOME\Documents\Kiro\JogginApp - Claude" push -u origin ios-testflight`. On 12-20 00:20 the branch was not on GitHub and had no runs. Don't put `[skip ci]` on the top commit before this push, or the build won't start.
+1. User pushes (the privacy fixes are committed, so the first build includes them) from a normal PowerShell window and signs in to GitHub: `& "C:\Program Files\Git\cmd\git.exe" -C "$HOME\Documents\Kiro\JogginApp - Claude" push -u origin ios-testflight`. On 12-20 00:20 the branch was not on GitHub and had no runs. Don't put `[skip ci]` on the top commit before this push, or the build won't start.
 2. Check the "iOS build" run: it is the first build with the icon and privacy manifest. Fix any error on `ios-testflight`.
 3. User enrols at https://developer.apple.com/programs/enroll/ (they sign in, pay and accept terms themselves).
 4. Once approved: the one-time steps in `ios/TESTFLIGHT.md` (App ID, app record, Admin API key, 5 GitHub secrets). The key never goes in the chat or the repo.
-5. Claude still owes: draft tester notes and App Store Connect privacy answers. The export-compliance (encryption) question is the user's to answer; it was left out of Info.plist on purpose. The app uses CryptoKit and Firebase.
+5. Drafted 12-20: tester notes, review notes and privacy answers, in `Documents\Joggin documentation\App Store - TestFlight texts and privacy answers DRAFT.md` (its last section lists what is still open). The export-compliance (encryption) question is the user's to answer; it was left out of Info.plist on purpose. The app uses CryptoKit and Firebase.
 6. Ask before pushing the first tag (`testflight-1`): it uploads to Apple. Signing and upload have never been run, so expect possible fixes.
 7. User adds the tester by email (no public link); Apple reviews the first build.
 8. Advised: try the free install on any borrowed iPhone first, as nothing has run on a real one.
