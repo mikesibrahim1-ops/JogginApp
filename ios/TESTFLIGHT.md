@@ -1,7 +1,7 @@
 # Sending Joggin to testers with TestFlight
 
 `.github/workflows/testflight.yml` signs the app and uploads it. No Mac needed.
-Not run yet: it needs the paid Apple Developer account and the secrets below.
+First successful upload: 2026-12-20 (`testflight-2`).
 
 ## Once, after Apple approves the account
 1. developer.apple.com > Certificates, Identifiers & Profiles > Identifiers: register the
@@ -29,7 +29,8 @@ Push a new tag on the commit to send (its "iOS build" run should be green first)
 The build number is set by the workflow.
 
 ## Testers
-TestFlight tab > External Testing: make a group and add testers **by email only**. Leave the
-public link off. Apple reviews the first build before external testers get it.
+TestFlight tab > External Testing: make a group and add the build. Apple reviews the first build
+before external testers get it. Invite by email, or with a public link whose tester limit is the
+exact number of people invited; turn the link off once they have joined.
 
 Universal links are off in these builds (signed without Associated Domains).

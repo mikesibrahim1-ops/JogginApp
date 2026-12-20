@@ -22,7 +22,7 @@ _Written 2026-12-20 (afternoon), folder: C:\Users\INFINITII\Documents\Kiro\Joggi
 - Ask before anything outward-facing or paid (Firebase Blaze, deploying Cloud Functions, Apple account).
 - Use they/them.
 - Never type the user's Apple ID password, pay, or accept Apple terms for them; they do sign-in, payment and Sideloadly sign-in themselves. (Sideloadly was downloaded and installed by Claude on 12-18 at the user's request.)
-- Testers are hand-picked only: the user is not comfortable with random people having the app. If TestFlight is used, email invites only, no public link.
+- Testers are hand-picked only: the user is not comfortable with random people having the app. Changed 2026-12-20: the user wants to forward a TestFlight link from their phone, so use the public link with the tester limit set to the exact number of people, then turn it off once they have joined.
 
 ## What we tried
 ### Branch stack (each built on the one before; none merged, all pushed)
@@ -93,6 +93,8 @@ Found while checking the code for Apple's privacy answers; both already worked o
 - `pruneOldPositions` (new, runs when Buddy Link starts): removes my last position after 24 h and trail points after 7 days. iOS never did this, though the draft privacy policy promises it.
 
 ## What failed
+- 12-20, first TestFlight upload (`testflight-1`, run 50645705472): Apple error 90035, "not properly signed", for the 5 placeholder frameworks Xcode embeds for Firebase (absl, grpc, grpcpp, openssl_grpc, FirebaseFirestoreInternal). The export leaves them unsigned if they arrive unsigned. Fixed in f958a4c: ad hoc signature before the export, and every part is checked before the upload.
+- Apple's warning 90725: from April 2027 uploads need the iOS 27 SDK (Xcode 27).
 - 12-20, pushing: Claude's session can't show the GitHub sign-in (`GCM_INTERACTIVE=never`, `GIT_TERMINAL_PROMPT=0`). Dead ends: a window opened with `Start-Process -UseNewEnvironment` (it leaves out settings Windows needs; PowerShell ISE crashed that way), browser sign-in from ISE (never completed), and a first device code ("User canceled device code authentication", after which Git waited at a hidden username prompt).
 - 12-20, what worked: `Start-Process powershell.exe` after removing `GCM_INTERACTIVE` and `GIT_ASKPASS` and setting `GCM_GITHUB_AUTHMODES=device`, running the push in that window. The user types the code at https://github.com/login/device and leaves the small code window open until it closes itself. Whether the sign-in was saved for next time was not checked: try a normal push first.
 - 12-19: Git was missing from the laptop (cause unknown). Reinstalled 2.56.1 with winget: `C:\Program Files\Git\cmd\git.exe`; use the full path if `git` isn't recognised. GitHub CLI (`gh`) is also missing and was NOT reinstalled, so the `gh` commands below need it first.
@@ -123,8 +125,8 @@ Found while checking the code for Apple's privacy answers; both already worked o
 3. DONE 12-20 (user): App ID `uk.joggin.app` registered, app created in App Store Connect with the name Joggin.
 4. DONE 12-20: Admin API key made (the user keeps the `.p8`; it was on their Desktop) and all 5 GitHub secrets set. The key never goes in the chat or the repo. GitHub CLI (`C:\Program Files\GitHub CLI\gh.exe`) and Firebase CLI (winget `Google.FirebaseCLI`) are installed and signed in.
 5. Drafted 12-20: tester notes, review notes and privacy answers, in `Documents\Joggin documentation\App Store - TestFlight texts and privacy answers DRAFT.md` (its last section lists what is still open). The export-compliance (encryption) question is the user's to answer; it was left out of Info.plist on purpose. The app uses CryptoKit and Firebase.
-6. **Now:** tag commit 206af8c itself, not a later `[skip ci]` commit (GitHub would skip the upload). Ask before pushing the first tag (`testflight-1`): it uploads to Apple. Signing and upload have never been run, so expect possible fixes.
-7. User adds the tester by email (no public link); Apple reviews the first build.
+6. DONE 12-20: **version 0.2 uploaded to App Store Connect** (`testflight-2`, f958a4c, run 50646596750, "UPLOAD SUCCEEDED"). Not yet seen: whether Apple finished processing it. For later uploads use `testflight-3` and so on, never on a `[skip ci]` commit, and ask first.
+7. **Now:** the user answers the encryption question, then makes an External Testing group; Apple reviews the first build; then the user turns on the public link with a tester limit and forwards it (see Rules).
 8. Advised: try the free install on any borrowed iPhone first, as nothing has run on a real one. Use the new .ipa from run 50632602226, not the old one in Downloads.
 
 **Free route (optional now):**
