@@ -135,6 +135,7 @@ final class BuddyService: ObservableObject {
             status = .on
             LocalAlerts.prepare()
             startListening()
+            Task { await pruneOldPositions() }
             if let link = pendingInvite { pendingInvite = nil; await openInvite(link, name: name) }
         }
     }
@@ -451,6 +452,25 @@ final class BuddyService: ObservableObject {
         } catch { return false }
     }
 
+    /// Keeps the retention promise from the phone (pruneOldTrail on Android): nothing on the
+    /// server expires old positions. Tried again at the next start if it fails.
+    private func pruneOldPositions() async {
+        guard let me = identity.appId else { return }
+        let ref = db.collection("locations").document(me)
+        let oldest = Date().addingTimeInterval(-BuddyConstants.locationRetentionSec)
+        // A transaction, so a fresh position written meanwhile is never the one deleted.
+        _ = try? await db.runTransaction { @Sendable tx, errorPointer -> Any? in
+            do {
+                if let at = try tx.getDocument(ref).get("at") as? Timestamp, at.dateValue() < oldest {
+                    tx.deleteDocument(ref)
+                }
+            } catch { errorPointer?.pointee = error as NSError }
+            return nil
+        }
+        try? await deleteAll(ref.collection("trail").whereField("at", isLessThan:
+            Timestamp(date: Date().addingTimeInterval(-BuddyConstants.retentionSec))))
+    }
+
     // MARK: Live position
 
     private func maybeWrite(_ loc: CLLocation) {
@@ -620,6 +640,10 @@ final class BuddyService: ObservableObject {
     /// turns Buddy Link off. Any failure stops with ownership intact, so a retry can finish.
     func deleteMyData() async -> Bool {
         guard let me = identity.appId, await ensureSession() else { return false }
+        // First, while I still own it: a live web link would go on showing my last position.
+        if activeShare != nil {
+            guard await stopShareLink() else { return false }
+        }
         do {
             let loc = db.collection("locations").document(me)
             let user = db.collection("users").document(me)
@@ -655,6 +679,7 @@ final class BuddyService: ObservableObject {
         shareRoute = false; routeMode = false
         UserDefaults.standard.set(false, forKey: "buddy_share_route")
         UserDefaults.standard.set(false, forKey: "buddy_run_route_temporary")
+        UserDefaults.standard.set(false, forKey: "buddy_show_stats")
         status = .off
         return true
     }

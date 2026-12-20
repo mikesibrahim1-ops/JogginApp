@@ -11,6 +11,8 @@ enum BuddyConstants {
     static let staleSec: TimeInterval = 15 * 60
     /// Stored positions expire after this (expireAt on the doc).
     static let retentionSec: TimeInterval = 7 * 24 * 3600
+    /// My last position is removed once it is older than this (LOCATION_RETENTION_MS).
+    static let locationRetentionSec: TimeInterval = 24 * 3600
     static let inviteExpirySec: TimeInterval = 7 * 24 * 3600
     static let requestAlertWindowMs: Int64 = 24 * 3600 * 1000
     /// At most this many alerts per request in the window (REQUEST_ALERT_MAX_PER_24H).
