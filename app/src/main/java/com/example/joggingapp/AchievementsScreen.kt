@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Card
 import androidx.compose.material.Divider
 import androidx.compose.material.LinearProgressIndicator
+import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +33,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +68,33 @@ private fun categoryColorFromTokens(cat: AchievementCategory, c: JogginColorToke
         AchievementCategory.CLIMBING -> c.success
         AchievementCategory.STREAKS  -> c.gold
         AchievementCategory.SPECIAL  -> c.highlight
+    }
+}
+
+/**
+ * The page title. It may wrap between words, but on narrow screens (or with large text) the
+ * longest word can be wider than the space beside the badge, and Compose would then break it
+ * mid-word ("Achieveme/nts"). In that case the text is made just small enough for it to fit.
+ */
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun HeaderTitle(text: String, modifier: Modifier = Modifier) {
+    val style = LocalTextStyle.current.merge(
+        TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White))
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val available = constraints.maxWidth
+        val fitted = remember(text, style, available, measurer) {
+            val words = text.split(' ')
+            fun fits(size: Float) = words.all {
+                measurer.measure(AnnotatedString(it), style.copy(fontSize = size.sp), softWrap = false)
+                    .size.width <= available
+            }
+            var size = 24f
+            while (size > 10f && !fits(size)) size -= 0.5f
+            style.copy(fontSize = size.sp)
+        }
+        Text(text, style = fitted)
     }
 }
 
@@ -122,14 +155,8 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit, openId: Str
 
             // Start padding leaves room for the Map tab on the left edge (added by MainActivity).
             Column(Modifier.padding(start = 42.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🏆", fontSize = 28.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(S.myAchievements, fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold, color = Color.White,
-                        modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    // Badge: toggle between Medals (achievements) and Personal Targets.
+                // Badge: toggle between Medals (achievements) and Personal Targets.
+                val badge: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -140,6 +167,23 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit, openId: Str
                         Text(if (showPersonal) S.exBadgeAchievements else S.exBadgePersonal,
                             fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
+                }
+                // With large text or a very narrow screen the badge goes under the title,
+                // which would otherwise have to shrink until it is hard to read.
+                val config = LocalConfiguration.current
+                val badgeBelow = config.screenWidthDp / config.fontScale < 330f
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🏆", fontSize = 28.sp)
+                    Spacer(Modifier.width(8.dp))
+                    HeaderTitle(S.myAchievements, modifier = Modifier.weight(1f))
+                    if (!badgeBelow) {
+                        Spacer(Modifier.width(8.dp))
+                        badge()
+                    }
+                }
+                if (badgeBelow) {
+                    Spacer(Modifier.height(8.dp))
+                    badge()
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(motivation, fontSize = 13.sp, color = c.onSecondary)
@@ -254,7 +298,9 @@ fun AchievementsScreen(routes: List<SavedRoute>, onBack: () -> Unit, openId: Str
         }
 
         // ── Sort options ──────────────────────────────────────────────────────
-        Row(modifier = Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 16.dp, vertical = 8.dp),
+        // Scrolls sideways, like the filter tabs, so labels never get squeezed on narrow screens.
+        Row(modifier = Modifier.fillMaxWidth().background(c.surface)
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(S.sortLabel, fontSize = 11.sp, color = c.textSecondary)
