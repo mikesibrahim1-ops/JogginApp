@@ -67,14 +67,14 @@ struct AppStrings {
           "Το Joggin δεν πουλά τα δεδομένα σας. Ούτε σε διαφημιστές, ούτε σε μεσίτες δεδομένων, ούτε σε κανέναν.")
     }
     var privacyIntro: String { t("The app only collects what it needs to work:", "Η εφαρμογή συλλέγει μόνο ό,τι χρειάζεται για να λειτουργήσει:") }
-    /// Android privacyPoints (V1.80): bold label, then what it's for.
+    /// Android privacyPoints (V1.81): bold label, then what it's for.
     var privacyPoints: [(label: String, rest: String)] {
         [(t("Your location and route:", "Την τοποθεσία και τη διαδρομή σας:"),
           t("to measure distance, pace, height and splits, and to draw your map.",
             "για τη μέτρηση απόστασης, ρυθμού, υψομέτρου και χρόνων ανά χιλιόμετρο, και για να σχεδιάσει τον χάρτη σας.")),
          (t("Your username, buddies and shared location:", "Το όνομα χρήστη, τους φίλους σας και την κοινή τοποθεσία:"),
-          t("only when you use buddy features, and only shared with buddies you've accepted.",
-            "μόνο όταν χρησιμοποιείτε τις λειτουργίες φίλων, και μόνο με φίλους που έχετε αποδεχτεί.")),
+          t("only when you use buddy features. Your location is shared only with buddies you've accepted and anyone who has a share link you created. If you go public, anyone using Joggin can find your profile.",
+            "μόνο όταν χρησιμοποιείτε τις λειτουργίες φίλων. Την τοποθεσία σας βλέπουν μόνο φίλοι που έχετε αποδεχτεί και όποιος έχει σύνδεσμο κοινής χρήσης που δημιουργήσατε. Αν γίνετε δημόσιοι, όποιος χρησιμοποιεί το Joggin μπορεί να βρει το προφίλ σας.")),
          (t("Cheers, invites and alerts:", "Ενθαρρύνσεις, προσκλήσεις και ειδοποιήσεις:"),
           t("so they can reach your buddies' phones.", "για να φτάνουν στα τηλέφωνα των φίλων σας."))]
     }
