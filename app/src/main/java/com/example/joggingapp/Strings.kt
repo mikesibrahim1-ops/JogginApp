@@ -714,7 +714,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     privacyCollectsIntro = "The app only collects what it needs to work:"
     privacyPoints = listOf(
         "Your location and route:" to "to measure distance, pace, height and splits, and to draw your map.",
-        "Your username, buddies and shared location:" to "only when you use buddy features, and only shared with buddies you've accepted.",
+        "Your username, buddies and shared location:" to "only when you use buddy features. Your location is shared only with buddies you've accepted and anyone who has a share link you created. If you go public, anyone using Joggin can find your profile.",
         "Cheers, invites and alerts:" to "so they can reach your buddies' phones.",
     )
     privacyNoTracking = "No adverts. No tracking. No analytics. No profiling."
@@ -1297,7 +1297,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     privacyCollectsIntro = "Η εφαρμογή συλλέγει μόνο ό,τι χρειάζεται για να λειτουργήσει:"
     privacyPoints = listOf(
         "Την τοποθεσία και τη διαδρομή σας:" to "για τη μέτρηση απόστασης, ρυθμού, υψομέτρου και χρόνων ανά χιλιόμετρο, και για να σχεδιάσει τον χάρτη σας.",
-        "Το όνομα χρήστη, τους φίλους σας και την κοινή τοποθεσία:" to "μόνο όταν χρησιμοποιείτε τις λειτουργίες φίλων, και μόνο με φίλους που έχετε αποδεχτεί.",
+        "Το όνομα χρήστη, τους φίλους σας και την κοινή τοποθεσία:" to "μόνο όταν χρησιμοποιείτε τις λειτουργίες φίλων. Την τοποθεσία σας βλέπουν μόνο φίλοι που έχετε αποδεχτεί και όποιος έχει σύνδεσμο κοινής χρήσης που δημιουργήσατε. Αν γίνετε δημόσιοι, όποιος χρησιμοποιεί το Joggin μπορεί να βρει το προφίλ σας.",
         "Ενθαρρύνσεις, προσκλήσεις και ειδοποιήσεις:" to "για να φτάνουν στα τηλέφωνα των φίλων σας.",
     )
     privacyNoTracking = "Χωρίς διαφημίσεις. Χωρίς παρακολούθηση. Χωρίς αναλύσεις. Χωρίς προφίλ."
