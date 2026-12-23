@@ -1107,7 +1107,13 @@ fun RouteConsentDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
  * Its own composable because the controller's buddy state must not recompose JogApp.
  */
 @Composable
-fun RunTogetherTab(controller: BuddyLinkController, activityType: Int) {
+fun RunTogetherTab(
+    controller: BuddyLinkController, activityType: Int, modifier: Modifier = Modifier,
+    /** Centre line (px, in the parent's coordinates) to sit on while folded: the Walk/Start row. */
+    restCenterY: Float = 0f,
+    /** Centre line (px) while open: the idle stats row, so the pill never covers Start. */
+    openCenterY: Float = 0f,
+) {
     val S = LocalStrings.current
     val c = JogginTheme.colors
     val waiting = controller.outgoingRun
@@ -1134,7 +1140,13 @@ fun RunTogetherTab(controller: BuddyLinkController, activityType: Int) {
 
     val half = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
     val anim = tween<androidx.compose.ui.unit.IntSize>(250)
-    Box(Modifier.fillMaxWidth().height(48.dp)) {
+    // Floats over the card (no row of its own, so no gap): level with the Walk/Start row,
+    // sliding up to the stats row while open or waiting.
+    val half48 = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+    val top by androidx.compose.animation.core.animateFloatAsState(
+        (if (shown) openCenterY else restCenterY) - half48, tween(250), label = "runTogetherY")
+    Box(modifier.fillMaxWidth().height(48.dp)
+        .offset { androidx.compose.ui.unit.IntOffset(0, top.toInt()) }) {
         Row(
             // The card's 24 dp side padding is undone, so the flat side sits on the screen edge.
             Modifier.align(Alignment.CenterStart).offset(x = (-24).dp).height(48.dp)

@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -1050,12 +1052,20 @@ fun JogApp(context: Context) {
                                         }
                                     }, elevation = 8.dp,
                                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), backgroundColor = c.surfaceVariant) {
+                                    // Centre lines (px, card coordinates) of the stats and Walk/Start rows,
+                                    // where the floating Run-together tab sits (open / folded).
+                                    var cardTopY by remember { mutableStateOf(0f) }
+                                    var statsMidY by remember { mutableStateOf(0f) }
+                                    var controlsMidY by remember { mutableStateOf(0f) }
+                                    Box(Modifier.onGloballyPositioned { cardTopY = it.positionInRoot().y }) {
                                     Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                             Text(activityLabel, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.onBackground)
                                         }
                                         Spacer(Modifier.height(12.dp))
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        Row(modifier = Modifier.fillMaxWidth()
+                                            .onGloballyPositioned { statsMidY = it.positionInRoot().y + it.size.height / 2f - cardTopY },
+                                            horizontalArrangement = Arrangement.SpaceEvenly) {
                                             StatItem(fmtTime(elapsedSeconds), S.statTime); VDivider()
                                             StatItem(String.format("%.2f", Units.current.fromKm(distKm)), Units.current.distHeader(S)); VDivider()
                                             StatItem(if (avgKmh > 0f) String.format("%.1f", Units.current.fromKm(avgKmh)) else "---", Units.current.speedLabel(S))
@@ -1069,7 +1079,6 @@ fun JogApp(context: Context) {
                                             if (TargetRingsPref.shown(context)) {
                                                 TargetRings(savedRoutes, refreshKey = showExerciseTargets) { showExerciseTargets = true }
                                             }
-                                            RunTogetherTab(buddyController, activityMode)
                                         }
                                         Spacer(Modifier.height(20.dp))
 
@@ -1081,7 +1090,9 @@ fun JogApp(context: Context) {
                                                 }
                                             }
                                             else -> {
-                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                                                Row(modifier = Modifier.fillMaxWidth()
+                                                    .onGloballyPositioned { controlsMidY = it.positionInRoot().y + it.size.height / 2f - cardTopY },
+                                                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                         val cycleActivityMode = {
                                                             if (trackState != TrackState.IDLE) {
@@ -1135,6 +1146,14 @@ fun JogApp(context: Context) {
                                         }
                                         Spacer(Modifier.height(8.dp))
                                     }
+                                    // Run-together tab: floats on the left edge over the card instead of
+                                    // taking a row (which left a gap between the stats and the controls).
+                                    if (trackState == TrackState.IDLE && controlsMidY > 0f) {
+                                        RunTogetherTab(buddyController, activityMode,
+                                            Modifier.align(Alignment.TopStart).padding(start = 24.dp),
+                                            restCenterY = controlsMidY, openCenterY = statsMidY)
+                                    }
+                                    } // end Box
                                 }
                             }
                         }
