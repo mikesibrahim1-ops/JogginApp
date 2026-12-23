@@ -32,6 +32,8 @@ import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 private const val BUDDY_TAG = "buddy_overlay"
 /** Zoom for the locate button and the first fix: street level (16 showed too wide an area). */
 private const val LOCATE_ZOOM = 18.0
+/** Space (dp) between the top of the bottom "Activity" tab and the map's +/− buttons. */
+private const val ZOOM_GAP_ABOVE_TAB_DP = 8f
 
 /**
  * Pure decision logic for the focus (GPS crosshair) button. Extracted so the branch
@@ -120,6 +122,10 @@ fun JogMap(
             controller.setZoom(16.0)
             controller.setCenter(GeoPoint(51.5074, -0.1278))
             isClickable = true
+            // osmdroid's +/− buttons sit at the bottom centre, where the "Activity" edge tab
+            // is drawn over the map: lift them just above the tab so they stay tappable.
+            val dp = context.resources.displayMetrics.density
+            zoomController.display.setAdditionalPixelMargins(0f, 0f, 0f, (END_TAB_H.value + ZOOM_GAP_ABOVE_TAB_DP) * dp)
         }
 
         // Wrap map + button in a FrameLayout so the button is a real child view

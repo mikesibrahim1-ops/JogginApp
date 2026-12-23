@@ -1022,8 +1022,9 @@ fun JogApp(context: Context) {
                                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 46.dp))
                                     }
                                     // ── Eye "eyes-on-you" indicator (bottom-center); tap → options (Req 11) ──
+                                    // Sits above the map's +/− buttons, which sit above the Activity tab (JogMap).
                                     if (buddyController.hasWatchers) {
-                                        Row(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
+                                        Row(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)
                                             .clip(RoundedCornerShape(50)).background(Color(0xCCEF6C00))
                                             .clickable { optionsPaneOpen = true }
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
