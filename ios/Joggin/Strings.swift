@@ -218,8 +218,8 @@ struct AppStrings {
     var backupRuns: String { t("Backup Runs", "Αντίγραφο διαδρομών") }
     var restoreRuns: String { t("Restore Runs", "Επαναφορά διαδρομών") }
     var backupExplain: String {
-        t("Saves every activity as a JSON file. Backups from the Android Joggin can be restored here too.",
-          "Αποθηκεύει κάθε δραστηριότητα σε αρχείο JSON. Μπορείς να επαναφέρεις εδώ και αντίγραφα από το Joggin για Android.")
+        t("Saves every activity as a JSON file. Backups from the Android Joggin can be restored here too. Keep it private: it can restore your Buddy Link.",
+          "Αποθηκεύει κάθε δραστηριότητα σε αρχείο JSON. Μπορείς να επαναφέρεις εδώ και αντίγραφα από το Joggin για Android. Κρατήστε το ιδιωτικό: μπορεί να επαναφέρει τον Σύνδεσμο Φίλου σας.")
     }
     func restored(_ n: Int) -> String { t("Restored \(n) run(s)", "Επαναφέρθηκαν \(n) διαδρομές") }
     var restoreFailed: String { t("Failed to restore — invalid file", "Η επαναφορά απέτυχε — μη έγκυρο αρχείο") }
