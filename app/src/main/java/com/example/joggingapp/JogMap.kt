@@ -441,6 +441,7 @@ fun JogMap(
         }
     }
 
+    FollowDarkMode(mapView)
     AndroidView(
         factory = { frame },
         update = { _ ->

@@ -2114,6 +2114,7 @@ fun RouteMap(points: List<Point>, interactive: Boolean, modifier: Modifier = Mod
         mapView.invalidate()
         onDispose { mapView.overlays.removeAll(coloured); plain.forEach { it.isEnabled = true }; mapView.invalidate() }
     }
+    FollowDarkMode(mapView)
     Box(modifier) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (heights != null) {

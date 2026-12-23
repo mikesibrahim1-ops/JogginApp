@@ -320,6 +320,7 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
                 modifier = Modifier.clickable { leave() }.padding(6.dp))
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(0.dp))) {
+            FollowDarkMode(map)
             AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
             Text(when {
                     draft.points.isEmpty() -> S.manualHintStart
