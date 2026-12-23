@@ -83,6 +83,21 @@ struct JogginApp: App {
                 }
             }
             .animation(.spring, value: buddy.cheerBanner)
+            // An opened Buddy invite link: nothing happens until the user accepts (as Android).
+            .alert(s.buddyInviteDialogTitle,
+                   isPresented: Binding(get: { buddy.inviteToConfirm != nil },
+                                        set: { if !$0 { buddy.inviteToConfirm = nil } })) {
+                Button(s.buddyInviteAccept) {
+                    if let from = buddy.inviteToConfirm {
+                        Task { await buddy.acceptInvite(from: from, name: buddyName) }
+                    }
+                }
+                Button(s.buddyInviteIgnore, role: .cancel) { buddy.inviteToConfirm = nil }
+            } message: {
+                if let from = buddy.inviteToConfirm {
+                    Text(s.buddyInviteDialogBody(BuddyTransitions.shortAppId(from)))
+                }
+            }
             // A buddy's walk-together invite.
             .alert(walk.incoming.map { s.runInviteTitle($0.activityType, $0.fromName) } ?? "",
                    isPresented: Binding(get: { walk.incoming != nil }, set: { _ in })) {

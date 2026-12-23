@@ -59,6 +59,8 @@ final class BuddyService: ObservableObject {
     private var bag: Set<AnyCancellable> = []
     private var authorized = false
     private var pendingInvite: String?
+    /// App ID of an opened invite waiting for the user's Accept or Ignore.
+    @Published var inviteToConfirm: String?
     private var sessionTask: Task<Bool, Never>?
     private var cheerLimit = CheerRateLimit()
     private var seenCheers: Set<String> = []
@@ -294,30 +296,41 @@ final class BuddyService: ObservableObject {
                 return
             }
             guard let me = identity.appId, from != me else { notice = s.buddySelfInvite; return }
-            acceptedByMe.insert(from)
-            let ref = db.collection("links").document(buddyLinkId(me, from))
-            do {
-                let result = try await db.runTransaction { @Sendable tx, errorPointer -> Any? in
-                    let snap: DocumentSnapshot
-                    do { snap = try tx.getDocument(ref) } catch { errorPointer?.pointee = error as NSError; return nil }
-                    let state = snap.exists ? BuddyLinkState.parse(snap.get("state") as? String) : nil
-                    let act = BuddyLinkDecisions.inviteAction(me: me, state: state, b: snap.get("b") as? String)
-                    if act == .acceptExisting {
-                        tx.updateData(["state": "accepted", "updatedAt": FieldValue.serverTimestamp()], forDocument: ref)
-                    }
-                    return act == .sendRequest ? "send" : "connected"
+            // SECURITY (2026-12-23): ask first, as Android does. Opening a link must never
+            // link the user to someone by itself (a stranger's request plus their link).
+            inviteToConfirm = from
+        }
+    }
+
+    /// The user tapped Accept on the invite question: accept the inviter's pending request
+    /// if there is one, otherwise send them a request.
+    func acceptInvite(from: String, name: String) async {
+        let s = AppStrings.current
+        inviteToConfirm = nil
+        guard status == .on, let me = identity.appId, from != me else { return }
+        acceptedByMe.insert(from)
+        let ref = db.collection("links").document(buddyLinkId(me, from))
+        do {
+            let result = try await db.runTransaction { @Sendable tx, errorPointer -> Any? in
+                let snap: DocumentSnapshot
+                do { snap = try tx.getDocument(ref) } catch { errorPointer?.pointee = error as NSError; return nil }
+                let state = snap.exists ? BuddyLinkState.parse(snap.get("state") as? String) : nil
+                let act = BuddyLinkDecisions.inviteAction(me: me, state: state, b: snap.get("b") as? String)
+                if act == .acceptExisting {
+                    tx.updateData(["state": "accepted", "updatedAt": FieldValue.serverTimestamp()], forDocument: ref)
                 }
-                if result as? String == "send" {
-                    switch await requestLink(code: from, name: name) {
-                    case .success: notice = s.buddyRequestSentToInviter
-                    case .failure(let f): notice = s.buddyFailure(f)
-                    }
-                } else {
-                    notice = s.buddyAdded
-                }
-            } catch {
-                notice = s.buddyFailure(map(error))
+                return act == .sendRequest ? "send" : "connected"
             }
+            if result as? String == "send" {
+                switch await requestLink(code: from, name: name) {
+                case .success: notice = s.buddyRequestSentToInviter
+                case .failure(let f): notice = s.buddyFailure(f)
+                }
+            } else {
+                notice = s.buddyAdded
+            }
+        } catch {
+            notice = s.buddyFailure(map(error))
         }
     }
 

@@ -38,6 +38,13 @@ extension AppStrings {
     var buddyInviteNeedsEnable: String {
         t("Turn on Buddy Link to accept this invite.", "Ενεργοποιήστε τον Σύνδεσμο Φίλου για να αποδεχτείτε αυτή την πρόσκληση.")
     }
+    var buddyInviteDialogTitle: String { t("Buddy invite", "Πρόσκληση φίλου") }
+    func buddyInviteDialogBody(_ who: String) -> String {
+        t("\(who) invited you to be safety buddies on Joggin. Accept to share location while you're both out.",
+          "Ο/Η \(who) σας προσκάλεσε να γίνετε φίλοι ασφαλείας στο Joggin. Αποδεχτείτε για να μοιράζεστε την τοποθεσία σας όσο είστε έξω.")
+    }
+    var buddyInviteAccept: String { t("Accept", "Αποδοχή") }
+    var buddyInviteIgnore: String { t("Ignore", "Αγνόηση") }
     var buddyInviteInvalid: String { t("That invite link isn't valid", "Ο σύνδεσμος πρόσκλησης δεν είναι έγκυρος") }
     var buddyInviteExpired: String {
         t("That invite link has expired. Ask for a new one.", "Ο σύνδεσμος πρόσκλησης έληξε. Ζητήστε νέο.")
