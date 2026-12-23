@@ -159,7 +159,10 @@ private fun StatsBadge(stats: BadgeStats) {
         Text("🏅  ${S.statsBadgeTitle}", fontSize = 13.sp, color = c.onSurface, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth()) {
-            listOf(stats.km to S.statsBadgeKm, stats.activities to S.statsBadgeActivities,
+            // Totals are published in km; shown here in the viewer's unit.
+            val u = Units.current
+            val dist = u.fromKm(stats.km.toDouble()).toInt()
+            listOf(dist to (if (u == DistanceUnit.MILES) S.statsBadgeMi else S.statsBadgeKm), stats.activities to S.statsBadgeActivities,
                 stats.achievements to S.statsBadgeAchievements).forEach { (value, label) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$value", fontSize = 22.sp, color = c.onSurface, fontWeight = FontWeight.Bold)

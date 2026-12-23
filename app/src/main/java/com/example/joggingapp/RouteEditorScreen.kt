@@ -330,7 +330,7 @@ fun RouteEditorScreen(existing: SavedRoute?, onSave: (SavedRoute) -> Unit, onClo
                 fontSize = 13.sp, color = Color.White,
                 modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).clip(RoundedCornerShape(10.dp))
                     .background(Color(0xD9000000)).padding(horizontal = 12.dp, vertical = 8.dp))
-            Text("${String.format("≈ %.2f", km)} ${S.km}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            Text("${String.format("≈ %.2f", Units.current.fromKm(km))} ${Units.current.distLabel(S)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(10.dp))
                     .background(Color(0xD96A1B9A)).padding(horizontal = 12.dp, vertical = 6.dp))
             Text("© OpenStreetMap contributors", fontSize = 10.sp, color = Color(0xFF333333),

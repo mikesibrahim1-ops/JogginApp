@@ -506,7 +506,7 @@ private fun PersonalTargetsSection(completed: List<CompletedTarget>) {
                             Text(ct.type.defaultEmoji, fontSize = 20.sp)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            val amount = if (ct.type.isDistance) String.format("%.0f km", ct.amount) else "${ct.amount.toInt()}"
+                            val amount = if (ct.type.isDistance) "${Units.current.amountText(ct.amount)} ${Units.current.distLabel(S)}" else "${ct.amount.toInt()}"
                             Text(S.exTargetSummary(amount, exerciseTypeLabel(S, ct.type), periodLabel(S, ct.period)),
                                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.onBackground)
                             Text(S.exAchievedOn(itemDateFmt.format(java.util.Date(ct.achievedAt))),

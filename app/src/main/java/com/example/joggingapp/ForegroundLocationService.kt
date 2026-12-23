@@ -521,9 +521,10 @@ class ForegroundLocationService : Service() {
         return (System.currentTimeMillis() - startTimeMs - totalPausedMs - currentPauseMs) / 1000L
     }
 
-    /** Each whole kilometre: compare with earlier activities on this route, then speak. */
+    /** Each whole km or mile (the user's unit): compare with earlier activities on this route, then speak. */
     private fun onDistance(prevM: Double, newM: Double) {
-        val km = CoachCues.kmCrossed(prevM, newM) ?: return
+        val unit = Units.read(this)
+        val km = CoachCues.unitCrossed(prevM, newM, unit.metres) ?: return
         val elapsed = elapsedSec()
         val split = elapsed - lastSplitElapsedSec
         lastSplitElapsedSec = elapsed
@@ -534,13 +535,13 @@ class ForegroundLocationService : Service() {
         val types = if (modes == setOf(0) && avgKmh > WALK_RUN_THRESHOLD_KMH) setOf(1) else modes
         val delta = routeCompare?.deltaSec(trackedPoints, types)
         RouteStatusBus.deltaSec = delta
-        if (delta != null) AppLogger.log(this, LogCategory.SERVICE, "Same route at km $km — delta ${delta}s")
+        if (delta != null) AppLogger.log(this, LogCategory.SERVICE, "Same route at ${unit.code} $km — delta ${delta}s")
 
         if (!voiceCoachEnabled()) return
         val coach = voiceCoach ?: VoiceCoach(this, loadLanguage(this)).also { voiceCoach = it }
-        coach.speak(CoachCues.kmCue(coach.strings, km, elapsed, split))
+        coach.speak(CoachCues.unitCue(coach.strings, unit, km, elapsed, split))
         if (delta != null) coach.speak(spokenRouteText(coach.strings, delta, finished = false))
-        AppLogger.log(this, LogCategory.SERVICE, "Voice coach: km $km cue — total ${elapsed}s split ${split}s")
+        AppLogger.log(this, LogCategory.SERVICE, "Voice coach: ${unit.code} $km cue — total ${elapsed}s split ${split}s")
     }
 
     // ── Notification ──────────────────────────────────────────────────────────
@@ -552,8 +553,10 @@ class ForegroundLocationService : Service() {
         val elapsed = elapsedSec()
         val min = elapsed / 60; val sec = elapsed % 60
         val timeStr = "%02d:%02d".format(min, sec)
-        val distKm = totalDistanceM / 1000.0
-        val avgKmh = if (speedCount > 0) (speedSumMs / speedCount) * 3.6 else 0.0
+        val unit = Units.read(this)
+        val dist = unit.fromKm(totalDistanceM / 1000.0)
+        val avgSpeed = if (speedCount > 0) unit.speedFromMs(speedSumMs / speedCount) else 0.0
+        val distUnit = unit.distLabel(S); val speedUnit = unit.speedLabel(S)
 
         val routeText = RouteStatusBus.deltaSec?.let { "🔁 ${liveRouteText(S, it)}" }
 
@@ -578,7 +581,7 @@ class ForegroundLocationService : Service() {
 
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("$statusPrefix — $timeStr")
-            .setContentText("${String.format("%.2f", distKm)} ${S.km} • ${String.format("%.1f", avgKmh)} ${S.statKmh}".let { if (routeText != null) "$routeText • $it" else it })
+            .setContentText("${String.format("%.2f", dist)} $distUnit • ${String.format("%.1f", avgSpeed)} $speedUnit".let { if (routeText != null) "$routeText • $it" else it })
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(openAppPending)
             .setOngoing(true)
@@ -587,7 +590,7 @@ class ForegroundLocationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setStyle(NotificationCompat.BigTextStyle()
-                .bigText("⏱ ${S.time}: $timeStr\n📍 ${S.distance}: ${String.format("%.2f", distKm)} ${S.km}\n⚡ ${S.avgSpeed}: ${String.format("%.1f", avgKmh)} ${S.statKmh}" +
+                .bigText("⏱ ${S.time}: $timeStr\n📍 ${S.distance}: ${String.format("%.2f", dist)} $distUnit\n⚡ ${S.avgSpeed}: ${String.format("%.1f", avgSpeed)} $speedUnit" +
                     (routeText?.let { "\n$it" } ?: "")))
             .addAction(toggleIcon, toggleLabel, togglePending)
             .addAction(android.R.drawable.ic_delete, S.endRun, endPending)

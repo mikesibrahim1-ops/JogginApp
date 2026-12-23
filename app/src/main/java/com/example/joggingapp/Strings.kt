@@ -518,6 +518,19 @@ class AppStrings {
     var voiceCoachOn: String = ""
     var voiceCoachOff: String = ""
     var voiceCoachExplain: String = ""
+    // Units (Options pane): miles default, kilometres optional
+    var unitsTitle: String = ""
+    var unitsMiles: String = ""
+    var unitsKilometres: String = ""
+    var unitsKmExplain: String = ""
+    var unitMiles: String = ""
+    var statMph: String = ""
+    var statDistanceMi: String = ""
+    var voiceCoachExplainMiles: String = ""
+    var coachMileCue: (Int, String, String) -> String = { _, _, _ -> "" }   // (miles, total time, last-mile split)
+    var exAmountMi: String = ""
+    var exProgressMi: (String, String) -> String = { _, _ -> "" }
+    var statsBadgeMi: String = ""
     var coachKmCue: (Int, String, String) -> String = { _, _, _ -> "" }   // (km, total time, last-km split)
     var coachMinutesSeconds: (Int, Int) -> String = { _, _ -> "" }
     var coachHoursMinutes: (Int, Int) -> String = { _, _ -> "" }
@@ -906,7 +919,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     usernameIsYou = "That's you"
     usernameAddBuddy = "Add buddy"
     statsBadgeSwitch = "Show my stats badge"
-    statsBadgeExplain = "Anyone who finds your username sees your total km, activities and achievements (walking and running only)"
+    statsBadgeExplain = "Anyone who finds your username sees your total distance, activities and achievements (walking and running only)"
     statsBadgeTitle = "Badge of honour"
     statsBadgeKm = "km in total"
     statsBadgeActivities = "activities"
@@ -1093,6 +1106,20 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     voiceCoachOn = "Every km"
     voiceCoachOff = "Off"
     voiceCoachExplain = "Every kilometre, hear your distance, total time and last-km time — even with the screen off."
+    unitsTitle = "Units"
+    unitsMiles = "Miles"
+    unitsKilometres = "Kilometres"
+    unitsKmExplain = "Distances in km and speeds in km/h."
+    unitMiles = "mi"
+    statMph = "mph"
+    statDistanceMi = "Dist (mi)"
+    voiceCoachExplainMiles = "Every mile, hear your distance, total time and last-mile time — even with the screen off."
+    coachMileCue = { mi, total, split ->
+        "${if (mi == 1) "1 mile" else "$mi miles"}. Time $total. Last mile $split."
+    }
+    exAmountMi = "Target distance (miles)"
+    exProgressMi = { cur, goal -> "$cur / $goal mi" }
+    statsBadgeMi = "miles in total"
     coachKmCue = { km, total, split ->
         "${if (km == 1) "1 kilometre" else "$km kilometres"}. Time $total. Last kilometre $split."
     }
@@ -1489,7 +1516,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     usernameIsYou = "Αυτός είστε εσείς"
     usernameAddBuddy = "Προσθήκη φίλου"
     statsBadgeSwitch = "Εμφάνιση του σήματος στατιστικών"
-    statsBadgeExplain = "Όποιος βρει το όνομα χρήστη σας βλέπει τα συνολικά σας χλμ, δραστηριότητες και επιτεύγματα (μόνο περπάτημα και τρέξιμο)"
+    statsBadgeExplain = "Όποιος βρει το όνομα χρήστη σας βλέπει τη συνολική σας απόσταση, δραστηριότητες και επιτεύγματα (μόνο περπάτημα και τρέξιμο)"
     statsBadgeTitle = "Τιμητικό σήμα"
     statsBadgeKm = "χλμ συνολικά"
     statsBadgeActivities = "δραστηριότητες"
@@ -1670,6 +1697,20 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     voiceCoachOn = "Κάθε χλμ"
     voiceCoachOff = "Ανενεργή"
     voiceCoachExplain = "Σε κάθε χιλιόμετρο ακούς την απόσταση, τον συνολικό χρόνο και τον χρόνο του τελευταίου χλμ — ακόμα και με κλειστή οθόνη."
+    unitsTitle = "Μονάδες"
+    unitsMiles = "Μίλια"
+    unitsKilometres = "Χιλιόμετρα"
+    unitsKmExplain = "Αποστάσεις σε χλμ και ταχύτητες σε χλμ/ώρα."
+    unitMiles = "μίλ."
+    statMph = "μίλ./ώρα"
+    statDistanceMi = "Απόστ. (μίλ.)"
+    voiceCoachExplainMiles = "Σε κάθε μίλι ακούς την απόσταση, τον συνολικό χρόνο και τον χρόνο του τελευταίου μιλίου — ακόμα και με κλειστή οθόνη."
+    coachMileCue = { mi, total, split ->
+        "${if (mi == 1) "1 μίλι" else "$mi μίλια"}. Χρόνος $total. Τελευταίο μίλι $split."
+    }
+    exAmountMi = "Στόχος απόστασης (μίλια)"
+    exProgressMi = { cur, goal -> "$cur / $goal μίλ." }
+    statsBadgeMi = "μίλια συνολικά"
     coachKmCue = { km, total, split ->
         "${if (km == 1) "1 χιλιόμετρο" else "$km χιλιόμετρα"}. Χρόνος $total. Τελευταίο χιλιόμετρο $split."
     }

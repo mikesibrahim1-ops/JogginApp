@@ -185,7 +185,7 @@ private fun TargetCard(tp: TargetProgress, onLog: () -> Unit, onDelete: () -> Un
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             val label = if (t.type.isDistance) {
-                S.exProgressKm(String.format("%.1f", tp.current), String.format("%.1f", tp.goal))
+                Units.current.progressText(S, tp.current, tp.goal)
             } else {
                 S.exProgressReps(tp.current.toInt(), tp.goal.toInt())
             }
@@ -234,7 +234,9 @@ private fun AddTargetForm(
     fun stageCurrent() {
         val amt = currentValidAmount()
         if (amt > 0f) {
-            staged.add(ExerciseTarget(type = selectedType, period = selectedPeriod, amount = amt))
+            // Distance goals are typed in the chosen unit but stored in km.
+            val stored = if (selectedType.isDistance) Units.current.toKm(amt) else amt
+            staged.add(ExerciseTarget(type = selectedType, period = selectedPeriod, amount = stored))
             amountText = ""   // reset amount for the next row; keep type/period as a sensible default
         }
     }
@@ -255,7 +257,7 @@ private fun AddTargetForm(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(t.type.defaultEmoji, fontSize = 16.sp)
-                    val amount = if (t.type.isDistance) String.format("%.0f km", t.amount) else "${t.amount.toInt()}"
+                    val amount = if (t.type.isDistance) "${Units.current.amountText(t.amount)} ${Units.current.distLabel(S)}" else "${t.amount.toInt()}"
                     Text(
                         S.exTargetSummary(amount, exerciseTypeLabel(S, t.type), periodLabel(S, t.period)),
                         fontSize = 12.sp, color = c.onBackground, modifier = Modifier.weight(1f)
@@ -301,7 +303,7 @@ private fun AddTargetForm(
 
         Spacer(Modifier.height(14.dp))
 
-        Text(if (selectedType.isDistance) S.exAmountKm else S.exAmountReps, fontSize = 12.sp, color = c.textSecondary)
+        Text(if (selectedType.isDistance) (if (Units.current == DistanceUnit.MILES) S.exAmountMi else S.exAmountKm) else S.exAmountReps, fontSize = 12.sp, color = c.textSecondary)
         Spacer(Modifier.height(6.dp))
         TextField(
             value = amountText,

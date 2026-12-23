@@ -60,7 +60,7 @@ fun ElevationGraph(points: List<Point>, flat: Boolean = false, onScrub: (Profile
         scrub = profileAt(profile, (x / widthPx).coerceIn(0f, 1f) * totalKm)
         report(scrub)
     }
-    val label = scrub?.let { String.format("%s  •  %.2f %s", rel(it.alt), it.km, S.km) } ?: range
+    val label = scrub?.let { String.format("%s  •  %.2f %s", rel(it.alt), Units.current.fromKm(it.km), Units.current.distLabel(S)) } ?: range
 
     Card(modifier = Modifier.fillMaxWidth(), elevation = if (flat) 0.dp else 2.dp, shape = RoundedCornerShape(12.dp), backgroundColor = c.surface) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -102,7 +102,7 @@ fun ElevationGraph(points: List<Point>, flat: Boolean = false, onScrub: (Profile
             }
             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("0", fontSize = 10.sp, color = c.textSecondary)
-                Text(String.format("%.2f %s", totalKm, S.km), fontSize = 10.sp, color = c.textSecondary)
+                Text(String.format("%.2f %s", Units.current.fromKm(totalKm), Units.current.distLabel(S)), fontSize = 10.sp, color = c.textSecondary)
             }
         }
     }

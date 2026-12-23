@@ -19,9 +19,12 @@ const val PREF_VOICE_COACH = "voice_coach"
  */
 object CoachCues {
     /** The whole kilometre crossed going from [prevM] to [newM] metres, or null if none. */
-    fun kmCrossed(prevM: Double, newM: Double): Int? {
-        val before = (prevM / 1000.0).toInt()
-        val after = (newM / 1000.0).toInt()
+    fun kmCrossed(prevM: Double, newM: Double): Int? = unitCrossed(prevM, newM, 1000.0)
+
+    /** The whole unit ([unitM] metres: a km or a mile) crossed from [prevM] to [newM], or null. */
+    fun unitCrossed(prevM: Double, newM: Double, unitM: Double): Int? {
+        val before = (prevM / unitM).toInt()
+        val after = (newM / unitM).toInt()
         return if (after > before && after >= 1) after else null
     }
 
@@ -34,6 +37,11 @@ object CoachCues {
     /** The full cue for completing kilometre [km] after [elapsedSec], with [splitSec] for that km. */
     fun kmCue(S: AppStrings, km: Int, elapsedSec: Long, splitSec: Long): String =
         S.coachKmCue(km, spokenDuration(S, elapsedSec), spokenDuration(S, splitSec))
+
+    /** The cue for completing whole unit [n] (mile or km, per [unit]). */
+    fun unitCue(S: AppStrings, unit: DistanceUnit, n: Int, elapsedSec: Long, splitSec: Long): String =
+        if (unit == DistanceUnit.MILES) S.coachMileCue(n, spokenDuration(S, elapsedSec), spokenDuration(S, splitSec))
+        else kmCue(S, n, elapsedSec, splitSec)
 }
 
 /**

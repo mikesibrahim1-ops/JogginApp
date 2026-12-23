@@ -78,8 +78,10 @@ fun TargetRings(routes: List<SavedRoute>, refreshKey: Any?, onOpen: () -> Unit) 
 private fun TargetRing(p: TargetProgress, S: AppStrings, modifier: Modifier) {
     val c = JogginTheme.colors
     val isDistance = p.target.type.isDistance
-    val fmt = { v: Float -> if (isDistance) String.format("%.1f", v) else v.toInt().toString() }
-    val value = "${fmt(p.current)}/${fmt(p.goal)}${if (isDistance) " ${S.km}" else ""}"
+    val u = Units.current
+    val fmt = { v: Float -> if (isDistance) String.format("%.1f", u.fromKm(v)) else v.toInt().toString() }
+    val value = if (isDistance) "${fmt(p.current)}/${u.amountText(p.goal)} ${u.distLabel(S)}"
+                else "${fmt(p.current)}/${fmt(p.goal)}"
     val label = "${exerciseTypeLabel(S, p.target.type)} · ${periodLabel(S, p.target.period)}"
     // Dark themes keep the light theme's primary and success, which vanish on the dark card.
     val ringColor = when {

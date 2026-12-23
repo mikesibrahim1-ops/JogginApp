@@ -80,7 +80,7 @@ fun RecordsTab(routes: List<SavedRoute>) {
     val rows = listOfNotNull(
         rec.fastest1kMs?.let { Triple("⚡ ${S.recFastest1k}", fmtTime((it.value / 1000).toInt()), it.timestamp) },
         rec.fastest5kMs?.let { Triple("⚡ ${S.recFastest5k}", fmtTime((it.value / 1000).toInt()), it.timestamp) },
-        rec.longestKm?.let { Triple("📍 ${S.recLongestDist}", String.format("%.2f %s", it.value, S.km), it.timestamp) },
+        rec.longestKm?.let { Triple("📍 ${S.recLongestDist}", String.format("%.2f %s", Units.current.fromKm(it.value), Units.current.distLabel(S)), it.timestamp) },
         rec.longestDurationSec?.let { Triple("⏱ ${S.recLongestTime}", fmtDurationHm(it.value), it.timestamp) },
         rec.mostSteps?.let { Triple("👟 ${S.recMostSteps}", String.format(Locale.getDefault(), "%,d", it.value), it.timestamp) },
         rec.biggestClimbM?.let { Triple("⛰ ${S.recBiggestClimb}", String.format("%.0f %s", it.value, S.unitMetres), it.timestamp) }
@@ -121,7 +121,7 @@ fun TrendsTab(routes: List<SavedRoute>) {
     }
     // Selected bar (tap to inspect); defaults to the current week.
     var sel by remember(routes) { mutableStateOf(t.weeklyKm.lastIndex) }
-    val fmtKm = { km: Double -> String.format("%.1f %s", km, S.km) }
+    val fmtKm = { km: Double -> String.format("%.1f %s", Units.current.fromKm(km), Units.current.distLabel(S)) }
 
     Spacer(Modifier.height(10.dp))
     Text(S.trendWeeklyTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onSurface)

@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity() {
         // (intent handling, Compose/buddy bring-up) is captured in both crash_log.txt
         // and the in-app log (V1.59).
         CrashLogger.install(this)
+        // Miles or kilometres, from the Options pane (default miles).
+        Units.load(this)
         // Capture an invite deep link if the app was launched by one.
         handleBuddyInviteIntent(intent)
         // Capture a "focus buddy on the map" request if launched by a buddy-online notif.
@@ -1054,8 +1056,8 @@ fun JogApp(context: Context) {
                                         Spacer(Modifier.height(12.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                             StatItem(fmtTime(elapsedSeconds), S.statTime); VDivider()
-                                            StatItem(String.format("%.2f", distKm), S.statDistanceKm); VDivider()
-                                            StatItem(if (avgKmh > 0f) String.format("%.1f", avgKmh) else "---", S.statKmh)
+                                            StatItem(String.format("%.2f", Units.current.fromKm(distKm)), Units.current.distHeader(S)); VDivider()
+                                            StatItem(if (avgKmh > 0f) String.format("%.1f", Units.current.fromKm(avgKmh)) else "---", Units.current.speedLabel(S))
                                             if (trackState != TrackState.IDLE) {
                                                 VDivider()
                                                 StatItem(liveClimb?.let { String.format("%.0f", it) } ?: "---", S.statClimbM)
@@ -1374,7 +1376,7 @@ fun JogApp(context: Context) {
                 )
             }
             DimScreen(active = saveBattery && trackState == TrackState.TRACKING, lastTouchMs = lastTouchMs,
-                time = fmtTime(elapsedSeconds), distance = String.format("%.2f %s", distKm, S.km))
+                time = fmtTime(elapsedSeconds), distance = String.format("%.2f %s", Units.current.fromKm(distKm), Units.current.distLabel(S)))
         }
       }
     }
@@ -1495,10 +1497,10 @@ private fun RecentRunsRow(route: SavedRoute, zebraOdd: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(dateStr, fontSize = 12.sp, color = c.textSecondary)
             Text("⏱ ${if (route.isManual) "≈ " else ""}${fmtTime(durSec)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
-            Text("📍 ${if (route.isManual) "≈ " else ""}${String.format("%.2f %s", distKm, S.km)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            Text("📍 ${if (route.isManual) "≈ " else ""}${String.format("%.2f %s", Units.current.fromKm(distKm), Units.current.distLabel(S))}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             // A hand-drawn route has no measured figures.
             if (!route.isManual) {
-            Text("⚡ ${String.format("%.1f", route.avgSpeed * 3.6f)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
+            Text("⚡ ${String.format("%.1f", Units.current.speedFromMs(route.avgSpeed))} ${Units.current.speedLabel(S)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("🔥 ${String.format("%.0f", route.calories)}", fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
             Text("⛰ ${route.elevGain?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"}",
                 fontSize = 12.sp, color = c.onSurface.copy(alpha = 0.85f))
@@ -1697,7 +1699,7 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                     .clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Column {
                         Text("$actEmoji $actLabel", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("$approx${String.format("%.2f", distKm)} km • $approx${fmtTime(dur)}", fontSize = 10.sp, color = Color.White.copy(alpha = 0.9f))
+                        Text("$approx${String.format("%.2f", Units.current.fromKm(distKm))} ${Units.current.distLabel(S)} • $approx${fmtTime(dur)}", fontSize = 10.sp, color = Color.White.copy(alpha = 0.9f))
                     }
                 }
                 }
@@ -1729,9 +1731,9 @@ fun HistoryRunCard(route: SavedRoute, onDelete: () -> Unit, onTitleChanged: (Str
                         .clickable(enabled = hasGraph) { showGraph = !showGraph; scrubAt = null },
                     horizontalArrangement = Arrangement.SpaceEvenly) {
                     MiniStat("⏱", approx + fmtDuration(dur), S.duration)
-                    MiniStat("📍", if (hasGpsData) approx + String.format("%.2f", distKm) else S.na, S.km)
+                    MiniStat("📍", if (hasGpsData) approx + String.format("%.2f", Units.current.fromKm(distKm)) else S.na, Units.current.distLabel(S))
                     if (!route.isManual) {
-                    MiniStat("⚡", if (hasGpsData) String.format("%.1f", route.avgSpeed * 3.6f) else S.na, S.statKmh)
+                    MiniStat("⚡", if (hasGpsData) String.format("%.1f", Units.current.speedFromMs(route.avgSpeed)) else S.na, Units.current.speedLabel(S))
                     MiniStat("🔥", String.format("%.0f", route.calories), S.kcal)
                     MiniStat("⛰", route.elevGain?.let { String.format("%.0f", it) } ?: "—", S.statClimbM)
                     }
@@ -1874,16 +1876,16 @@ fun SummaryScreen(route: SavedRoute, history: List<SavedRoute>, steps: Int, acti
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     SumRow("$routeActivityEmoji  ${S.activity}", routeActivityLabel); Divider(color = c.divider)
                     SumRow("⏱  ${S.time}", fmtTime(dur)); Divider(color = c.divider)
-                    SumRow("📍  ${S.distance}", String.format("%.2f ${S.km}", distKm)); Divider(color = c.divider)
-                    SumRow("⚡  ${S.avgSpeed}", String.format("%.1f ${S.statKmh}", route.avgSpeed * 3.6f)); Divider(color = c.divider)
-                    SumRow("🔼  ${S.maxSpeed}", String.format("%.1f ${S.statKmh}", route.maxSpeed * 3.6f)); Divider(color = c.divider)
-                    SumRow("🔽  ${S.minSpeed}", String.format("%.1f ${S.statKmh}", route.minSpeed * 3.6f)); Divider(color = c.divider)
+                    SumRow("📍  ${S.distance}", String.format("%.2f %s", Units.current.fromKm(distKm), Units.current.distLabel(S))); Divider(color = c.divider)
+                    SumRow("⚡  ${S.avgSpeed}", String.format("%.1f %s", Units.current.speedFromMs(route.avgSpeed), Units.current.speedLabel(S))); Divider(color = c.divider)
+                    SumRow("🔼  ${S.maxSpeed}", String.format("%.1f %s", Units.current.speedFromMs(route.maxSpeed), Units.current.speedLabel(S))); Divider(color = c.divider)
+                    SumRow("🔽  ${S.minSpeed}", String.format("%.1f %s", Units.current.speedFromMs(route.minSpeed), Units.current.speedLabel(S))); Divider(color = c.divider)
                     // Always listed, with a dash when no height was recorded.
                     SumRow("↗  ${S.climb}", route.elevGain?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"); Divider(color = c.divider)
                     SumRow("↘  ${S.descent}", route.elevLoss?.let { String.format("%.0f %s", it, S.unitMetres) } ?: "—"); Divider(color = c.divider)
                     val boostKm = hillBoostKm(route.elevGain)
                     if (boostKm > 0f) {
-                        SumRow("⛰  ${S.hillBoost}", String.format("+%.2f %s", boostKm, S.km)); Divider(color = c.divider)
+                        SumRow("⛰  ${S.hillBoost}", String.format("+%.2f %s", Units.current.fromKm(boostKm), Units.current.distLabel(S))); Divider(color = c.divider)
                     }
                     SumRow("👟  ${S.steps.replaceFirstChar { it.uppercase() }}", "$steps"); Divider(color = c.divider)
                     SumRow("🔥  ${S.calories}", String.format("%.0f ${S.kcal}", route.calories))
@@ -2515,6 +2517,39 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
         }
         } // end App Theme
 
+        // ── Units: miles (default, UK) or kilometres ──────────────────────────
+        // Own section: title row, then "Miles [switch] Kilometres". Switch on = kilometres;
+        // the active side's label is bold. Saved in jog_prefs; every screen, the tracking
+        // notification, voice cues and share text follow it (see Units.kt).
+        Spacer(Modifier.height(20.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("📏", fontSize = 16.sp)
+            Text(S.unitsTitle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.onSecondary)
+        }
+        Spacer(Modifier.height(10.dp))
+        run {
+            val isKm = Units.current == DistanceUnit.KILOMETRES
+            Row(modifier = Modifier.fillMaxWidth().padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(S.unitsMiles, fontSize = 13.sp, color = c.onSecondary.copy(alpha = if (isKm) 0.6f else 1f),
+                    fontWeight = if (isKm) FontWeight.Normal else FontWeight.Bold)
+                com.example.joggingapp.ui.theme.AppToggle(
+                    checked = isKm,
+                    onToggle = {
+                        val next = if (isKm) DistanceUnit.MILES else DistanceUnit.KILOMETRES
+                        Units.set(context, next)
+                        AppLogger.log(context, LogCategory.UI, "Units set to ${next.code}")
+                    },
+                    onLabel = S.unitsKilometres,
+                    offLabel = S.unitsMiles,
+                    onExplanation = S.unitsKmExplain,
+                    contentDescriptionText = "${S.unitsTitle}: ${if (isKm) S.unitsKilometres else S.unitsMiles}",
+                )
+                Text(S.unitsKilometres, fontSize = 13.sp, color = c.onSecondary.copy(alpha = if (isKm) 1f else 0.6f),
+                    fontWeight = if (isKm) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+
         // ── Voice coaching (spoken km cues, read by ForegroundLocationService) ──────
         // Top-level row like Exercise Targets below: emoji + title, AppToggle on the right.
         Spacer(Modifier.height(20.dp)); Divider(color = c.onSecondary.copy(alpha = 0.2f)); Spacer(Modifier.height(16.dp))
@@ -2536,7 +2571,7 @@ fun OptionsPaneContent(colorIdx: Int, savedRoutes: List<SavedRoute>, onColorSele
                     },
                     onLabel = S.voiceCoachOn,
                     offLabel = S.voiceCoachOff,
-                    onExplanation = S.voiceCoachExplain,
+                    onExplanation = if (Units.current == DistanceUnit.MILES) S.voiceCoachExplainMiles else S.voiceCoachExplain,
                     contentDescriptionText = S.voiceCoachTitle,
                 )
             }
@@ -3073,7 +3108,10 @@ fun UpdatePromptDialog(newVersion: String, onUpdate: () -> Unit, onDismiss: () -
 // ── Share route via WhatsApp / intent ─────────────────────────────────────────
 
 fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
-    val distKm = calcDistanceKm(route.points)
+    val unit = Units.read(context)
+    val dist = unit.fromKm(calcDistanceKm(route.points))
+    val du = unit.code
+    val su = if (unit == DistanceUnit.MILES) "mph" else "km/h"
     // Use calcDurationSeconds so pause sentinels don't inflate the duration
     val dur = calcDurationSeconds(route.points)
     // Respect blended activity types if the run mixed modes
@@ -3094,16 +3132,16 @@ fun shareRoute(context: Context, route: SavedRoute, routeColorArgb: Int) {
         appendLine("$dateStr")
         appendLine("━━━━━━━━━━━━━━━")
         appendLine("⏱ Rough time: ≈ ${fmtTime(dur)}")
-        appendLine("📍 Distance on map: ≈ ${String.format("%.2f", distKm)} km")
+        appendLine("📍 Distance on map: ≈ ${String.format("%.2f", dist)} $du")
     } else buildString {
         appendLine("$actEmoji *$actLabel Complete* — Joggin App")
         appendLine("$dateStr")
         appendLine("━━━━━━━━━━━━━━━")
         appendLine("⏱ Time: ${fmtTime(dur)}")
-        appendLine("📍 Distance: ${String.format("%.2f", distKm)} km")
-        appendLine("⚡ Avg Speed: ${String.format("%.1f", route.avgSpeed * 3.6f)} km/h")
-        appendLine("🔼 Max Speed: ${String.format("%.1f", route.maxSpeed * 3.6f)} km/h")
-        appendLine("🔽 Min Speed: ${String.format("%.1f", route.minSpeed * 3.6f)} km/h")
+        appendLine("📍 Distance: ${String.format("%.2f", dist)} $du")
+        appendLine("⚡ Avg Speed: ${String.format("%.1f", unit.speedFromMs(route.avgSpeed))} $su")
+        appendLine("🔼 Max Speed: ${String.format("%.1f", unit.speedFromMs(route.maxSpeed))} $su")
+        appendLine("🔽 Min Speed: ${String.format("%.1f", unit.speedFromMs(route.minSpeed))} $su")
         if (route.elevGain != null) {
             appendLine("↗ Climb: ${String.format("%.0f", route.elevGain)} m")
             appendLine("↘ Descent: ${String.format("%.0f", route.elevLoss ?: 0f)} m")

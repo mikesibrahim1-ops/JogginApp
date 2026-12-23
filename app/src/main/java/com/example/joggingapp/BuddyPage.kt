@@ -241,7 +241,7 @@ internal fun BuddyPage(
                     StatRow(S.buddyStatBuddiesSince,
                         view.link?.createdAt?.takeIf { it > 0L }?.let { dateFmt.format(Date(it)) } ?: "—")
                     StatRow(S.buddyStatRunsTogether,
-                        if (runs.isEmpty()) "—" else "${S.buddyTogetherCount(runs.size)} · ${String.format(Locale.getDefault(), "%.1f", km)} km")
+                        if (runs.isEmpty()) "—" else "${S.buddyTogetherCount(runs.size)} · ${String.format(Locale.getDefault(), "%.1f", Units.current.fromKm(km))} ${Units.current.distLabel(S)}")
                 }
 
                 // ── Sharing & location ──
@@ -325,7 +325,7 @@ internal fun BuddyPage(
                             Column(Modifier.weight(1f)) {
                                 Text(r.title ?: fmt.format(Date(r.timestamp)), fontSize = 13.sp, color = c.onSecondary,
                                     fontWeight = FontWeight.Medium, maxLines = 1)
-                                Text("${String.format(Locale.getDefault(), "%.2f", km)} km · ${fmtDuration(dur)}",
+                                Text("${String.format(Locale.getDefault(), "%.2f", Units.current.fromKm(km))} ${Units.current.distLabel(S)} · ${fmtDuration(dur)}",
                                     fontSize = 11.sp, color = c.onSecondary.copy(alpha = 0.75f))
                             }
                             Text("›", fontSize = 18.sp, color = c.onSecondary.copy(alpha = 0.7f))
