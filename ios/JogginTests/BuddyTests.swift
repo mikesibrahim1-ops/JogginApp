@@ -82,9 +82,20 @@ final class BuddyTests: XCTestCase {
         XCTAssertTrue(gate.shouldWrite(at(90, north: 30)))    // heartbeat while still
     }
 
+    func testRecoveryKeyMovesOutOfUserDefaults() {
+        let d = UserDefaults(suiteName: "buddy-test-\(UUID().uuidString)")!
+        let old = String(repeating: "ab", count: 32)
+        d.set(old, forKey: "buddy_recovery_key")
+        let secrets = MemorySecretStore()
+        let ident = BuddyIdentity(defaults: d, secrets: secrets)
+        XCTAssertEqual(ident.recoveryKey, old)
+        XCTAssertNil(d.string(forKey: "buddy_recovery_key"))
+        XCTAssertEqual(secrets.get("buddy_recovery_key"), old)
+    }
+
     func testIdentityRecoveryKeyFlow() {
         let d = UserDefaults(suiteName: "buddy-test-\(UUID().uuidString)")!
-        let ident = BuddyIdentity(defaults: d)
+        let ident = BuddyIdentity(defaults: d, secrets: MemorySecretStore())
         let appId = ident.ensureId()
         XCTAssertTrue(appId.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil)
         XCTAssertEqual(ident.ensureId(), appId)
