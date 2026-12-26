@@ -88,4 +88,39 @@ class FocusTapDecisionTest {
             FocusTapDecision.gpsAvailable(gotFirstFix = false, hasFix = false, hasGpsSignalHint = true)
         )
     }
+
+    // ── Location switched off on the phone (tester report 2026-12-26) ──────────
+
+    @Test
+    fun locationOff_withOldFix_saysLocationOff() {
+        // A fix from before Location was turned off must not be centred on.
+        assertEquals(
+            FocusTapDecision.Action.LOCATION_OFF,
+            FocusTapDecision.decide(hasTrailPoint = false, hasFix = true, hasPermission = true, locationOn = false)
+        )
+    }
+
+    @Test
+    fun locationOff_withoutPermission_stillAsksForPermission() {
+        assertEquals(
+            FocusTapDecision.Action.NO_PERMISSION,
+            FocusTapDecision.decide(hasTrailPoint = false, hasFix = false, hasPermission = false, locationOn = false)
+        )
+    }
+
+    @Test
+    fun locationOff_activeTrail_stillCentresOnTrail() {
+        assertEquals(
+            FocusTapDecision.Action.CENTRE_ON_TRAIL,
+            FocusTapDecision.decide(hasTrailPoint = true, hasFix = true, hasPermission = true, locationOn = false)
+        )
+    }
+
+    @Test
+    fun gpsAvailable_falseWhenLocationOff_evenAfterAFix() {
+        // The button used to stay green for good once any fix had arrived.
+        assertFalse(
+            FocusTapDecision.gpsAvailable(gotFirstFix = true, hasFix = true, hasGpsSignalHint = true, locationOn = false)
+        )
+    }
 }

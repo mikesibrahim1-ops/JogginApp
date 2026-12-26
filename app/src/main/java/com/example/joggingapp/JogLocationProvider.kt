@@ -52,6 +52,12 @@ class JogLocationProvider(context: Context) : IMyLocationProvider {
         } catch (_: SecurityException) {}
     }
 
+    /** Drop the remembered fix, so the map can't keep showing it once location is off. */
+    fun forget() {
+        last = null
+        lastFixAt = 0L
+    }
+
     fun setLive(on: Boolean) {
         if (on == live) return
         if (!on) {

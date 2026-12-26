@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,6 +49,8 @@ object FocusTapDecision {
         CENTRE_ON_FIX,
         /** No location permission — cannot ever get a fix; tell the user. */
         NO_PERMISSION,
+        /** Permission granted but the phone's Location setting is off — tell the user. */
+        LOCATION_OFF,
         /** Permission granted but no fix yet — enable + await the next fix to centre. */
         AWAIT_FIX
     }
@@ -57,8 +60,12 @@ object FocusTapDecision {
      * @param hasFix true when the location overlay already has a current fix.
      * @param hasPermission true when FINE or COARSE location is granted.
      */
-    fun decide(hasTrailPoint: Boolean, hasFix: Boolean, hasPermission: Boolean): Action = when {
+    fun decide(
+        hasTrailPoint: Boolean, hasFix: Boolean, hasPermission: Boolean, locationOn: Boolean = true
+    ): Action = when {
         hasTrailPoint -> Action.CENTRE_ON_TRAIL
+        // An old fix must not count while the phone's Location is off (tester report 2026-12-26).
+        hasPermission && !locationOn -> Action.LOCATION_OFF
         hasFix -> Action.CENTRE_ON_FIX
         !hasPermission -> Action.NO_PERMISSION
         else -> Action.AWAIT_FIX
@@ -68,8 +75,9 @@ object FocusTapDecision {
      * The focus button colour reflects real GPS state, not just whether a run is active.
      * @return true when the button should treat itself as having a usable fix.
      */
-    fun gpsAvailable(gotFirstFix: Boolean, hasFix: Boolean, hasGpsSignalHint: Boolean): Boolean =
-        gotFirstFix || hasFix || hasGpsSignalHint
+    fun gpsAvailable(
+        gotFirstFix: Boolean, hasFix: Boolean, hasGpsSignalHint: Boolean, locationOn: Boolean = true
+    ): Boolean = locationOn && (gotFirstFix || hasFix || hasGpsSignalHint)
 }
 
 /** My ring turns grey when no live fix has arrived for this long. */
@@ -106,6 +114,11 @@ fun JogMap(
     val context = LocalContext.current
     var followLocation by remember { mutableStateOf(true) }
     var gotFirstFix by remember { mutableStateOf(false) }
+    // Location permission granted AND the phone's Location setting on. While it isn't, my pin is
+    // hidden and the focus button stays grey (tester report 2026-12-26: both kept showing).
+    var locationUsable by remember { mutableStateOf(isLocationUsable(context)) }
+    val currentLiveLocation by rememberUpdatedState(liveLocation)
+    val strings by rememberUpdatedState(LocalStrings.current)
 
     // Build the MapView + a FrameLayout wrapper that holds the focus button
     val container = remember {
@@ -229,7 +242,8 @@ fun JogMap(
     // True when we have (or should treat ourselves as having) a usable GPS fix. Drives the
     // focus-button colour so it reflects real signal, not just whether a run is active.
     fun gpsAvailable(): Boolean =
-        FocusTapDecision.gpsAvailable(gotFirstFix, locationOverlay.myLocation != null, hasGpsSignal)
+        FocusTapDecision.gpsAvailable(
+            gotFirstFix, locationOverlay.myLocation != null, hasGpsSignal, locationOn = locationUsable)
 
     // Whether the user has granted a location permission. osmdroid's enableMyLocation() is
     // safe without it (it just never gets a fix), but we use this to give clear feedback.
@@ -247,6 +261,32 @@ fun JogMap(
             mapView.controller.setZoom(LOCATE_ZOOM)
         }
         updateFocusButton(frame, followLocation, gpsAvailable())
+    }
+
+    // Follow the Location setting (and permission): checked every 2 s, as the user can switch it
+    // from the quick settings without leaving the app.
+    LaunchedEffect(Unit) {
+        var wasOn: Boolean? = null
+        while (true) {
+            val on = isLocationUsable(context)
+            if (on != wasOn) {
+                locationUsable = on
+                if (!on) {
+                    // Forget the old fix so it can't be drawn or centred on, and hide my pin.
+                    locationProvider.forget()
+                    gotFirstFix = false
+                    locationOverlay.disableMyLocation()
+                } else if (wasOn == false) {
+                    // Back on: show my pin again from a fresh fix.
+                    locationOverlay.enableMyLocation()
+                    if (currentLiveLocation) locationProvider.setLive(true) else locationProvider.once()
+                }
+                updateFocusButton(frame, followLocation, gpsAvailable())
+                mapView.postInvalidate()
+                wasOn = on
+            }
+            kotlinx.coroutines.delay(2000L)
+        }
     }
 
     // Wire up overlays once
@@ -273,7 +313,8 @@ fun JogMap(
             val action = FocusTapDecision.decide(
                 hasTrailPoint = path.any { !it.lat.isNaN() },
                 hasFix = locationOverlay.myLocation != null,
-                hasPermission = hasLocationPermission()
+                hasPermission = hasLocationPermission(),
+                locationOn = locationUsable
             )
             when (action) {
                 // Actively tracking — keep centring on the latest real trail point.
@@ -296,6 +337,14 @@ fun JogMap(
                         context, "Enable location to centre the map", android.widget.Toast.LENGTH_SHORT
                     ).show()
                     AppLogger.log(context, LogCategory.GPS, "Focus tap: no location permission — cannot centre")
+                }
+                // Location is switched off on the phone — no fix can come; say so.
+                FocusTapDecision.Action.LOCATION_OFF -> {
+                    updateFocusButton(frame, following = false, hasGps = false)
+                    android.widget.Toast.makeText(
+                        context, strings.mapLocationOff, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    AppLogger.log(context, LogCategory.GPS, "Focus tap: location is off — cannot centre")
                 }
                 // Permission granted but no fix yet — (re)enable my-location + follow, and
                 // re-arm a one-shot centre for when the next fix lands.
@@ -456,6 +505,17 @@ fun JogMap(
  * Updates the focus button colour. Two states only: green when GPS is on and a fix is
  * available, grey when GPS isn't working. Follow state no longer affects the colour.
  */
+/** Location permission granted and the phone's Location setting switched on. */
+private fun isLocationUsable(context: android.content.Context): Boolean {
+    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+        ?: return false
+    return granted && androidx.core.location.LocationManagerCompat.isLocationEnabled(lm)
+}
+
 private fun updateFocusButton(frame: FrameLayout, @Suppress("UNUSED_PARAMETER") following: Boolean, hasGps: Boolean = true) {
     val btn = frame.findViewWithTag<android.widget.ImageButton>("focusBtn") ?: return
     val color =

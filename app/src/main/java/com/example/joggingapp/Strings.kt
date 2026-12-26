@@ -31,6 +31,8 @@ class AppStrings {
     // Tracker controls
     var hintAchievements: String = ""
     var hintOptions: String = ""
+    // Map focus button while the phone's Location setting is off
+    var mapLocationOff: String = ""
     // Edge tabs (in place of the swipe hints)
     var tabMedals: String = ""
     var tabMap: String = ""
@@ -605,6 +607,7 @@ private fun buildEnglishStrings(): AppStrings = AppStrings().apply {
     letsGo = "Let's go!"
     hintAchievements = "Achievements"
     hintOptions = "Options"
+    mapLocationOff = "Turn on Location to centre the map"
     tabMedals = "Medals"
     tabMap = "Map"
     tabActivity = "Activity"
@@ -1202,6 +1205,7 @@ private fun buildGreekStrings(): AppStrings = AppStrings().apply {
     letsGo = "Πάμε!"
     hintAchievements = "Επιτεύγματα"
     hintOptions = "Επιλογές"
+    mapLocationOff = "Ενεργοποιήστε την Τοποθεσία για να κεντραριστεί ο χάρτης"
     tabMedals = "Μετάλλια"
     tabMap = "Χάρτης"
     tabActivity = "Ιστορικό"
